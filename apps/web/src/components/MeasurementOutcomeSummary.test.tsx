@@ -123,6 +123,27 @@ function analysis(
     },
   };
 }
+
+function withMentions(
+  mentions: unknown,
+  recommendations: RecommendationItem[] | null = [item],
+) {
+  const revision = analysis(recommendations);
+  if (revision.result?.outcome.status === "grounded")
+    revision.result.outcome.audit.mentions = mentions;
+  return revision;
+}
+const mentionedItem = {
+  name: "Sample purifier",
+  kind: "product",
+  description_quote: "Sample purifier is quiet but its filters are expensive.",
+  stance: "mixed",
+  citation_urls: ["https://example.org/product"],
+};
+const mentions = (
+  items: unknown[] = [mentionedItem],
+  coverage = "complete",
+) => ({ version: "geo.mentions.v1", status: "verified", coverage, items });
 const page = (
   items: analyses.ObservationAnalysisRevision[],
 ): analyses.ObservationAnalysisPage => ({
@@ -186,6 +207,126 @@ afterEach(() => {
 });
 
 describe("same-measurement outcome summary", () => {
+  it.each(["zh-CN", "en"])(
+    "keeps mention, stance, recommendation and explicit rank together without inferring semantics (%s)",
+    async (language) => {
+      await i18n.changeLanguage(language);
+      focusTargets = [
+        { name: "Our purifier", kind: "product", aliases: [item.name] },
+      ];
+      setup({ revisions: [withMentions(mentions(), [{ ...item, rank: 2 }])] });
+      const focus = await screen.findByRole("region", { name: "Our purifier" });
+      const text = (key: string) => i18n.t(key, { ns: "measurementOutcome" });
+      for (const key of ["mentioned", "stance_mixed", "recommended"])
+        expect(within(focus).getByText(text(key))).toBeVisible();
+      expect(
+        within(focus).getByText(
+          i18n.t("measurementOutcome:ranked", { rank: 2 }),
+        ),
+      ).toBeVisible();
+      expect(
+        within(focus).getByText(mentionedItem.description_quote),
+      ).toBeVisible();
+    },
+  );
+
+  it.each(["complete", "partial"])(
+    "does not equate a negative-only mention with a recommendation (%s)",
+    async (coverage) => {
+      focusTargets = [{ name: item.name, kind: "product", aliases: [] }];
+      setup({
+        revisions: [
+          withMentions(
+            mentions([{ ...mentionedItem, stance: "negative" }], coverage),
+            [],
+          ),
+        ],
+      });
+      const focus = await screen.findByRole("region", { name: item.name });
+      expect(within(focus).getByText("本次回答已提及")).toBeVisible();
+      expect(within(focus).getByText("回答态度：负面")).toBeVisible();
+      expect(
+        within(focus).getByText(`本次推荐名单中没有“${item.name}”`),
+      ).toBeVisible();
+      expect(
+        within(focus).queryByText("本次回答未提及"),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("shows the first short description immediately and keeps repeated mention evidence expandable", async () => {
+    focusTargets = [
+      { name: item.name, kind: "product", aliases: ["Sample alias"] },
+    ];
+    const extra = {
+      ...mentionedItem,
+      name: "Sample alias",
+      description_quote: "Sample alias has an expensive filter.",
+    };
+    setup({ revisions: [withMentions(mentions([mentionedItem, extra]), [])] });
+    const focus = await screen.findByRole("region", { name: item.name });
+    expect(
+      within(focus).getByText(mentionedItem.description_quote),
+    ).toBeVisible();
+    expect(
+      within(focus).queryByRole("button", { name: "展开完整描述" }),
+    ).not.toBeInTheDocument();
+    expect(within(focus).getByText(extra.description_quote)).not.toBeVisible();
+    fireEvent.click(within(focus).getByText("查看其他 1 条提及"));
+    expect(within(focus).getByText(extra.description_quote)).toBeVisible();
+  });
+
+  it("expands a layout-truncated description without changing its source text", async () => {
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(120);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(60);
+    focusTargets = [{ name: item.name, kind: "product", aliases: [] }];
+    setup({ revisions: [withMentions(mentions(), [])] });
+    const focus = await screen.findByRole("region", { name: item.name });
+    const expand = within(focus).getByRole("button", { name: "展开完整描述" });
+    const quote = within(focus).getByText(mentionedItem.description_quote);
+    expect(quote).toHaveClass("measurement-mention-preview");
+    fireEvent.click(expand);
+    expect(quote).not.toHaveClass("measurement-mention-preview");
+    expect(quote.textContent).toBe(mentionedItem.description_quote);
+    fireEvent.click(within(focus).getByRole("button", { name: "收起描述" }));
+    expect(quote).toHaveClass("measurement-mention-preview");
+  });
+
+  it.each([
+    [mentions([]), "本次回答未提及"],
+    [
+      mentions([], "partial"),
+      "目前只确认了部分提及信息，暂不能确认是否提及此对象。",
+    ],
+    [undefined, "提及情况尚未确认。"],
+    [{ ...mentions([]), status: "unverified" }, "提及情况尚未确认。"],
+  ])(
+    "keeps missing focus mentions bounded by extraction coverage",
+    async (extraction, expected) => {
+      focusTargets = [{ name: item.name, kind: "product", aliases: [] }];
+      setup({ revisions: [withMentions(extraction, [])] });
+      const focus = await screen.findByRole("region", { name: item.name });
+      expect(within(focus).getByText(expected as string)).toBeVisible();
+      expect(
+        within(focus).queryByText(/搜不到|网上不存在/),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("retains mention evidence when recommendations are unavailable and does not inherit a product mention for its brand", async () => {
+    focusTargets = [
+      { name: item.name, kind: "product", aliases: [] },
+      { name: item.name, kind: "brand", aliases: [] },
+    ];
+    setup({ revisions: [withMentions(mentions(), null)] });
+    const focus = await screen.findAllByRole("region", { name: item.name });
+    expect(within(focus[0]).getByText("本次回答已提及")).toBeVisible();
+    expect(within(focus[0]).getByText("暂无可用的推荐结果。")).toBeVisible();
+    expect(within(focus[1]).getByText("本次回答未提及")).toBeVisible();
+    expect(
+      within(focus[1]).queryByText("本次没有确认的旗下产品推荐。"),
+    ).not.toBeInTheDocument();
+  });
   it("shows extracted recommendations without claiming a tracked product or inventing a rank", async () => {
     setup();
     expect(
