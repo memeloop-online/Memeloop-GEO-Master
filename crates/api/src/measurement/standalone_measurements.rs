@@ -360,7 +360,7 @@ pub async fn read_agent_plan(
         let analysis_provenance = observation
             .as_ref()
             .and_then(|item| item.provenance.clone());
-        let recommendations = analysis_provenance
+        let audit = analysis_provenance
             .as_ref()
             .and_then(|source| {
                 analyses
@@ -369,12 +369,17 @@ pub async fn read_agent_plan(
             })
             .and_then(|revision| revision.result.as_ref())
             .and_then(|result| match &result.outcome {
-                ObservationAnalysisOutcome::Grounded { audit, .. } => audit
-                    .get("recommendations")
-                    .filter(|value| !value.is_null())
-                    .cloned(),
+                ObservationAnalysisOutcome::Grounded { audit, .. } => Some(audit),
                 _ => None,
             });
+        let recommendations = audit
+            .and_then(|audit| audit.get("recommendations"))
+            .filter(|value| !value.is_null())
+            .cloned();
+        let mentions = audit
+            .and_then(|audit| audit.get("mentions"))
+            .filter(|value| !value.is_null())
+            .cloned();
         let (surface, conditions) = match &target.input {
             ChannelTargetInput::Measure {
                 question,
@@ -426,6 +431,7 @@ pub async fn read_agent_plan(
             conditions,
             analysis_provenance,
             recommendations,
+            mentions,
             answer: answer.filter(|text| text.len() <= 16 * 1024).cloned(),
             answer_available: answer.is_some(),
             citations: if citations.len() <= 50 && citations.iter().all(|url| url.len() <= 2048) {
