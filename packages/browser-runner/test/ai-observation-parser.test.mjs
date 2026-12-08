@@ -779,7 +779,7 @@ test("live recommendation grounding uses the existing extraction call", async ()
     },
   });
   assert.equal(calls, 1);
-  assert.equal(result.audit.prompt_version, "geo.observation.extract.v5");
+  assert.equal(result.audit.prompt_version, "geo.observation.extract.v6");
   assert.deepEqual(result.audit.recommendations, {
     version: "geo.recommendations.v2",
     status: "verified",
@@ -1024,7 +1024,7 @@ test("browser extraction succeeds first without API and records a document-bound
   assert.equal(result.audit.surface, "consumer_web");
   assert.equal(result.audit.kind, "observation_extraction");
   assert.equal(result.audit.method, "llm_grounded");
-  assert.equal(result.audit.prompt_version, "geo.observation.extract.v5");
+  assert.equal(result.audit.prompt_version, "geo.observation.extract.v6");
   assert.deepEqual(result.audit.attempts, [
     {
       route: "signed_in_browser",

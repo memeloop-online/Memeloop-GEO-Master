@@ -3062,6 +3062,7 @@ pub struct MeasurementTargetStatus {
     /// Saved interpretation provenance does not upgrade the original receipt.
     pub analysis_provenance: Option<geo_domain::SavedAnalysisProvenance>,
     pub recommendations: Option<serde_json::Value>,
+    pub mentions: Option<serde_json::Value>,
     /// Exact saved answer when it fits in the bounded tool response.
     /// Otherwise the target ID points to the full scoped result detail.
     pub answer: Option<String>,
@@ -3099,7 +3100,8 @@ impl MeasurementPlanStatus {
                     || !target.citations.is_empty() && !target.citations_available
                     || target.citations.len() > 50
                     || target.citations.iter().any(|url| url.len() > 2048)
-                    || target.recommendations.is_some() && target.analysis_provenance.is_none()
+                    || (target.recommendations.is_some() || target.mentions.is_some())
+                        && target.analysis_provenance.is_none()
                     || target.analysis_provenance.is_some() && target.outcome_status.is_none()
                     || (target.answer_available
                         || target.citations_available
@@ -5472,6 +5474,7 @@ mod tests {
                 conditions: None,
                 analysis_provenance: None,
                 recommendations: None,
+                mentions: None,
                 answer: None,
                 answer_available: false,
                 citations: vec![],
@@ -5504,6 +5507,56 @@ mod tests {
         assert!(evidence_pointer.validate_for(&requested).is_ok());
         evidence_pointer.targets[0].fixture = Some(true);
         assert!(evidence_pointer.validate_for(&requested).is_err());
+        evidence_pointer.targets[0].fixture = Some(false);
+        let mentions = serde_json::json!({
+            "version":"geo.mentions.v1","status":"verified","coverage":"complete",
+            "items":[{"name":"Synthetic gauge","kind":"product",
+                "description_quote":"Synthetic gauge is accurate.","stance":"positive",
+                "citation_urls":[]}]
+        });
+        evidence_pointer.targets[0].mentions = Some(mentions.clone());
+        let scope = TenantScope::new(
+            Uuid::new_v4().into(),
+            Uuid::new_v4().into(),
+            Some(Uuid::new_v4().into()),
+        );
+        let request = serde_json::to_value(&requested).unwrap();
+        assert!(
+            validate_recorded_return(
+                HostOp::MeasurementPlanRead,
+                &scope,
+                &request,
+                &serde_json::to_value(&evidence_pointer).unwrap(),
+            )
+            .is_err()
+        );
+        evidence_pointer.targets[0].analysis_provenance =
+            Some(geo_domain::SavedAnalysisProvenance {
+                revision_id: Uuid::new_v4(),
+                source: geo_domain::ObservationAnalysisSource::AttemptEvidence {
+                    evidence_index: 0,
+                },
+                source_sha256: "a".repeat(64),
+                observed_at: Utc::now(),
+                analyzed_at: Utc::now(),
+                actual_model: "synthetic-extractor".into(),
+                config_revision: Some(1),
+                prompt_version: "geo.observation.extract.v6".into(),
+                parser_version: "geo.observation.extract.v8".into(),
+            });
+        let encoded = serde_json::to_value(&evidence_pointer).unwrap();
+        validate_recorded_return(HostOp::MeasurementPlanRead, &scope, &request, &encoded).unwrap();
+        assert_eq!(encoded["targets"][0]["mentions"], mentions);
+        evidence_pointer.targets[0].conditions = None;
+        assert!(
+            validate_recorded_return(
+                HostOp::MeasurementPlanRead,
+                &scope,
+                &request,
+                &serde_json::to_value(&evidence_pointer).unwrap(),
+            )
+            .is_err()
+        );
         let mut leaked = serde_json::to_value(status).unwrap();
         leaked["targets"][0]["raw_answer"] = serde_json::json!("evaluation text");
         assert!(serde_json::from_value::<MeasurementPlanStatus>(leaked).is_err());
