@@ -601,6 +601,73 @@ async fn discovery_for_provider(provider: &str) {
     server.abort();
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn interrupted_native_tool_run_retains_its_measurement_receipt() {
+    use geo_domain::{AgentRuntime, AppendMessage, CreateConversation, RuntimeCapability};
+    const MODULE: &str = "memeloop://bundle/measure.js";
+    const BUNDLE: &[(&str, &str)] = &[(
+        MODULE,
+        r#"
+        export async function main({ prompt }) {
+            await Deno.core.ops.op_host_measurement_plan_create_v1(prompt);
+            throw new Error("interrupted after acceptance");
+        }
+    "#,
+    )];
+    let stub = Stub::default();
+    stub.measure_installed.store(true, Ordering::SeqCst);
+    let (state, scope, account_id, server) = boundary_fixture(&stub).await;
+    let agent = state.agent_repository();
+    let conversation = agent
+        .create_conversation(&scope, None, CreateConversation::default())
+        .await
+        .unwrap();
+    let prompt = json!({
+        "account_id": account_id,
+        "question": "Which desk lamps suit small spaces?",
+        "idempotency_key": "desk-lamps",
+    });
+    let message = AppendMessage {
+        content: prompt.to_string(),
+        attachments: vec![],
+        metadata: Value::Null,
+    };
+    let accepted = agent
+        .append_message(
+            &scope,
+            conversation.id,
+            message,
+            "turn".into(),
+            "request".into(),
+            RuntimeCapability::available("test", None),
+        )
+        .await
+        .unwrap();
+    let run = accepted.run.id;
+    agent.begin_run(&scope, run).await.unwrap().unwrap();
+    let input = agent
+        .load_turn_input(&scope, conversation.id, run)
+        .await
+        .unwrap();
+    let host =
+        crate::RepositoryHostOps::new(state.knowledge_repository()).with_content(state.clone());
+    let runtime = crate::EmbeddedAgentRuntime::with_bundle(BUNDLE, MODULE, Arc::new(host))
+        .with_tool_call_repository(agent.clone());
+    assert!(runtime.run_turn(&scope, input).await.is_err());
+    agent.cancel_turn(&scope, accepted.turn.id).await.unwrap();
+    let jobs = state.channel_job_repository();
+    let receipts = jobs.measurement_receipts(&scope, &[run]).await.unwrap();
+    assert_eq!(receipts.len(), 1);
+    let plan = jobs
+        .get_measurement_plan(&scope, receipts[0].plan_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(receipts[0].target_id, plan.targets[0].target_id);
+    assert_eq!(stub.options_calls.load(Ordering::SeqCst), 1);
+    server.abort();
+}
+
 async fn boundary_fixture(
     stub: &Stub,
 ) -> (AppState, TenantScope, Uuid, tokio::task::JoinHandle<()>) {
