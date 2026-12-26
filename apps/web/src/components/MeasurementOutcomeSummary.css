@@ -101,6 +101,19 @@
   cursor: pointer;
 }
 
+.measurement-outcome-mentions {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.measurement-outcome .measurement-mention-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
 .measurement-outcome blockquote {
   margin: 8px 0;
   padding-left: 12px;

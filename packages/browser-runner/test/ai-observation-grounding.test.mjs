@@ -103,7 +103,7 @@ test("source redaction metadata cannot ground any semantic evidence role", () =>
     // Unknown root aliases are not evidence, even if they hold usable values.
     "messages/alias": "Exact observed answer.",
   };
-  assert.ok(validateAiObservation(document, semanticCandidate, {}));
+  assert.ok(validateAiObservation(document, semanticCandidate));
   for (const path of [
     "/source_redaction/policy",
     "/source_redaction/omitted_paths/0",
@@ -121,9 +121,9 @@ test("source redaction metadata cannot ground any semantic evidence role", () =>
       if (["usage", "url"].includes(role))
         candidate.citations[0][role] = { path };
       else candidate[role] = [{ path }];
-      assert.equal(validateAiObservation(document, candidate, {}), null);
+      assert.equal(validateAiObservation(document, candidate), null);
       assert.equal(
-        observationRejectionReason(document, candidate, {}),
+        observationRejectionReason(document, candidate),
         "path_rejected",
       );
     }
@@ -139,11 +139,22 @@ test("source redaction metadata cannot ground any semantic evidence role", () =>
 });
 
 test("current extraction grounds selections without provider identities or status interpretation", () => {
-  const result = validateAiObservation(semanticSource, semanticCandidate, {});
+  const result = validateAiObservation(semanticSource, semanticCandidate);
   assert.equal(result.raw_answer, "Exact observed answer.");
   assert.deepEqual(result.citations, ["https://example.org/source"]);
   assert.equal(result.search_used, "yes");
   assert.equal(result.completion, "complete");
+  assert.deepEqual(result.audit.recommendations, {
+    version: "geo.recommendations.v2",
+    status: "unverified",
+    items: [],
+  });
+  assert.deepEqual(result.audit.mentions, {
+    version: "geo.mentions.v1",
+    status: "unverified",
+    coverage: "partial",
+    items: [],
+  });
   for (const field of ["chat_id", "message_id", "block_id"])
     assert.equal(Object.hasOwn(result, field), false);
   assert.equal(

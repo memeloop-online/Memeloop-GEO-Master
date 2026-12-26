@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { groundMentions } from "./observation-mentions.mjs";
 
 const MAX_ANSWER_BYTES = 100_000;
 const MAX_AUDIT_BYTES = 512;
@@ -189,17 +190,12 @@ function groundRecommendations(value, answer, citations) {
  * Fixed-vocabulary explanation of a rejected candidate. This is diagnostic
  * only: the validator below remains the sole authority for acceptance.
  */
-export function observationRejectionReason(document, extracted, options = {}) {
+export function observationRejectionReason(document, extracted) {
   let reason;
-  validateObservation(
-    document,
-    extracted,
-    (code) => {
-      reason ??= code;
-      return null;
-    },
-    options,
-  );
+  validateObservation(document, extracted, (code) => {
+    reason ??= code;
+    return null;
+  });
   return reason ?? "grounding_rejected";
 }
 
@@ -208,18 +204,13 @@ export function observationRejectionReason(document, extracted, options = {}) {
  * optionally, read-only page text. This proves source paths and exact bytes,
  * not the model's semantic judgment that those fields mean official search.
  */
-export function validateAiObservation(document, extracted, options = {}) {
-  return validateObservation(document, extracted, () => null, options);
+export function validateAiObservation(document, extracted) {
+  return validateObservation(document, extracted, () => null);
 }
 
 // Acceptance and diagnostics share the exact checks; the callback receives
 // fixed vocabulary only, never source values, paths, quotes or identifiers.
-function validateObservation(
-  document,
-  extracted,
-  reject,
-  { allowRanges = true, allowRecommendations = false } = {},
-) {
+function validateObservation(document, extracted, reject) {
   if (
     !object(document) ||
     !Array.isArray(document.messages) ||
@@ -237,7 +228,8 @@ function validateObservation(
     "search_evidence",
     "answer_segments",
     "citations",
-    ...(allowRecommendations ? ["recommendations"] : []),
+    "recommendations",
+    "mentions",
   ]);
   if (
     Object.keys(extracted).some((key) => !keys.has(key)) ||
@@ -319,7 +311,6 @@ function validateObservation(
   for (const segment of extracted.answer_segments) {
     if (object(segment) && Object.hasOwn(segment, "array_path")) {
       if (
-        !allowRanges ||
         Object.keys(segment).length !== 4 ||
         !["array_path", "start_index", "end_index", "item_path"].every((key) =>
           Object.hasOwn(segment, key),
@@ -424,6 +415,11 @@ function validateObservation(
     if (!url || usage === null) return null;
     if (!citations.includes(url)) citations.push(url);
   }
+  const recommendations = groundRecommendations(
+    extracted.recommendations,
+    rawAnswer,
+    citations,
+  );
   return {
     raw_answer: rawAnswer,
     citations,
@@ -432,15 +428,13 @@ function validateObservation(
     audit: {
       method: "llm_grounded",
       refs,
-      ...(allowRecommendations
-        ? {
-            recommendations: groundRecommendations(
-              extracted.recommendations,
-              rawAnswer,
-              citations,
-            ),
-          }
-        : {}),
+      mentions: groundMentions(
+        extracted.mentions,
+        rawAnswer,
+        citations,
+        recommendations,
+      ),
+      recommendations,
     },
   };
 }

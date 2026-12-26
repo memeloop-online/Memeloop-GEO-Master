@@ -108,6 +108,7 @@ async fn saved_analysis(
     state: AppState,
     scope: &TenantScope,
     plan: &StandaloneMeasurementPlan,
+    revision_count: u8,
 ) -> (AppState, Uuid) {
     let jobs = state.channel_job_repository();
     let captures = Arc::new(MemoryObservationCaptureRepository::new(jobs.clone()));
@@ -126,8 +127,8 @@ async fn saved_analysis(
     jobs.claim(scope, target.target_id, attempt_id, at)
         .await
         .unwrap();
-    let source =
-        json!({"messages":[{"role":"assistant","text":"A synthetic saved answer."}]}).to_string();
+    let source = json!({"messages":[{"role":"assistant","text":"Synthetic gauge is accurate."}]})
+        .to_string();
     let digest = sha256_hex(source.as_bytes());
     jobs.finish(
         scope,
@@ -152,69 +153,89 @@ async fn saved_analysis(
     )
     .await
     .unwrap();
-    let revision_id = Uuid::new_v4();
-    let analyzed = at + Duration::seconds(2);
-    let admitted = extraction
-        .admit_manual(
-            scope,
-            "synthetic-analysis",
-            &sha256_hex(b"synthetic-analysis"),
-            ObservationAnalysisRequest {
-                revision_id,
-                target_id: target.target_id,
-                attempt_id,
-                source: ObservationAnalysisSource::AttemptEvidence { evidence_index: 0 },
-                source_sha256: digest.clone(),
-                observed_at: at,
-                prompt_version: "prompt.v1".into(),
-                parser_version: "parser.v1".into(),
+    let mut revision_id = Uuid::nil();
+    for index in 0..revision_count {
+        revision_id = Uuid::new_v4();
+        let analyzed = at + Duration::seconds(2 + i64::from(index));
+        let key = format!("synthetic-analysis-{index}");
+        let admitted = extraction
+            .admit_manual(
+                scope,
+                &key,
+                &sha256_hex(key.as_bytes()),
+                ObservationAnalysisRequest {
+                    revision_id,
+                    target_id: target.target_id,
+                    attempt_id,
+                    source: ObservationAnalysisSource::AttemptEvidence { evidence_index: 0 },
+                    source_sha256: digest.clone(),
+                    observed_at: at,
+                    prompt_version: "prompt.v1".into(),
+                    parser_version: "parser.v1".into(),
+                },
+                analyzed,
+            )
+            .await
+            .unwrap();
+        let intent_id = admitted.intent.intent_id;
+        let claim = extraction
+            .claim(scope, intent_id, analyzed)
+            .await
+            .unwrap()
+            .unwrap();
+        extraction
+            .record_response(
+                scope,
+                intent_id,
+                claim.claim_token,
+                ObservationExtractionResponse {
+                    model_text: json!({"completion":"complete","search_used":"yes"}).to_string(),
+                    disposition: ObservationExtractionResponseDisposition::Complete,
+                    actual_model: "synthetic-parser".into(),
+                    config_revision: Some(1),
+                    prompt_tokens: 1,
+                    completion_tokens: 1,
+                },
+                analyzed,
+            )
+            .await
+            .unwrap();
+        let mut result = ObservationAnalysisResult {
+            config_revision: Some(1),
+            actual_model: Some("synthetic-parser".into()),
+            candidate_json: Some(json!({"completion":"complete","search_used":"yes"}).to_string()),
+            outcome: ObservationAnalysisOutcome::Grounded {
+                raw_answer: "Synthetic gauge is accurate.".into(),
+                citations: vec!["https://example.org/source".into()],
+                audit: json!({
+                    "kind":"observation_extraction","method":"llm_grounded","prompt_version":"prompt.v1",
+                    "source_sha256":digest,
+                    "protocol":{"provider":"kimi","model":"synthetic-model","surface":"consumer_web",
+                        "search_mode":"web_search","protocol_version":"v1","market":"CN","language":"zh-CN"},
+                    "refs":[{"role":"answer_segment"},{"role":"completion"},{"role":"search_activity"}],
+                    "recommendations":{"version":"geo.recommendations.v2","status":"verified",
+                        "items":[{"name":"Synthetic gauge","kind":"product","mention_order":1,
+                            "rank":null,"brand_attribution":null,"reason":"Saved evidence",
+                            "evidence_quote":"Synthetic gauge is accurate.","citation_urls":["https://example.org/source"]}]},
+                    "mentions":{"version":"geo.mentions.v1","status":"verified","coverage":"complete",
+                        "items":[{"name":"Synthetic gauge","kind":"product","description_quote":"Synthetic gauge is accurate.",
+                            "stance":"positive","citation_urls":["https://example.org/source"]}]}
+                }),
             },
-            analyzed,
-        )
-        .await
-        .unwrap();
-    let intent_id = admitted.intent.intent_id;
-    let claim = extraction
-        .claim(scope, intent_id, analyzed)
-        .await
-        .unwrap()
-        .unwrap();
-    extraction
-        .record_response(
-            scope,
-            intent_id,
-            claim.claim_token,
-            ObservationExtractionResponse {
-                model_text: json!({"completion":"complete","search_used":"yes"}).to_string(),
-                disposition: ObservationExtractionResponseDisposition::Complete,
-                actual_model: "synthetic-parser".into(),
-                config_revision: Some(1),
-                prompt_tokens: 1,
-                completion_tokens: 1,
-            },
-            analyzed,
-        )
-        .await
-        .unwrap();
-    extraction.complete(scope, intent_id, claim.claim_token, ObservationAnalysisResult {
-        config_revision: Some(1), actual_model: Some("synthetic-parser".into()),
-        candidate_json: Some(json!({"completion":"complete","search_used":"yes"}).to_string()),
-        outcome: ObservationAnalysisOutcome::Grounded {
-            raw_answer: "A synthetic saved answer.".into(),
-            citations: vec!["https://example.org/source".into()],
-            audit: json!({
-                "kind":"observation_extraction","method":"llm_grounded","prompt_version":"prompt.v1",
-                "source_sha256":digest,
-                "protocol":{"provider":"kimi","model":"synthetic-model","surface":"consumer_web",
-                    "search_mode":"web_search","protocol_version":"v1","market":"CN","language":"zh-CN"},
-                "refs":[{"role":"answer_segment"},{"role":"completion"},{"role":"search_activity"}],
-                "recommendations":{"version":"geo.recommendations.v2","status":"verified",
-                    "items":[{"name":"Synthetic gauge","kind":"product","mention_order":1,
-                        "rank":null,"brand_attribution":null,"reason":"Saved evidence",
-                        "evidence_quote":"A synthetic saved answer.","citation_urls":["https://example.org/source"]}]}
-            }),
-        }, prompt_tokens: 1, completion_tokens: 1,
-    }, analyzed).await.unwrap();
+            prompt_tokens: 1,
+            completion_tokens: 1,
+        };
+        if index > 0
+            && let ObservationAnalysisOutcome::Grounded { audit, .. } = &mut result.outcome
+        {
+            // A later valid interpretation need not include optional mention evidence.
+            audit.as_object_mut().unwrap().remove("mentions");
+        }
+        extraction
+            .complete(scope, intent_id, claim.claim_token, result, analyzed)
+            .await
+            .unwrap();
+    }
     (state, revision_id)
 }
 
@@ -263,7 +284,7 @@ async fn ui_created_plan_reads_saved_grounded_answer_without_upgrading_unknown_r
     let state = AppState::development_with_password("synthetic-test");
     let scope = project(&state).await;
     let plan = ui_plan(&state, &scope).await;
-    let (state, revision_id) = saved_analysis(state, &scope, &plan).await;
+    let (state, revision_id) = saved_analysis(state, &scope, &plan, 1).await;
     let before = state
         .channel_job_repository()
         .get_target(&scope, plan.targets[0].target_id)
@@ -272,7 +293,10 @@ async fn ui_created_plan_reads_saved_grounded_answer_without_upgrading_unknown_r
     let result = read(&state, &scope, &plan).await;
     let target = &result.targets[0];
     assert_eq!(target.outcome_status, Some(ChannelOutcomeStatus::Unknown));
-    assert_eq!(target.answer.as_deref(), Some("A synthetic saved answer."));
+    assert_eq!(
+        target.answer.as_deref(),
+        Some("Synthetic gauge is accurate.")
+    );
     assert_eq!(target.citations, ["https://example.org/source"]);
     assert_eq!(
         target.analysis_provenance.as_ref().unwrap().revision_id,
@@ -281,6 +305,12 @@ async fn ui_created_plan_reads_saved_grounded_answer_without_upgrading_unknown_r
     assert_eq!(
         target.recommendations.as_ref().unwrap()["items"][0]["name"],
         "Synthetic gauge"
+    );
+    assert_eq!(
+        target.mentions.as_ref().unwrap(),
+        &json!({"version":"geo.mentions.v1","status":"verified","coverage":"complete",
+            "items":[{"name":"Synthetic gauge","kind":"product","description_quote":"Synthetic gauge is accurate.",
+                "stance":"positive","citation_urls":["https://example.org/source"]}]})
     );
     let conditions = target.conditions.as_ref().unwrap();
     assert_eq!(conditions.question, "Which rain gauge should I choose?");
@@ -303,10 +333,11 @@ async fn bound_optimization_question_reads_current_saved_evidence() {
     let state = AppState::development_with_password("synthetic-test");
     let scope = project(&state).await;
     let plan = classified_plan(&state, &scope, Some(QuestionPurpose::Optimization)).await;
-    let (state, _) = saved_analysis(state, &scope, &plan).await;
+    let (state, _) = saved_analysis(state, &scope, &plan, 1).await;
     let result = read(&state, &scope, &plan).await;
     assert!(result.targets[0].answer.is_some());
     assert!(result.targets[0].recommendations.is_some());
+    assert!(result.targets[0].mentions.is_some());
 }
 
 #[tokio::test]
@@ -315,7 +346,7 @@ async fn frozen_and_unclassified_plans_do_not_expose_question_or_saved_analysis(
         let state = AppState::development_with_password("synthetic-test");
         let scope = project(&state).await;
         let plan = classified_plan(&state, &scope, purpose).await;
-        let (state, _) = saved_analysis(state, &scope, &plan).await;
+        let (state, _) = saved_analysis(state, &scope, &plan, 1).await;
         let result = read(&state, &scope, &plan).await;
         let target = &result.targets[0];
         assert_eq!(target.outcome_status, Some(ChannelOutcomeStatus::Unknown));
@@ -325,6 +356,7 @@ async fn frozen_and_unclassified_plans_do_not_expose_question_or_saved_analysis(
         assert!(target.citations.is_empty());
         assert!(target.analysis_provenance.is_none());
         assert!(target.recommendations.is_none());
+        assert!(target.mentions.is_none());
     }
 }
 
@@ -334,7 +366,7 @@ async fn exact_plan_read_does_not_cross_projects() {
     let scope = project(&state).await;
     let other = project(&state).await;
     let plan = ui_plan(&state, &scope).await;
-    let (state, _) = saved_analysis(state, &scope, &plan).await;
+    let (state, _) = saved_analysis(state, &scope, &plan, 1).await;
     let tools = RepositoryHostOps::new(state.knowledge_repository()).with_content(state);
     assert!(
         tools
@@ -361,4 +393,22 @@ async fn queued_ui_plan_has_conditions_but_no_invented_result() {
     assert!(target.outcome_status.is_none());
     assert!(target.answer.is_none());
     assert!(target.recommendations.is_none());
+    assert!(target.mentions.is_none());
+}
+
+#[tokio::test]
+async fn selected_analysis_does_not_inherit_mentions_from_an_older_revision() {
+    let state = AppState::development_with_password("synthetic-test");
+    let scope = project(&state).await;
+    let plan = ui_plan(&state, &scope).await;
+    let (state, latest_revision_id) = saved_analysis(state, &scope, &plan, 2).await;
+    let result = read(&state, &scope, &plan).await;
+    let target = &result.targets[0];
+    assert_eq!(
+        target.analysis_provenance.as_ref().unwrap().revision_id,
+        latest_revision_id
+    );
+    assert!(target.answer.is_some());
+    assert!(target.recommendations.is_some());
+    assert!(target.mentions.is_none());
 }

@@ -2223,7 +2223,7 @@ mod tests {
     }
 
     #[test]
-    fn recommendation_audit_survives_result_round_trip() {
+    fn recommendation_and_mention_audits_survive_result_round_trip() {
         let recommendations = json!({
             "version": "geo.recommendations.v2",
             "status": "verified",
@@ -2253,6 +2253,12 @@ mod tests {
             }
             ]
         });
+        let mentions = json!({
+            "version":"geo.mentions.v1","status":"verified","coverage":"partial",
+            "items":[{"name":"Example Air 100","kind":"product",
+                "description_quote":"Example Air 100 for quiet operation.",
+                "stance":"positive","citation_urls":["https://example.org/product"]}]
+        });
         let mut grounded = result();
         grounded.outcome = ObservationAnalysisOutcome::Grounded {
             raw_answer:
@@ -2261,8 +2267,9 @@ mod tests {
             citations: vec!["https://example.org/product".into()],
             audit: json!({
                 "refs": [{"path": "/messages/0/content", "role": "answer_source"}],
-                "prompt_version": "geo.observation.extract.v5",
-                "recommendations": recommendations
+                "prompt_version": "geo.observation.extract.v6",
+                "recommendations": recommendations,
+                "mentions": mentions
             }),
         };
         grounded.validate().unwrap();
@@ -2274,6 +2281,7 @@ mod tests {
             panic!("grounded result was not preserved");
         };
         assert_eq!(audit["recommendations"], recommendations);
+        assert_eq!(audit["mentions"], mentions);
         assert_eq!(
             audit["recommendations"]["items"][0]["brand_attribution"]["name"],
             "Example Brand"

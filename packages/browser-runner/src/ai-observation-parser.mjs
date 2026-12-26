@@ -8,7 +8,7 @@ import {
   validateAiObservation,
 } from "./ai-observation-grounding.mjs";
 
-const PROMPT_VERSION = "geo.observation.extract.v5";
+const PROMPT_VERSION = "geo.observation.extract.v6";
 const MAX_INPUT_BYTES = 750_000;
 const MAX_OUTPUT_BYTES = 150_000;
 const MAX_CANDIDATE_BYTES = 150_000;
@@ -632,9 +632,7 @@ export async function interpretObservation(
         : "returned_none";
     try {
       grounded = result
-        ? validateAiObservation(document, result.extracted, {
-            allowRecommendations: true,
-          })
+        ? validateAiObservation(document, result.extracted)
         : null;
     } catch {
       reportObservationDiagnostic(
@@ -647,9 +645,7 @@ export async function interpretObservation(
     }
     if (grounded) groundingReason = "grounded";
     else if (result)
-      groundingReason = observationRejectionReason(document, result.extracted, {
-        allowRecommendations: true,
-      });
+      groundingReason = observationRejectionReason(document, result.extracted);
     if (result) {
       const candidateEvidence = candidateRecord(result, route, groundingReason);
       if (candidateEvidence) {

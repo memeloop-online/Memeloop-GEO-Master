@@ -300,16 +300,12 @@ async fn generated_connector_available(
     let Some(proof_format) = proof_format else {
         return Ok(false);
     };
-    if state
+    Ok(state
         .connector_capability_repository()
         .resolve(scope.operator_id, &key, version, proof_format)
         .await?
         .availability
-        == ConnectorAvailability::Available
-    {
-        return Ok(true);
-    }
-    Ok(false)
+        == ConnectorAvailability::Available)
 }
 
 async fn legacy_connector_available(
@@ -785,7 +781,7 @@ impl AiBrowserSearchEvent {
             && self.request_question_sha256 == question_sha256
             && extraction_sha256(&self.request_question_sha256)
             && extraction_label(&self.extraction_model)
-            && self.extraction_prompt_version == "geo.observation.extract.v5"
+            && self.extraction_prompt_version == "geo.observation.extract.v6"
             && extraction_sha256(&self.source_sha256))
         .then_some(self.observed_at)
     }

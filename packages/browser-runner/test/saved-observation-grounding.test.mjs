@@ -40,8 +40,8 @@ const request = (overrides = {}) => {
     source_sha256: digest(source_json),
     candidate_json: JSON.stringify(candidate),
     protocol: { model: "synthetic-model", search_mode: "official_search" },
-    prompt_version: "geo.observation.extract.v5",
-    parser_version: "geo.observation.extract.v7",
+    prompt_version: "geo.observation.extract.v6",
+    parser_version: "geo.observation.extract.v8",
     ...overrides,
   };
 };
@@ -81,8 +81,8 @@ function recommendationRequest(items = recommendationItems) {
       ...candidate,
       ...(items === undefined ? {} : { recommendations: items }),
     }),
-    prompt_version: "geo.observation.extract.v5",
-    parser_version: "geo.observation.extract.v7",
+    prompt_version: "geo.observation.extract.v6",
+    parser_version: "geo.observation.extract.v8",
   });
 }
 
@@ -262,8 +262,16 @@ test("optional recommendation audit overflow preserves bounded answer provenance
     assert.equal(result.outcome.status, "grounded");
     assert.equal(result.outcome.raw_answer, text + "x".repeat(count));
     assert.deepEqual(result.outcome.citations, base.outcome.citations);
-    const { recommendations, ...audit } = result.outcome.audit;
-    const { recommendations: _, ...baseAudit } = base.outcome.audit;
+    const {
+      recommendations,
+      mentions: _mentions,
+      ...audit
+    } = result.outcome.audit;
+    const {
+      recommendations: _,
+      mentions: _baseMentions,
+      ...baseAudit
+    } = base.outcome.audit;
     assert.deepEqual(audit, baseAudit);
     assert.deepEqual(recommendations, {
       version: "geo.recommendations.v2",
@@ -308,6 +316,7 @@ test("empty and missing recommendation analysis remain distinct; historical vers
     ["geo.observation.extract.v2", "geo.observation.extract.v4"],
     ["geo.observation.extract.v3", "geo.observation.extract.v5"],
     ["geo.observation.extract.v4", "geo.observation.extract.v6"],
+    ["geo.observation.extract.v5", "geo.observation.extract.v7"],
   ]) {
     const historical = request({ prompt_version, parser_version });
     assert.equal(
@@ -356,8 +365,8 @@ test("saved prompt preparation reuses current prompt with exact saved indices an
   assert.deepEqual(result, {
     prompt: extractionPrompt(document),
     source_sha256: digest(source_json),
-    prompt_version: "geo.observation.extract.v5",
-    parser_version: "geo.observation.extract.v7",
+    prompt_version: "geo.observation.extract.v6",
+    parser_version: "geo.observation.extract.v8",
   });
   for (const key of ["rendered_text", "capture_status", "source_redaction"])
     assert.ok(
@@ -439,12 +448,12 @@ test("saved prompt preparation rejects malformed, oversized and unsupported inpu
 test("saved grounding requires both explicit current extraction versions", () => {
   for (const versions of [
     {},
-    { prompt_version: "geo.observation.extract.v5" },
-    { parser_version: "geo.observation.extract.v7" },
+    { prompt_version: "geo.observation.extract.v6" },
+    { parser_version: "geo.observation.extract.v8" },
     { prompt_version: null, parser_version: null },
     {
       prompt_version: "geo.observation.extract.v3",
-      parser_version: "geo.observation.extract.v7",
+      parser_version: "geo.observation.extract.v8",
     },
   ]) {
     const input = request();

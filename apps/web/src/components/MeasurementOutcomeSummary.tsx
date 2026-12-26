@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, Spinner } from "@fluentui/react-components";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -19,6 +19,7 @@ import {
   listObservationAnalyses,
 } from "../api/observationAnalysis";
 import { useProjectQuery, type MeasurementTarget } from "../api/projects";
+import { decodeVerifiedMentions, type VerifiedMentions } from "../api/mentions";
 import {
   decodeVerifiedRecommendations,
   type RecommendationItem,
@@ -80,6 +81,103 @@ function Recommendations({ items }: { items: RecommendationItem[] }) {
           <summary>{t("more", { count: items.length - 3 })}</summary>
           <div className="measurement-outcome-items">
             {items.slice(3).map(card)}
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function MentionDescription({ quote }: { quote: string }) {
+  const { t } = useTranslation("measurementOutcome");
+  const id = useId();
+  const preview = useRef<HTMLQuoteElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    const element = preview.current;
+    if (!element || expanded) return;
+    const measure = () =>
+      setOverflows(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [quote, expanded]);
+  return (
+    <div>
+      <blockquote
+        id={id}
+        ref={preview}
+        className={expanded ? undefined : "measurement-mention-preview"}
+      >
+        {quote}
+      </blockquote>
+      {(overflows || expanded) && (
+        <Button
+          size="small"
+          appearance="subtle"
+          aria-expanded={expanded}
+          aria-controls={id}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {t(
+            expanded
+              ? "collapseMentionDescription"
+              : "expandMentionDescription",
+          )}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function FocusMentions({
+  focus,
+  mentions,
+}: {
+  focus: MeasurementTarget;
+  mentions: VerifiedMentions | null;
+}) {
+  const { t } = useTranslation("measurementOutcome");
+  const matches =
+    mentions?.items.filter((item) => isMeasurementFocus(item, [focus])) ?? [];
+  const description = (
+    item: VerifiedMentions["items"][number],
+    index: number,
+  ) => (
+    <div
+      className="measurement-outcome-mentions"
+      key={`${item.kind}:${item.name}:${index}`}
+    >
+      {item.name !== focus.name && <strong>{item.name}</strong>}
+      <p>
+        {t(item.stance === null ? "stanceUnknown" : `stance_${item.stance}`)}
+      </p>
+      <MentionDescription quote={item.description_quote} />
+    </div>
+  );
+  return (
+    <div className="measurement-outcome-mentions">
+      <strong>{t("mentionTitle")}</strong>
+      <p>
+        {t(
+          !mentions
+            ? "mentionUnknown"
+            : matches.length
+              ? "mentioned"
+              : mentions.coverage === "complete"
+                ? "notMentioned"
+                : "mentionPartial",
+        )}
+      </p>
+      {matches.slice(0, 1).map(description)}
+      {matches.length > 1 && (
+        <details>
+          <summary>{t("moreMentions", { count: matches.length - 1 })}</summary>
+          <div className="measurement-outcome-column">
+            {matches.slice(1).map(description)}
           </div>
         </details>
       )}
@@ -289,6 +387,7 @@ function AttemptSummary({
         }
       : null);
   const items = decodeVerifiedRecommendations(grounded?.audit.recommendations);
+  const mentions = decodeVerifiedMentions(grounded?.audit.mentions);
   const pending =
     !attempt.outcome ||
     isExtractionActive(history.data?.pages[0]?.extraction) ||
@@ -370,9 +469,7 @@ function AttemptSummary({
           <h4>
             {t(focusTargets.length ? "focusedTitle" : "recommendedTitle")}
           </h4>
-          {items === null ? (
-            <p>{t("noConclusion")}</p>
-          ) : focusTargets.length ? (
+          {focusTargets.length ? (
             focusTargets.map((focus) => {
               const matches = ordered.filter((item) =>
                 isMeasurementFocus(item, [focus]),
@@ -390,17 +487,21 @@ function AttemptSummary({
                   <h5>
                     {focus.name} · {t(`kind_${focus.kind}`)}
                   </h5>
+                  <FocusMentions focus={focus} mentions={mentions} />
                   {focus.kind === "brand" && (
                     <strong>{t("directBrand")}</strong>
                   )}
+                  <strong>{t("recommendationTitle")}</strong>
                   <p>
-                    {matches.length
-                      ? t("recommended")
-                      : t("absent", { name: focus.name })}
+                    {items === null
+                      ? t("noConclusion")
+                      : matches.length
+                        ? t("recommended")
+                        : t("absent", { name: focus.name })}
                   </p>
                   {matches.length > 0 && <h5>{t("descriptionTitle")}</h5>}
                   <Recommendations items={matches} />
-                  {focus.kind === "brand" && (
+                  {focus.kind === "brand" && items !== null && (
                     <>
                       <strong>{t("affiliates")}</strong>
                       {affiliates.length ? (
@@ -420,6 +521,8 @@ function AttemptSummary({
                 </section>
               );
             })
+          ) : items === null ? (
+            <p>{t("noConclusion")}</p>
           ) : ordered.length ? (
             <Recommendations items={ordered} />
           ) : (
