@@ -5,10 +5,10 @@ use chrono::{DateTime, Utc};
 use geo_domain::{
     AppError, ChannelAttempt, ChannelCycleInputs, ChannelDispatchCandidate, ChannelJobRepository,
     ChannelOutcome, ChannelPlan, ChannelSecret, ChannelTarget, ChannelTargetInput,
-    ChannelTargetView, ErrorCode, OperatorId, ProjectId, PublicationWithdrawal,
-    PublicationWithdrawalState, StandaloneMeasurementPlan, TenantId, TenantScope,
-    finish_publication_withdrawal, frozen_cycle_inputs, resolve_publication_withdrawal,
-    validate_rich_publication_payload,
+    ChannelTargetView, ErrorCode, MeasurementRunReceipt, OperatorId, ProjectId,
+    PublicationWithdrawal, PublicationWithdrawalState, RunId, StandaloneMeasurementPlan, TenantId,
+    TenantScope, finish_publication_withdrawal, frozen_cycle_inputs,
+    resolve_publication_withdrawal, validate_rich_publication_payload,
 };
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Postgres, Row, Transaction};
@@ -579,12 +579,13 @@ impl ChannelJobRepository for PgChannelJobRepository {
         }
     }
 
-    async fn create_measurement_plan(
+    async fn accept_measurement_plan(
         &self,
         scope: &TenantScope,
         key: &str,
         request_hash: &str,
         plan: StandaloneMeasurementPlan,
+        origin: Option<RunId>,
     ) -> Result<StandaloneMeasurementPlan, AppError> {
         plan.validate(scope)?;
         if key.trim().is_empty() || request_hash.is_empty() {
@@ -614,10 +615,11 @@ impl ChannelJobRepository for PgChannelJobRepository {
             };
         }
         sqlx::query(
-            "INSERT INTO measurement_execution_plans (plan_id,operator_id,tenant_id,project_id,idempotency_key,request_hash,input_hash,revision,plan,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)"
+            "INSERT INTO measurement_execution_plans (plan_id,operator_id,tenant_id,project_id,idempotency_key,request_hash,input_hash,revision,plan,created_at,agent_run_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)"
         ).bind(plan.plan_id).bind(scope.operator_id.as_uuid()).bind(scope.tenant_id.as_uuid())
             .bind(project(scope)?).bind(key).bind(request_hash).bind(&plan.input_hash)
             .bind(plan.revision).bind(encode(&plan)?).bind(plan.created_at)
+            .bind(origin.map(|run| run.as_uuid()))
             .execute(&mut *tx).await.map_err(db)?;
         for (ordinal, target) in plan.targets.iter().enumerate() {
             let ordinal = i32::try_from(ordinal)
@@ -630,6 +632,37 @@ impl ChannelJobRepository for PgChannelJobRepository {
         }
         tx.commit().await.map_err(db)?;
         Ok(plan)
+    }
+
+    async fn measurement_receipts(
+        &self,
+        scope: &TenantScope,
+        runs: &[RunId],
+    ) -> Result<Vec<MeasurementRunReceipt>, AppError> {
+        let ids: Vec<_> = runs.iter().map(|run| run.as_uuid()).collect();
+        let rows = sqlx::query_as::<_, (Uuid, Uuid, Uuid)>(
+            "SELECT p.agent_run_id, p.plan_id, t.target_id
+             FROM measurement_execution_plans p
+             JOIN channel_execution_targets t ON t.measurement_plan_id = p.plan_id
+             WHERE p.operator_id=$1 AND p.tenant_id=$2 AND p.project_id=$3
+               AND p.agent_run_id=ANY($4)
+             ORDER BY p.created_at, p.plan_id, t.ordinal",
+        )
+        .bind(scope.operator_id.as_uuid())
+        .bind(scope.tenant_id.as_uuid())
+        .bind(project(scope)?)
+        .bind(ids)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        Ok(rows
+            .into_iter()
+            .map(|(run, plan_id, target_id)| MeasurementRunReceipt {
+                run_id: run.into(),
+                plan_id,
+                target_id,
+            })
+            .collect())
     }
 
     async fn get_measurement_plan(

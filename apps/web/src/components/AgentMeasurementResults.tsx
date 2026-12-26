@@ -3,7 +3,7 @@ import { Button, Spinner } from "@fluentui/react-components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAui } from "@memeloop/react-ui/chat";
 import { useTranslation } from "react-i18next";
-import type { AgentMessage } from "../api/agent";
+import type { AgentConversationDetail, AgentMessage } from "../api/agent";
 import { getMeasurementPlan } from "../api/channelJobs";
 import { projectQueryKeys } from "../api/projects";
 import { useAuth } from "../auth/AuthProvider";
@@ -20,14 +20,58 @@ interface MeasurementReference {
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Resource identity comes only from saved API assistant metadata, never prose. */
-export function measurementReferencesByMessage(
-  messages: readonly AgentMessage[],
+/** An ambiguous or out-of-conversation ID cannot establish ownership. */
+function indexById<T extends { id: string; conversation_id: string }>(
+  rows: readonly T[],
+  conversationId: string,
 ) {
+  const index = new Map<string, T | undefined>();
+  for (const row of rows)
+    index.set(
+      row.id,
+      row.conversation_id === conversationId && !index.has(row.id)
+        ? row
+        : undefined,
+    );
+  return index;
+}
+
+export function measurementReferencesByMessage(
+  detail: AgentConversationDetail,
+) {
+  const { id } = detail.conversation;
+  const messages = indexById(detail.messages, id);
   const result = new Map<string, MeasurementReference[]>();
-  const seen = new Set<string>();
-  for (const message of [...messages].sort((a, b) => a.sequence - b.sequence)) {
+  const owners = new Map<string, string>();
+  function attach(message: AgentMessage, value: unknown) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return;
+    const { plan_id, target_id } = value as Record<string, unknown>;
     if (
+      typeof plan_id !== "string" ||
+      !uuid.test(plan_id) ||
+      typeof target_id !== "string" ||
+      !uuid.test(target_id)
+    )
+      return;
+    const key = JSON.stringify([message.turn_id ?? message.id, plan_id]);
+    const owner = owners.get(key) ?? message.id;
+    owners.set(key, owner);
+    const list = result.get(owner) ?? [];
+    if (
+      !list.some(
+        (ref) => ref.plan_id === plan_id && ref.target_id === target_id,
+      )
+    )
+      list.push({ plan_id, target_id });
+    result.set(owner, list);
+  }
+
+  // An existing assistant card owns the plan even if its receipt also arrives.
+  for (const message of [...detail.messages].sort(
+    (a, b) => a.sequence - b.sequence,
+  )) {
+    if (
+      messages.get(message.id) !== message ||
       message.role !== "assistant" ||
       !message.metadata ||
       typeof message.metadata !== "object" ||
@@ -37,28 +81,21 @@ export function measurementReferencesByMessage(
     const references = (message.metadata as Record<string, unknown>)
       .measurement_plans;
     if (!Array.isArray(references)) continue;
-    for (const value of references) {
-      if (!value || typeof value !== "object" || Array.isArray(value)) continue;
-      const { plan_id, target_id } = value as Record<string, unknown>;
-      if (
-        typeof plan_id !== "string" ||
-        !uuid.test(plan_id) ||
-        typeof target_id !== "string" ||
-        !uuid.test(target_id)
-      )
-        continue;
-      const key = JSON.stringify([
-        message.conversation_id,
-        message.turn_id ?? message.id,
-        plan_id,
-        target_id,
-      ]);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const list = result.get(message.id) ?? [];
-      list.push({ plan_id, target_id });
-      result.set(message.id, list);
-    }
+    for (const value of references) attach(message, value);
+  }
+
+  const receipts = detail.measurement_receipts;
+  if (!Array.isArray(receipts) || !receipts.length) return result;
+  const runs = indexById(detail.runs, id);
+  const turns = indexById(detail.turns, id);
+  for (const receipt of receipts) {
+    const run = runs.get(receipt?.run_id);
+    const turn = run && turns.get(run.turn_id);
+    if (!turn || (turn.run_id != null && turn.run_id !== receipt.run_id))
+      continue;
+    const root = messages.get(turn.root_message_id);
+    if (root?.role === "user" && root.turn_id === turn.id)
+      attach(root, receipt);
   }
   return result;
 }

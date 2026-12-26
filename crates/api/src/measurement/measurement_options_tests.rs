@@ -314,7 +314,8 @@ async fn discovery_for_provider(provider: &str) {
         model: None,
     };
     stub.measure_installed.store(true, Ordering::SeqCst);
-    let accepted = create_agent_plan(&state, &scope, command.clone())
+    let origin = geo_domain::RunId::from(Uuid::new_v4());
+    let accepted = create_agent_plan(&state, &scope, command.clone(), Some(origin))
         .await
         .unwrap();
     assert_eq!(accepted.state, "accepted");
@@ -331,10 +332,23 @@ async fn discovery_for_provider(provider: &str) {
         stub.starts.lock().await[1],
         json!({"private":"not-returned"})
     );
-    let replay = create_agent_plan(&state, &scope, command.clone())
+    let replay_run = geo_domain::RunId::from(Uuid::new_v4());
+    let replay = create_agent_plan(&state, &scope, command.clone(), Some(replay_run))
         .await
         .unwrap();
     assert_eq!(replay, accepted);
+    assert_eq!(
+        state
+            .channel_job_repository()
+            .measurement_receipts(&scope, &[origin, replay_run])
+            .await
+            .unwrap(),
+        vec![geo_domain::MeasurementRunReceipt {
+            run_id: origin,
+            plan_id: accepted.plan_id,
+            target_id: accepted.target_id,
+        }]
+    );
     assert_eq!(
         stub.closed.load(Ordering::SeqCst),
         2,
@@ -505,7 +519,7 @@ async fn discovery_for_provider(provider: &str) {
         ..command.clone()
     };
     assert_eq!(
-        create_agent_plan(&state, &scope, changed)
+        create_agent_plan(&state, &scope, changed, Some(origin))
             .await
             .unwrap_err()
             .code,
@@ -530,7 +544,7 @@ async fn discovery_for_provider(provider: &str) {
         ..command.clone()
     };
     assert_eq!(
-        create_agent_plan(&state, &scope, failed)
+        create_agent_plan(&state, &scope, failed, Some(origin))
             .await
             .unwrap_err()
             .code,
@@ -554,7 +568,9 @@ async fn discovery_for_provider(provider: &str) {
         .await
         .unwrap();
     assert_eq!(
-        create_agent_plan(&state, &scope, command).await.unwrap(),
+        create_agent_plan(&state, &scope, command, Some(origin))
+            .await
+            .unwrap(),
         accepted,
         "a durable replay remains available after account loss"
     );
@@ -1038,7 +1054,8 @@ async fn an_inspector_does_not_grant_measurement_permission() {
                 question: "How do rain gauges work?".into(),
                 idempotency_key: "inspector-only".into(),
                 model: None,
-            }
+            },
+            None,
         )
         .await
         .unwrap_err()

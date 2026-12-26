@@ -710,7 +710,7 @@ pub async fn op_host_measurement_plan_create_v1(
         .invoke_recorded(op, &request.clone(), |bridge| async move {
             bridge
                 .capabilities()
-                .measurement_plan_create(bridge.scope(), request)
+                .measurement_plan_create(bridge.scope(), request, bridge.run_id())
                 .await
         })
         .await?;

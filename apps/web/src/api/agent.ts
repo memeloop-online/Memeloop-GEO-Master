@@ -104,6 +104,11 @@ export interface AgentConversationDetail {
   messages: AgentMessage[];
   turns: AgentTurn[];
   runs: AgentRun[];
+  measurement_receipts?: {
+    run_id: string;
+    plan_id: string;
+    target_id: string;
+  }[];
 }
 
 export interface AgentConversationListResponse {
@@ -262,15 +267,18 @@ export function createAgentConversation(
   });
 }
 
-export function getAgentConversation(
+export async function getAgentConversation(
   tenantId: string,
   projectId: string,
   conversationId: string,
 ): Promise<AgentConversationDetail> {
-  return apiFetch<AgentConversationDetail>(
+  const detail = await apiFetch<AgentConversationDetail>(
     `/agent/conversations/${encodeURIComponent(conversationId)}`,
     scopedOptions(tenantId, projectId),
   );
+  if (detail.conversation.id !== conversationId)
+    throw new Error("Unexpected conversation identity");
+  return detail;
 }
 
 export function postAgentMessage(

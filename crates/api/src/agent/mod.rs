@@ -417,7 +417,7 @@ pub(crate) async fn get_conversation(
 ) -> Result<Json<ConversationDetail>, ApiError> {
     let scope = scoped_project(&tenant_scope, &headers, query.project_id, true)
         .map_err(|error| api_error(error, request_id(context)))?;
-    let detail = state
+    let mut detail = state
         .agent_repository()
         .get_conversation(&scope, conversation_id)
         .await
@@ -428,6 +428,14 @@ pub(crate) async fn get_conversation(
                 request_id(context),
             )
         })?;
+    let runs: Vec<_> = detail.runs.iter().map(|run| run.id).collect();
+    if !runs.is_empty() {
+        detail.measurement_receipts = state
+            .channel_job_repository()
+            .measurement_receipts(&detail.conversation.scope(), &runs)
+            .await
+            .map_err(|error| api_error(error, request_id(context)))?;
+    }
     Ok(Json(detail))
 }
 

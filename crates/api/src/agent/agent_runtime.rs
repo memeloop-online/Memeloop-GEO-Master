@@ -1980,11 +1980,17 @@ impl HostOps for RepositoryHostOps {
         &self,
         scope: &TenantScope,
         request: MeasurementPlanCreateRequest,
+        origin: Option<geo_domain::RunId>,
     ) -> Result<MeasurementPlanReceipt, HostOpError> {
         let op = HostOp::MeasurementPlanCreate;
-        crate::standalone_measurements::create_agent_plan(self.content_state(op)?, scope, request)
-            .await
-            .map_err(|error| worker_error(op, error))
+        crate::standalone_measurements::create_agent_plan(
+            self.content_state(op)?,
+            scope,
+            request,
+            origin,
+        )
+        .await
+        .map_err(|error| worker_error(op, error))
     }
 
     async fn measurement_plan_read(

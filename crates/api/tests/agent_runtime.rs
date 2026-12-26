@@ -1184,11 +1184,11 @@ async fn an_available_runtime_that_cannot_answer_records_no_message() {
 /// completion has landed and been discarded, not merely before it existed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cancelling_an_executing_turn_outranks_its_completion() {
-    let app = router(
-        AppState::development_with_password("test-password").with_agent_runtime(Arc::new(
-            EmbeddedAgentRuntime::configured(Arc::new(Recorder::stalling(STALL))),
-        )),
-    );
+    let state = AppState::development_with_password("test-password").with_agent_runtime(Arc::new(
+        EmbeddedAgentRuntime::configured(Arc::new(Recorder::stalling(STALL))),
+    ));
+    let jobs = state.channel_job_repository();
+    let app = router(state);
     let (cookie, csrf) = login(&app).await;
     let submission = submit(&app, &cookie, &csrf).await;
     assert_eq!(submission.status, StatusCode::ACCEPTED);
@@ -1202,6 +1202,49 @@ async fn cancelling_an_executing_turn_outranks_its_completion() {
     .await;
 
     let tenant_id = DEVELOPMENT_TENANT_ID;
+    let scope = TenantScope::new(
+        geo_domain::DEVELOPMENT_OPERATOR_ID,
+        tenant_id,
+        Some(submission.project_id.into()),
+    );
+    let run: geo_domain::RunId = serde_json::from_value(submission.body["run_id"].clone()).unwrap();
+    let plan_id = uuid::Uuid::new_v4();
+    let target_id = uuid::Uuid::new_v4();
+    let now = chrono::Utc::now();
+    jobs.accept_measurement_plan(
+        &scope,
+        "question",
+        "request",
+        geo_domain::StandaloneMeasurementPlan {
+            plan_id,
+            project_id: submission.project_id.into(),
+            title: "Desk lamps".into(),
+            revision: 1,
+            input_hash: "request".into(),
+            created_at: now,
+            targets: vec![geo_domain::ChannelTarget {
+                target_id,
+                input: geo_domain::ChannelTargetInput::Measure {
+                    account_id: uuid::Uuid::new_v4(),
+                    provider: "fixture".into(),
+                    model: "sample".into(),
+                    surface: "consumer_web".into(),
+                    search_mode: "web_search".into(),
+                    protocol_version: "v1".into(),
+                    question_set_version: "ad_hoc.v1".into(),
+                    question: "Which desk lamps suit small spaces?".into(),
+                    market: "global".into(),
+                    language: "en".into(),
+                    scheduled_at: now,
+                    sample_ordinal: 0,
+                    question_binding: None,
+                },
+            }],
+        },
+        Some(run),
+    )
+    .await
+    .unwrap();
     let turn_id = running["turns"]
         .as_array()
         .expect("turns")
@@ -1245,6 +1288,12 @@ async fn cancelling_an_executing_turn_outranks_its_completion() {
     assert!(
         assistant_messages(&detail).is_empty(),
         "a cancelled turn must not record an answer: {detail}"
+    );
+    assert_eq!(
+        detail["measurement_receipts"],
+        serde_json::json!([{
+            "run_id": run, "plan_id": plan_id, "target_id": target_id
+        }])
     );
 }
 

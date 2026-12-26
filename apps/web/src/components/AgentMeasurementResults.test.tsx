@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import type { AgentMessage } from "../api/agent";
+import type { AgentConversationDetail, AgentMessage } from "../api/agent";
 import * as plans from "../api/channelJobs";
 import * as analyses from "../api/observationAnalysis";
 import * as projects from "../api/projects";
@@ -80,6 +80,37 @@ function message(
     created_at: "2026-11-01T00:00:00Z",
   };
 }
+function conversation(messages: AgentMessage[]): AgentConversationDetail {
+  const date = "2026-11-01T00:00:00Z";
+  const identity = {
+    conversation_id: "conversation-a",
+    status: "failed" as const,
+    cancel_version: 0,
+    created_at: date,
+    updated_at: date,
+  };
+  return {
+    conversation: {
+      id: identity.conversation_id,
+      status: "active",
+      revision: 1,
+      created_at: date,
+      updated_at: date,
+    },
+    messages,
+    turns: [
+      { ...identity, id: "turn-a", run_id: "run-a", root_message_id: "user" },
+    ],
+    runs: [
+      {
+        ...identity,
+        id: "run-a",
+        turn_id: "turn-a",
+        capability: { status: "available", runtime: "test" },
+      },
+    ],
+  };
+}
 function setup() {
   vi.spyOn(plans, "getMeasurementPlan").mockResolvedValue(plan);
   vi.spyOn(plans, "getChannelTarget").mockResolvedValue({
@@ -134,9 +165,9 @@ afterEach(async () => {
   await i18n.changeLanguage("zh-CN");
 });
 
-describe("saved assistant measurement references", () => {
+describe("saved conversation measurement references", () => {
   it("uses exact API assistant metadata identities, rejects malformed metadata and prose, and deduplicates each turn", () => {
-    const mapped = measurementReferencesByMessage([
+    const detail = conversation([
       message("prose-only", {}),
       message("user", { measurement_plans: [reference] }, "user"),
       message("tool", { measurement_plans: [reference] }, "tool"),
@@ -154,10 +185,72 @@ describe("saved assistant measurement references", () => {
         turn_id: "turn-b",
       },
     ]);
-    expect([...mapped]).toEqual([
+    expect([...measurementReferencesByMessage(detail)]).toEqual([
       ["answer-a", [reference]],
       ["answer-c", [reference]],
     ]);
+  });
+
+  it("recovers only the exact root and lets the assistant own the same plan after refresh", () => {
+    const receipt = { run_id: "run-a", ...reference };
+    const other = {
+      ...reference,
+      target_id: "33333333-3333-4333-8333-333333333333",
+    };
+    const detail = conversation([
+      message("user", {}, "user"),
+      message("other-user", { measurement_receipts: [receipt] }, "user"),
+    ]);
+    detail.measurement_receipts = [receipt, receipt, { ...receipt, ...other }];
+    expect([...measurementReferencesByMessage(detail)]).toEqual([
+      ["user", [reference, other]],
+    ]);
+    detail.messages.push(
+      message("answer-b", { measurement_plans: [reference] }),
+    );
+    expect([...measurementReferencesByMessage(detail)]).toEqual([
+      ["answer-b", [reference, other]],
+    ]);
+  });
+
+  it("rejects forged, cross-conversation, mismatched and ambiguous receipt links", () => {
+    const receipt = { run_id: "run-a", ...reference };
+    const root = message(
+      "user",
+      {
+        measurement_receipts: [receipt],
+        measurement_plans: [reference],
+      },
+      "user",
+    );
+    const detail = conversation([root]);
+    expect(measurementReferencesByMessage(detail).size).toBe(0);
+    const [run] = detail.runs;
+    const [turn] = detail.turns;
+    const foreign = { conversation_id: "other" };
+    const invalid: Partial<AgentConversationDetail>[] = [
+      { measurement_receipts: [{ ...receipt, run_id: "missing" }] },
+      { measurement_receipts: [{ ...receipt, target_id: "invalid" }] },
+      { runs: [{ ...run, turn_id: "other" }] },
+      { runs: [{ ...run, ...foreign }] },
+      { turns: [{ ...turn, ...foreign }] },
+      { messages: [{ ...root, ...foreign }] },
+      { messages: [{ ...root, ...foreign, role: "assistant" }] },
+      { messages: [{ ...root, role: "tool" }] },
+      { messages: [{ ...root, turn_id: "other" }] },
+      { turns: [{ ...turn, run_id: "other" }] },
+      { turns: [{ ...turn, root_message_id: "other" }] },
+      { runs: [run, run] },
+      { messages: [root, root] },
+    ];
+    for (const mismatch of invalid)
+      expect(
+        measurementReferencesByMessage({
+          ...detail,
+          measurement_receipts: [receipt],
+          ...mismatch,
+        }).size,
+      ).toBe(0);
   });
 
   it("shows loading and retry without changing any business data", async () => {

@@ -1,10 +1,11 @@
 //! Requires a disposable database; no external account or measurement is used.
 use chrono::{Duration, Utc};
 use geo_domain::{
-    ChannelJobRepository, ChannelTarget, ChannelTargetInput, FrozenQuestionBinding,
-    QuestionPurpose, QuestionReference, StandaloneMeasurementPlan, TenantScope,
+    AgentRepository, AppendMessage, ChannelJobRepository, ChannelTarget, ChannelTargetInput,
+    CreateConversation, FrozenQuestionBinding, MeasurementRunReceipt, QuestionPurpose,
+    QuestionReference, RuntimeCapability, StandaloneMeasurementPlan, TenantScope,
 };
-use geo_persistence::{Database, DatabaseConfig, PgChannelJobRepository};
+use geo_persistence::{Database, DatabaseConfig, PgAgentRepository, PgChannelJobRepository};
 use uuid::Uuid;
 
 #[tokio::test]
@@ -63,12 +64,34 @@ async fn standalone_measurement_draft_concurrency_restart_and_owner_constraints(
         }],
     };
     let repo = PgChannelJobRepository::from_database(&database);
+    let agent = PgAgentRepository::from_database(&database);
+    let conversation = agent
+        .create_conversation(&scope, None, CreateConversation::default())
+        .await
+        .unwrap();
+    let turn = agent
+        .append_message(
+            &scope,
+            conversation.id,
+            AppendMessage {
+                content: "Measure the question".into(),
+                attachments: vec![],
+                metadata: serde_json::Value::Null,
+            },
+            "turn".into(),
+            "request".into(),
+            RuntimeCapability::available("test", None),
+        )
+        .await
+        .unwrap();
+    let run = turn.run.id;
+    agent.begin_run(&scope, run).await.unwrap().unwrap();
     let mut concurrent = plan.clone();
     concurrent.plan_id = Uuid::new_v4();
     concurrent.targets[0].target_id = Uuid::new_v4();
     let (a, b) = tokio::join!(
-        repo.create_measurement_plan(&scope, "key", "request", plan),
-        repo.create_measurement_plan(&scope, "key", "request", concurrent)
+        repo.accept_measurement_plan(&scope, "key", "request", plan, Some(run)),
+        repo.accept_measurement_plan(&scope, "key", "request", concurrent, Some(run))
     );
     let saved = a.unwrap();
     assert_eq!(saved, b.unwrap());
@@ -77,7 +100,27 @@ async fn standalone_measurement_draft_concurrency_restart_and_owner_constraints(
             .await
             .is_err()
     );
+    agent.cancel_turn(&scope, turn.turn.id).await.unwrap();
     let restarted = PgChannelJobRepository::from_database(&database);
+    assert_eq!(
+        restarted
+            .measurement_receipts(&scope, &[run])
+            .await
+            .unwrap(),
+        vec![MeasurementRunReceipt {
+            run_id: run,
+            plan_id: saved.plan_id,
+            target_id: saved.targets[0].target_id
+        }]
+    );
+    let unrelated = TenantScope::new(operator.into(), tenant.into(), Some(Uuid::new_v4().into()));
+    assert!(
+        restarted
+            .measurement_receipts(&unrelated, &[run])
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
         restarted
             .replay_measurement_plan(&scope, "key", "request")
