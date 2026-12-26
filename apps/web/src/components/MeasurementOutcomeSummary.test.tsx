@@ -338,9 +338,7 @@ describe("same-measurement outcome summary", () => {
     expect(screen.getByText("Quiet operation")).toBeVisible();
     fireEvent.click(screen.getByText("查看原文依据"));
     expect(screen.getByText(item.evidence_quote)).toBeVisible();
-    expect(
-      screen.getByText("查看本次回答中的推荐、描述与引用来源。"),
-    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "本次测量结果" })).toBeVisible();
   });
 
   it("matches exact kind and aliases, shows real rank, and keeps all alternatives", async () => {
@@ -471,22 +469,37 @@ describe("same-measurement outcome summary", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows the exact recommended alias and kind even without a mention record", async () => {
+    focusTargets = [
+      { name: "Our purifier", kind: "product", aliases: [item.name] },
+    ];
+    setup({ revisions: [analysis()] });
+    const focus = await screen.findByRole("region", { name: "Our purifier" });
+    expect(within(focus).getByText(`推荐名称：${item.name}`)).toBeVisible();
+    expect(
+      within(focus).getByText(i18n.t("measurementOutcome:kind_product")),
+    ).toBeVisible();
+  });
+
   it("separates a directly recommended brand from its affiliated products", async () => {
     focusTargets = [
       { name: "Sample brand", kind: "brand", aliases: ["Brand alias"] },
     ];
     setup({
       revisions: [
-        analysis([
-          {
-            ...item,
-            rank: 1,
-            brand_attribution: {
-              name: "Brand alias",
-              evidence_quote: "Sample purifier belongs to Brand alias.",
+        analysis(
+          [
+            {
+              ...item,
+              rank: 1,
+              brand_attribution: {
+                name: "Brand alias",
+                evidence_quote: "Sample purifier belongs to Brand alias.",
+              },
             },
-          },
-        ]),
+          ],
+          item.citation_urls,
+        ),
       ],
     });
     const focus = await screen.findByRole("region", { name: "Sample brand" });
@@ -499,6 +512,8 @@ describe("same-measurement outcome summary", () => {
     ).toBeVisible();
     expect(within(focus).queryByText("已推荐")).not.toBeInTheDocument();
     expect(screen.getByText("这次回答没有其他明确推荐对象。")).toBeVisible();
+    const priority = screen.getByRole("region", { name: "优先研究的渠道" });
+    expect(within(priority).getByText(/核对「Sample brand」/)).toBeVisible();
   });
 
   it("preserves unknown brand attribution instead of declaring no affiliated products", async () => {
@@ -656,6 +671,7 @@ describe("same-measurement outcome summary", () => {
     expect(
       screen.queryByRole("heading", { name: "本次引用中的内容线索" }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText("优先研究的渠道")).not.toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "https://example.test/this-answer" }),
     ).toBeVisible();
@@ -665,6 +681,78 @@ describe("same-measurement outcome summary", () => {
       ),
     ).not.toBeInTheDocument();
   });
+
+  it.each(["zh-CN", "en"])(
+    "prioritizes the focus mention and the best-supported comparison without mixing in unrelated pages (%s)",
+    async (language) => {
+      await i18n.changeLanguage(language);
+      focusTargets = [
+        { name: "Our purifier", kind: "product", aliases: [item.name] },
+      ];
+      const focusPage = "https://shop.example.test/review";
+      const other = "https://guide.example.test/reviews";
+      const third = "https://news.example.test/news";
+      const revision = analysis(
+        [
+          {
+            ...item,
+            name: "Alternative A",
+            citation_urls: [third, other, other],
+          },
+          {
+            ...item,
+            name: "Alternative B",
+            mention_order: 2,
+            citation_urls: [other],
+          },
+        ],
+        [
+          "https://shop.example.test/unrelated",
+          third,
+          other,
+          focusPage,
+          focusPage,
+        ],
+      );
+      if (revision.result?.outcome.status === "grounded")
+        revision.result.outcome.audit.mentions = mentions([
+          {
+            ...mentionedItem,
+            stance: "negative",
+            citation_urls: [focusPage, "https://omitted.example.test/"],
+          },
+        ]);
+      setup({ revisions: [revision] });
+      const shortlist = await screen.findByRole("region", {
+        name: i18n.t("measurementOutcome:priorityTitle"),
+      });
+      expect(
+        within(shortlist)
+          .getAllByRole("link")
+          .map((link) => link.getAttribute("href")),
+      ).toEqual([focusPage, other]);
+      expect(within(shortlist).getByText(/Our purifier/)).toBeVisible();
+      expect(within(shortlist).getByText(/Alternative A/)).toBeVisible();
+      const source = screen.getByRole("region", { name: "shop.example.test" });
+      const linked = within(source)
+        .getByRole("link", { name: focusPage })
+        .closest("li")!;
+      expect(
+        within(linked).getByText(mentionedItem.description_quote),
+      ).toBeVisible();
+      expect(
+        within(linked).getByText(i18n.t("measurementOutcome:stance_negative")),
+      ).toBeVisible();
+      expect(
+        within(shortlist).getAllByText(
+          i18n.t("measurementOutcome:priorityPages", { count: 1 }),
+        ),
+      ).toHaveLength(2);
+      expect(
+        screen.queryByText("omitted.example.test"),
+      ).not.toBeInTheDocument();
+    },
+  );
 
   it("localizes summary copy while preserving original answer language", async () => {
     await i18n.changeLanguage("en");

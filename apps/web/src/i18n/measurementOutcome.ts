@@ -3,11 +3,8 @@ import i18n from "./index";
 const translations = {
   "zh-CN": {
     title: "本次测量结果",
-    scope: "查看本次回答中的推荐、描述与引用来源。",
     focusedTitle: "AI 是否推荐了关注对象",
     recommendedTitle: "AI 推荐了谁",
-    descriptionTitle: "AI 如何描述",
-    mentionTitle: "本次回答中的提及",
     expandMentionDescription: "展开完整描述",
     collapseMentionDescription: "收起描述",
     moreMentions: "查看其他 {{count}} 条提及",
@@ -15,7 +12,6 @@ const translations = {
     notMentioned: "本次回答未提及",
     mentionPartial: "目前只确认了部分提及信息，暂不能确认是否提及此对象。",
     mentionUnknown: "提及情况尚未确认。",
-    recommendationTitle: "本次回答是否推荐",
     stance_positive: "回答态度：正面",
     stance_negative: "回答态度：负面",
     stance_mixed: "回答态度：正反兼有",
@@ -23,10 +19,17 @@ const translations = {
     stanceUnknown: "回答态度未明确",
     alternativesTitle: "还推荐了谁",
     citationsTitle: "本次回答引用的来源",
+    priorityTitle: "优先研究的渠道",
+    priorityPages: "{{count}} 个关联页面",
+    priorityFocus: "核对「{{name}}」的介绍，补上可查证的细节。",
+    priorityCompare: "参考「{{name}}」入选的理由，准备同场景对比。",
+    priorityExplore: "查看「{{name}}」的介绍，对比同场景下的产品特点。",
     citationCluesTitle: "本次引用中的内容线索",
     citationCluesHint:
       "查看引用页面及其关联的推荐理由，寻找值得核对和补充的内容。",
     citationReasons: "本次回答中关联的推荐理由",
+    citationFocus: "关联关注对象：{{name}}",
+    matchedName: "推荐名称：{{name}}",
     citationUnlinked: "这条引用未关联具体推荐对象。",
     citationAssociationUnknown: "暂无可用的推荐关联信息。",
     moreCitationReasons: "展开其余 {{count}} 项关联推荐",
@@ -34,7 +37,7 @@ const translations = {
     moreCitationSources: "展开其余 {{count}} 个引用网站",
     nextTitle: "内容下一步",
     discuss: "与 AI 讨论本次测量",
-    nextWithSources: "结合本次引用和推荐理由，与 AI 制定内容补充计划。",
+    nextWithSources: "选一个引用页面，让 AI 帮你拟一份选题和资料清单。",
     nextWithoutSources: "查看回答中的推荐理由，与 AI 讨论内容方向。",
     evaluationOnly: "独立评估样本，可查看原文与引用。",
     unclassifiedOnly: "这份历史样本的用途尚未确认，可查看原文与引用。",
@@ -82,12 +85,8 @@ const translations = {
   },
   en: {
     title: "This measurement",
-    scope:
-      "Explore recommendations, descriptions, and sources from this answer.",
     focusedTitle: "Did AI recommend your tracked items?",
     recommendedTitle: "Who did AI recommend?",
-    descriptionTitle: "How AI described them",
-    mentionTitle: "Mentions in this answer",
     expandMentionDescription: "Show the full description",
     collapseMentionDescription: "Collapse description",
     moreMentions: "View {{count}} other mentions",
@@ -96,7 +95,6 @@ const translations = {
     mentionPartial:
       "Only part of the mention information is confirmed. Whether this item was mentioned is not yet known.",
     mentionUnknown: "Mention status is not yet confirmed.",
-    recommendationTitle: "Recommendation in this answer",
     stance_positive: "Answer's stance: positive",
     stance_negative: "Answer's stance: negative",
     stance_mixed: "Answer's stance: mixed",
@@ -104,10 +102,19 @@ const translations = {
     stanceUnknown: "The answer's stance is not explicit",
     alternativesTitle: "Who else was recommended?",
     citationsTitle: "Sources cited in this answer",
+    priorityTitle: "Channels to research first",
+    priorityPages_one: "{{count}} linked page",
+    priorityPages_other: "{{count}} linked pages",
+    priorityFocus:
+      "Check the description of {{name}} and add supporting facts.",
+    priorityCompare: "Compare your offer with {{name}} for the same use case.",
+    priorityExplore: "Review how {{name}} is presented for the same use case.",
     citationCluesTitle: "Content clues from this answer's citations",
     citationCluesHint:
       "Explore the cited pages and their associated recommendation reasons to identify content worth checking or adding.",
     citationReasons: "Associated recommendation reasons in this answer",
+    citationFocus: "Linked to your focus: {{name}}",
+    matchedName: "Recommended as {{name}}",
     citationUnlinked:
       "This citation is not linked to a specific recommendation.",
     citationAssociationUnknown:
@@ -116,9 +123,9 @@ const translations = {
     moreCitationPages: "Show {{count}} more cited pages",
     moreCitationSources: "Show {{count}} more cited websites",
     nextTitle: "Next steps for your content",
-    discuss: "Discuss this measurement with AI",
+    discuss: "Ask AI about this",
     nextWithSources:
-      "Discuss these citations and recommendation reasons with AI to plan content additions.",
+      "Pick a cited page and ask AI for a topic and a checklist of supporting facts.",
     nextWithoutSources:
       "Review the recommendation reasons and discuss content ideas with AI.",
     evaluationOnly:
@@ -131,7 +138,7 @@ const translations = {
     recommended: "Recommended",
     absent: "“{{name}}” is not in this answer's recommendation list",
     unranked: "No explicit rank",
-    ranked: "Recommended at #{{rank}}",
+    ranked: "Rank #{{rank}}",
     reasonMissing: "No recommendation reason given",
     evidence: "View supporting excerpt",
     answer: "View the full answer",

@@ -30,11 +30,35 @@ import {
   availableAnalysis,
   observationAnalysisKey,
 } from "../pages/observationAnalysisResult";
-import { safeOriginalPublicUrl } from "../pages/PublicationLookupPanel";
+import {
+  answerSources,
+  recommendationFocus,
+  type SourcePage,
+} from "./answerSources";
 import { ObservationAnswer } from "./ObservationAnswer";
 import "../i18n/measurementOutcome";
 import "../pages/measurementMessages";
 import "./MeasurementOutcomeSummary.css";
+
+function RecommendationEvidence({ item }: { item: RecommendationItem }) {
+  const { t } = useTranslation("measurementOutcome");
+  return (
+    <>
+      <p>{item.reason || t("reasonMissing")}</p>
+      <details>
+        <summary>{t("evidence")}</summary>
+        <blockquote>{item.evidence_quote}</blockquote>
+        {item.brand_attribution && (
+          <>
+            <strong>{t("brandEvidence")}</strong>
+            <p>{item.brand_attribution.name}</p>
+            <blockquote>{item.brand_attribution.evidence_quote}</blockquote>
+          </>
+        )}
+      </details>
+    </>
+  );
+}
 
 function Recommendation({ item }: { item: RecommendationItem }) {
   const { t } = useTranslation("measurementOutcome");
@@ -49,18 +73,7 @@ function Recommendation({ item }: { item: RecommendationItem }) {
             : t("ranked", { rank: item.rank })}
         </span>
       </div>
-      <p>{item.reason || t("reasonMissing")}</p>
-      <details>
-        <summary>{t("evidence")}</summary>
-        <blockquote>{item.evidence_quote}</blockquote>
-        {item.brand_attribution && (
-          <>
-            <strong>{t("brandEvidence")}</strong>
-            <p>{item.brand_attribution.name}</p>
-            <blockquote>{item.brand_attribution.evidence_quote}</blockquote>
-          </>
-        )}
-      </details>
+      <RecommendationEvidence item={item} />
     </article>
   );
 }
@@ -148,7 +161,7 @@ function FocusMentions({
     index: number,
   ) => (
     <div
-      className="measurement-outcome-mentions"
+      className="measurement-mention-description"
       key={`${item.kind}:${item.name}:${index}`}
     >
       {item.name !== focus.name && <strong>{item.name}</strong>}
@@ -160,7 +173,6 @@ function FocusMentions({
   );
   return (
     <div className="measurement-outcome-mentions">
-      <strong>{t("mentionTitle")}</strong>
       <p>
         {t(
           !mentions
@@ -186,31 +198,15 @@ function FocusMentions({
 }
 
 function CitationSources({
-  citations,
-  items,
+  sites,
+  hasRecommendations,
   showContentClues,
 }: {
-  citations: string[];
-  items: RecommendationItem[] | null;
+  sites: ReturnType<typeof answerSources>["sites"];
+  hasRecommendations: boolean;
   showContentClues: boolean;
 }) {
   const { t } = useTranslation("measurementOutcome");
-  const sources = new Map<string, string[]>();
-  for (const url of citations) {
-    const host = new URL(url).hostname;
-    sources.set(host, [...(sources.get(host) ?? []), url]);
-  }
-  const associated = new Map<string, RecommendationItem[]>();
-  if (showContentClues) {
-    for (const item of items ?? []) {
-      for (const url of new Set(
-        item.citation_urls.map(safeOriginalPublicUrl),
-      )) {
-        if (url && citations.includes(url))
-          associated.set(url, [...(associated.get(url) ?? []), item]);
-      }
-    }
-  }
   const association = (item: RecommendationItem, index: number) => (
     <div
       key={`${item.kind}-${item.mention_order}-${index}`}
@@ -226,13 +222,33 @@ function CitationSources({
       )}
     </div>
   );
-  const page = (url: string) => {
-    const matches = associated.get(url) ?? [];
+  const page = ({
+    url,
+    recommendations: matches,
+    focus,
+    mentions,
+  }: SourcePage) => {
     return (
       <li key={url} className="measurement-citation-page">
         <a href={url} target="_blank" rel="noopener noreferrer">
           {url}
         </a>
+        {focus.size > 0 && (
+          <p className="measurement-outcome-scope">
+            {t("citationFocus", { name: [...focus].join(", ") })}
+          </p>
+        )}
+        {mentions.map((mention, index) => (
+          <div key={index} className="measurement-citation-recommendation">
+            <strong>{mention.name}</strong>
+            <p>
+              {t(mention.stance ? `stance_${mention.stance}` : "stanceUnknown")}
+            </p>
+            {!matches.some(
+              (item) => item.evidence_quote === mention.description_quote,
+            ) && <blockquote>{mention.description_quote}</blockquote>}
+          </div>
+        ))}
         {showContentClues &&
           (matches.length ? (
             <div className="measurement-citation-associations">
@@ -249,19 +265,20 @@ function CitationSources({
                 </details>
               )}
             </div>
-          ) : (
+          ) : !focus.size ? (
             <p className="measurement-outcome-scope">
               {t(
-                items === null
+                !hasRecommendations
                   ? "citationAssociationUnknown"
                   : "citationUnlinked",
               )}
             </p>
-          ))}
+          ) : null)}
       </li>
     );
   };
-  const source = ([host, urls]: [string, string[]]) => (
+  const entries = [...sites];
+  const source = ([host, urls]: [string, SourcePage[]]) => (
     <section
       key={host}
       className="measurement-citation-source"
@@ -279,7 +296,6 @@ function CitationSources({
       )}
     </section>
   );
-  const entries = [...sources];
   return (
     <div className="measurement-outcome-column">
       {showContentClues && <p>{t("citationCluesHint")}</p>}
@@ -431,19 +447,14 @@ function AttemptSummary({
     (a, b) => a.mention_order - b.mention_order,
   );
   const alternatives = ordered.filter(
-    (item) =>
-      !isMeasurementFocus(item, focusTargets) &&
-      !focusTargets.some(
-        (focus) => classifyBrandRecommendation([item], focus) === "positive",
-      ),
+    (item) => !recommendationFocus(item, focusTargets),
   );
-  const citations = [
-    ...new Set(
-      grounded.citations
-        .map(safeOriginalPublicUrl)
-        .filter((url): url is string => url !== null),
-    ),
-  ];
+  const { sites, priorities } = answerSources(
+    grounded.citations,
+    canSuggestContent ? ordered : null,
+    canSuggestContent ? mentions : null,
+    focusTargets,
+  );
   return (
     <div className="measurement-outcome-column">
       {history.isError && (
@@ -461,7 +472,7 @@ function AttemptSummary({
       </p>
       <div className="measurement-outcome-grid">
         <section
-          className="measurement-outcome-column"
+          className="measurement-outcome-column measurement-verdict"
           aria-label={t(
             focusTargets.length ? "focusedTitle" : "recommendedTitle",
           )}
@@ -480,27 +491,43 @@ function AttemptSummary({
               );
               return (
                 <section
-                  className="measurement-outcome-column"
+                  className="measurement-outcome-column measurement-focus-result"
                   key={JSON.stringify([focus.kind, focus.name])}
                   aria-label={focus.name}
                 >
-                  <h5>
-                    {focus.name} · {t(`kind_${focus.kind}`)}
-                  </h5>
+                  <div className="measurement-outcome-item-heading">
+                    <h5>{focus.name}</h5>
+                    {matches.length === 1 && matches[0].name !== focus.name && (
+                      <span>{t("matchedName", { name: matches[0].name })}</span>
+                    )}
+                    <span>
+                      {t(
+                        focus.kind === "brand"
+                          ? "directBrand"
+                          : `kind_${focus.kind}`,
+                      )}
+                    </span>
+                    <strong>
+                      {items === null
+                        ? t("noConclusion")
+                        : matches.length
+                          ? t("recommended")
+                          : t("absent", { name: focus.name })}
+                    </strong>
+                    {matches.length === 1 && (
+                      <span className="measurement-rank">
+                        {matches[0].rank === null
+                          ? t("unranked")
+                          : t("ranked", { rank: matches[0].rank })}
+                      </span>
+                    )}
+                  </div>
                   <FocusMentions focus={focus} mentions={mentions} />
-                  {focus.kind === "brand" && (
-                    <strong>{t("directBrand")}</strong>
+                  {matches.length === 1 ? (
+                    <RecommendationEvidence item={matches[0]} />
+                  ) : (
+                    <Recommendations items={matches} />
                   )}
-                  <strong>{t("recommendationTitle")}</strong>
-                  <p>
-                    {items === null
-                      ? t("noConclusion")
-                      : matches.length
-                        ? t("recommended")
-                        : t("absent", { name: focus.name })}
-                  </p>
-                  {matches.length > 0 && <h5>{t("descriptionTitle")}</h5>}
-                  <Recommendations items={matches} />
                   {focus.kind === "brand" && items !== null && (
                     <>
                       <strong>{t("affiliates")}</strong>
@@ -534,6 +561,40 @@ function AttemptSummary({
           </details>
         </section>
         <div className="measurement-outcome-column">
+          {priorities.length > 0 && (
+            <section
+              className="measurement-priorities"
+              aria-label={t("priorityTitle")}
+            >
+              <h4>{t("priorityTitle")}</h4>
+              <ol>
+                {priorities.map(({ host, example, linked }) => (
+                  <li key={host}>
+                    <a
+                      href={example.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {host}
+                    </a>
+                    <span>{t("priorityPages", { count: linked })}</span>
+                    <p>
+                      {example.focus.size
+                        ? t("priorityFocus", { name: [...example.focus][0] })
+                        : t(
+                            example.recommendations[0].reason
+                              ? "priorityCompare"
+                              : "priorityExplore",
+                            {
+                              name: example.recommendations[0].name,
+                            },
+                          )}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
           {focusTargets.length > 0 && items !== null && (
             <section
               className="measurement-outcome-column"
@@ -550,22 +611,22 @@ function AttemptSummary({
           <section
             className="measurement-outcome-column"
             aria-label={t(
-              canSuggestContent && citations.length
+              canSuggestContent && sites.size
                 ? "citationCluesTitle"
                 : "citationsTitle",
             )}
           >
             <h4>
               {t(
-                canSuggestContent && citations.length
+                canSuggestContent && sites.size
                   ? "citationCluesTitle"
                   : "citationsTitle",
               )}
             </h4>
-            {citations.length ? (
+            {sites.size ? (
               <CitationSources
-                citations={citations}
-                items={items === null ? null : ordered}
+                sites={sites}
+                hasRecommendations={items !== null}
                 showContentClues={canSuggestContent}
               />
             ) : (
@@ -583,7 +644,7 @@ function AttemptSummary({
                   ? "evaluationOnly"
                   : !canSuggestContent
                     ? "unclassifiedOnly"
-                    : citations.length
+                    : sites.size
                       ? "nextWithSources"
                       : "nextWithoutSources",
               )}
@@ -726,7 +787,6 @@ export function MeasurementOutcomeSummary({
           </Link>
         )}
       </div>
-      <p className="measurement-outcome-scope">{t("scope")}</p>
       {project.isPending && <p role="status">{t("focusLoading")}</p>}
       {project.isError && <p role="alert">{t("focusFailed")}</p>}
       {plan.targets

@@ -3532,9 +3532,13 @@ test("saved measurement findings preserve the unknown original receipt and groun
     const { main } = await import(
       `${bundlePath.href}?saved-plan=${Date.now()}`
     );
+    const history = priorHistory(1);
+    history[0].content = "Example rain gauge";
+    history[1].content = `Accepted.\n\n[Application measurement resources]\nmeasurement_plan: ${plan}`;
     const completion = await main({
       conversation_id: "saved-plan-conversation",
-      prompt: `Explain saved measurement ${plan}.`,
+      history,
+      prompt: "How did it describe us, and which channel should we focus on?",
       run_id: "saved-plan-run",
       turn_id: "saved-plan-turn",
       measurement_plans: [
@@ -3542,6 +3546,7 @@ test("saved measurement findings preserve the unknown original receipt and groun
       ],
     });
     assert.deepEqual(completion.measurement_plans, []);
+    assert.equal(requests[0].messages.at(-2).content, history[1].content);
     assert.deepEqual(calls, [{ plan_id: plan }]);
     assert.deepEqual(JSON.parse(requests[1].messages.at(-1).content), receipt);
     const description = requests[0].tools.find(
@@ -3556,9 +3561,30 @@ test("saved measurement findings preserve the unknown original receipt and groun
     const prompt = canonicalSystemContent(requests[0]);
     assert.match(
       prompt,
+      /When the user supplies a measurement plan reference, read that exact plan with measurement_plan_read/u,
+    );
+    assert.match(prompt, /measurement_plan:.*assistant history/u);
+    assert.match(prompt, /ask which result.*never recreate/u);
+    assert.match(
+      prompt,
       /lead with whether the focus was recommended and any explicit rank/u,
     );
-    assert.match(prompt, /one or two specific content or channel suggestions/u);
+    assert.match(prompt, /mention and attitude.*quote.*answer/u);
+    assert.match(prompt, /not consumer reviews/u);
+    assert.match(prompt, /mention_order is not rank/u);
+    assert.match(
+      prompt,
+      /Refusals.*unavailable analysis.*not negative findings/u,
+    );
+    assert.match(prompt, /other recommendations.*same answer/u);
+    assert.match(prompt, /cited page to an item only via its citation_urls/u);
+    assert.match(prompt, /one or two prioritized channel actions/u);
+    assert.match(prompt, /without citations.*do not rank channels/u);
+    assert.match(prompt, /publishing access.*effectiveness/u);
+    assert.match(
+      prompt,
+      /Only remeasure, publish or change distribution scope on request/u,
+    );
     assert.match(prompt, /Separate recorded findings from suggestions/u);
     assert.match(
       prompt,
@@ -3652,45 +3678,63 @@ test("topic prediction offers real model tools and only a saved question-set rec
       canonicalSystemContent(requests[0]),
       /an explicit request to measure continues through the measurement tools/u,
     );
-    assert.match(
-      canonicalSystemContent(requests[0]),
-      /Start with one relevant question on one available account/u,
-    );
+    assert.deepEqual(calls, [generated]);
+    assert.match(requests[1].messages.at(-1).content, /question_set_id/u);
+    assert.match(result.answer, new RegExp(setId, "u"));
+  } finally {
+    delete globalThis.__GEO_AGENT_TEST_HOST__;
+  }
+});
+
+test("name-only diagnosis uses existing context, a separate focus and a measurable account", async () => {
+  const requests = [];
+  globalThis.__GEO_AGENT_TEST_HOST__ = {
+    async emit() {},
+    async modelComplete(request) {
+      requests.push(request);
+      return finalModelAnswer();
+    },
+  };
+  try {
+    const { main } = await import(`${bundlePath.href}?nameOnly=${Date.now()}`);
+    await main({ ...historyTurn, prompt: "Example Bakery" });
     const prompt = canonicalSystemContent(requests[0]);
+    assert.match(prompt, /product or shop name alone.*AI visibility/u);
+    assert.match(prompt, /conversation and project_current.*before asking/u);
     assert.match(
       prompt,
-      /ask one concise clarification combining only the necessary missing details/u,
+      /ambiguous.*category.*location.*ask one concise clarification/u,
+    );
+    assert.match(prompt, /reuse an unchanged.*name or explicit alias/u);
+    assert.match(
+      prompt,
+      /project_revise.*full measurement_targets list.*preserving unmodified entries/u,
     );
     assert.match(
       prompt,
-      /Once those details are available, call project_current, then project_revise.*only after that successful save discover an available account and create the measurement/u,
-    );
-    assert.match(
-      prompt,
-      /preserving existing unrelated targets, exact names, kinds and only explicit aliases/u,
+      /wait for project_revise to succeed before measuring/u,
     );
     assert.match(
       prompt,
       /If saving the focus fails, do not submit a measurement/u,
     );
-    assert.match(prompt, /without naming the focus/u);
+    assert.match(prompt, /natural buying or visiting question.*no brand/u);
+    assert.match(prompt, /one relevant question on one available account/u);
+    assert.match(
+      prompt,
+      /channel_discover.*enabled.*ready.*measurement_options/u,
+    );
+    assert.match(prompt, /omit model.*default/u);
     assert.match(
       prompt,
       /Honor explicit multi-question or multi-platform requests/u,
     );
-    assert.match(prompt, /read each plan at most once in this turn/u);
+    assert.match(prompt, /read each plan at most once in this turn/iu);
     assert.match(
       prompt,
       /finish the current reply after any other requested work/u,
     );
     assert.match(prompt, /without another model turn/u);
-    assert.match(
-      canonicalSystemContent(requests[0]),
-      /When the user supplies a measurement plan reference, read that exact plan/u,
-    );
-    assert.deepEqual(calls, [generated]);
-    assert.match(requests[1].messages.at(-1).content, /question_set_id/u);
-    assert.match(result.answer, new RegExp(setId, "u"));
   } finally {
     delete globalThis.__GEO_AGENT_TEST_HOST__;
   }

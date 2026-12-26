@@ -75,6 +75,14 @@
   font-weight: var(--fontWeightRegular);
   overflow-wrap: anywhere;
 }
+.measurement-connect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  color: var(--colorNeutralForeground2);
+}
+
 .measurement-entry-form {
   display: grid;
   gap: 12px;

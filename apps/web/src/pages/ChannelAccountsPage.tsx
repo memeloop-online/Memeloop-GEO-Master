@@ -20,6 +20,7 @@ import {
 } from "@tanstack/react-query";
 import {
   Link,
+  useLocation,
   useNavigate,
   useParams,
   useSearchParams,
@@ -273,7 +274,7 @@ function RemoteLogin({
   mode?: "customer" | "operator";
   tenantId?: string;
   projectId?: string;
-  onDone: () => void;
+  onDone: (accountId?: string) => void;
   onClose: () => void;
   queueActions?: { complete: () => Promise<void>; pause: () => Promise<void> };
 }) {
@@ -331,7 +332,7 @@ function RemoteLogin({
     completionAttempted.current = true;
     setBusy(true);
     void complete()
-      .then(() => onDone())
+      .then((result) => onDone(result?.account.account_id))
       .catch((cause) => setError(errorText(cause)))
       .finally(() => setBusy(false));
   }, [
@@ -349,8 +350,8 @@ function RemoteLogin({
     setError("");
     completionAttempted.current = true;
     try {
-      await complete();
-      onDone();
+      const result = await complete();
+      onDone(result?.account.account_id);
     } catch (cause) {
       setError(errorText(cause));
     } finally {
@@ -460,7 +461,23 @@ export function ChannelAccountsPage({ view = "channels" }: { view?: View }) {
   const { session } = useAuth();
   const client = useQueryClient();
   const { accounts, groups, platforms } = useChannelData(tenantId, projectId);
-  const [platform, setPlatform] = useState<ChannelPlatformId>("zhihu");
+  const fromMeasurement = useLocation().state?.fromMeasurement === true;
+  const choices = (platforms.data?.items ?? []).filter(
+    (item) =>
+      !fromMeasurement ||
+      (item.purpose === "measurement" &&
+        item.login_supported &&
+        item.login_entry_available &&
+        item.measurement_supported),
+  );
+  const [choiceId, setPlatform] = useState<ChannelPlatformId>();
+  const platform =
+    choices.find((item) => item.id === choiceId)?.id ??
+    choices.find((item) => item.login_entry_available)?.id;
+  const visibleAccounts = accounts.data?.items.filter(
+    (account) =>
+      !fromMeasurement || choices.some((item) => item.id === account.platform),
+  );
   const [selectedGroup, setSelectedGroup] = useState("");
   const [groupName, setGroupName] = useState("");
   const [editingGroup, setEditingGroup] = useState<string | null>(null);
@@ -577,6 +594,7 @@ export function ChannelAccountsPage({ view = "channels" }: { view?: View }) {
           : undefined))
       : platform;
     if (
+      !selectedPlatform ||
       !platforms.data?.items.some(
         (item) => item.id === selectedPlatform && item.login_entry_available,
       )
@@ -595,7 +613,7 @@ export function ChannelAccountsPage({ view = "channels" }: { view?: View }) {
         const created = await createChannelAccount(
           tenantId,
           projectId,
-          platform,
+          selectedPlatform,
           selectedGroup || undefined,
           proxyInput(),
         );
@@ -613,7 +631,7 @@ export function ChannelAccountsPage({ view = "channels" }: { view?: View }) {
     } catch (cause) {
       if (loginAttempt.current !== attempt) return;
       setProxyPassword("");
-      setFailedLogin({ accountId: id, platform: selectedPlatform! });
+      setFailedLogin({ accountId: id, platform: selectedPlatform });
       setError(errorText(cause));
     } finally {
       if (loginAttempt.current === attempt) {
@@ -750,8 +768,18 @@ export function ChannelAccountsPage({ view = "channels" }: { view?: View }) {
               projectId={projectId}
               sessionId={activeSession}
               onClose={closeLogin}
-              onDone={() => {
+              onDone={(accountId) => {
                 closeLogin();
+                if (fromMeasurement && accountId) {
+                  navigate(
+                    `/app/${tenantId}/${projectId}/measurement?tab=measure`,
+                    {
+                      replace: true,
+                      state: { connectedMeasurementAccount: accountId },
+                    },
+                  );
+                  return;
+                }
                 setNotice(t("account.channels.connected"));
               }}
             />
@@ -774,6 +802,8 @@ export function ChannelAccountsPage({ view = "channels" }: { view?: View }) {
                     detail={errorText(platforms.error)}
                     onRetry={() => void platforms.refetch()}
                   />
+                ) : fromMeasurement && !choices.length ? (
+                  <p role="status">{t("account.channels.measurementSetup")}</p>
                 ) : (
                   <div className="channel-form">
                     <Field label={t("account.channels.platform")}>
@@ -783,7 +813,7 @@ export function ChannelAccountsPage({ view = "channels" }: { view?: View }) {
                           setPlatform(event.target.value as ChannelPlatformId)
                         }
                       >
-                        {platforms.data.items.map((item) => (
+                        {choices.map((item) => (
                           <option
                             key={item.id}
                             value={item.id}
@@ -844,14 +874,7 @@ export function ChannelAccountsPage({ view = "channels" }: { view?: View }) {
                     </details>
                     <Button
                       appearance="primary"
-                      disabled={
-                        busy ||
-                        Boolean(activeSession) ||
-                        !platforms.data.items.some(
-                          (item) =>
-                            item.id === platform && item.login_entry_available,
-                        )
-                      }
+                      disabled={busy || Boolean(activeSession) || !platform}
                       onClick={() => void connect()}
                     >
                       {t("account.channels.startLogin")}
@@ -1029,14 +1052,14 @@ export function ChannelAccountsPage({ view = "channels" }: { view?: View }) {
                     onRetry={() => void accounts.refetch()}
                   />
                 )}
-                {accounts.data?.items.length === 0 && (
+                {visibleAccounts?.length === 0 && (
                   <EmptyState
                     title={t("account.channels.accountsEmpty")}
                     detail={t("account.channels.accountsEmptyDetail")}
                   />
                 )}
                 <ul className="channel-accounts">
-                  {accounts.data?.items.map((account) => (
+                  {visibleAccounts?.map((account) => (
                     <li key={account.account_id}>
                       <div className="channel-row">
                         <div>

@@ -73,6 +73,7 @@ const accounts = {
         connected: "账号身份已验证，连接已保存。",
         connectionSection: "账号连接",
         connectionHelp: "选择平台并在远程页面登录。",
+        measurementSetup: "请联系管理员开通网页测量平台。",
         loadingPlatforms: "正在加载支持的平台",
         platform: "平台",
         measurement: "网页测量",
@@ -212,6 +213,8 @@ const accounts = {
         connected: "Account identity verified and connection saved.",
         connectionSection: "Account connection",
         connectionHelp: "Choose a platform and sign in on the remote page.",
+        measurementSetup:
+          "Ask your administrator to enable a web measurement platform.",
         loadingPlatforms: "Loading supported platforms",
         platform: "Platform",
         measurement: "Web measurement",
