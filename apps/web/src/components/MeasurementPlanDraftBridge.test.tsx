@@ -77,11 +77,11 @@ describe("native measurement plan draft bridge", () => {
         <MeasurementPlanDraftBridge planId={planId} />,
       );
       const draft = native.setText.mock.calls[0][0] as string;
-      expect(draft).toBe(i18n.t("measurementPlanChat:request", { planId }));
-      expect(draft).toContain(planId);
+      expect(draft).toBe(i18n.t("measurementPlanChat:request"));
+      expect(draft).not.toContain(planId);
       for (const phrase of language === "en"
-        ? ["my product perform", "content and channels", "Measurement record:"]
-        : ["我的产品表现", "优先补充的内容和渠道", "测量记录："])
+        ? ["my product perform", "content and channels"]
+        : ["我的产品表现", "优先补充的内容和渠道"])
         expect(draft).toContain(phrase);
       expect(draft).not.toMatch(
         /measurement_plan_read|frozen_evaluation|冻结评估|schema|systemPrompt/,

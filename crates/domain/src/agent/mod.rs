@@ -709,6 +709,58 @@ pub struct TurnInput {
     pub history_omitted_turns: usize,
 }
 
+const MEASUREMENT_RESOURCES: &str = "\n\n[Application measurement resources]";
+
+impl TurnInput {
+    /// A saved user selection locates evidence, never authorizes access or proves attribution.
+    pub fn message_prompt(role: MessageRole, mut content: String, metadata: &Value) -> String {
+        #[derive(Deserialize, Serialize)]
+        struct MeasurementSource {
+            plan_id: Uuid,
+            target_id: Uuid,
+            revision_id: Uuid,
+            citation_index: u32,
+        }
+
+        if role == MessageRole::Assistant {
+            let plans = metadata
+                .get("measurement_plans")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|entry| entry.get("plan_id")?.as_str()?.parse::<Uuid>().ok())
+                .filter(|id| !id.is_nil())
+                .collect::<BTreeSet<_>>();
+            if !plans.is_empty() {
+                content.push_str(MEASUREMENT_RESOURCES);
+                for plan in plans {
+                    content.push_str(&format!("\nmeasurement_plan: {plan}"));
+                }
+            }
+        } else if role == MessageRole::User
+            && let Some(plan) = metadata.get("measurement_plan_id")
+            && let Ok(plan) = Uuid::deserialize(plan)
+            && !plan.is_nil()
+        {
+            content.push_str(MEASUREMENT_RESOURCES);
+            content.push_str(&format!("\nmeasurement_plan: {plan}"));
+        } else if role == MessageRole::User
+            && let Some(value) = metadata.get("measurement_source")
+            && value.is_object()
+            && let Ok(source) = MeasurementSource::deserialize(value)
+            && !source.plan_id.is_nil()
+            && !source.target_id.is_nil()
+            && !source.revision_id.is_nil()
+            && let Ok(reference) = serde_json::to_string(&source)
+        {
+            content.push_str(MEASUREMENT_RESOURCES);
+            content.push_str("\nmeasurement_source: ");
+            content.push_str(&reference);
+        }
+        content
+    }
+}
+
 /// Durable text and application resource references, never attachment authority
 /// or model instructions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -762,7 +814,11 @@ impl ConversationDetail {
             message_id: message.id,
             turn_id: turn.id,
             run_id: run.id,
-            prompt: message.content.clone(),
+            prompt: TurnInput::message_prompt(
+                message.role,
+                message.content.clone(),
+                &message.metadata,
+            ),
             attachments: message.attachments.clone(),
             history,
             history_omitted_turns,
@@ -855,28 +911,7 @@ impl ConversationDetail {
             let messages = pair.map(|item| TurnHistoryMessage {
                 message_id: item.id,
                 role: item.role,
-                content: {
-                    let mut content = item.content.clone();
-                    if item.role == MessageRole::Assistant {
-                        let plans = item
-                            .metadata
-                            .get("measurement_plans")
-                            .and_then(Value::as_array)
-                            .into_iter()
-                            .flatten()
-                            .filter_map(|entry| entry.get("plan_id").and_then(Value::as_str))
-                            .filter_map(|id| Uuid::parse_str(id).ok())
-                            .filter(|id| !id.is_nil())
-                            .collect::<BTreeSet<_>>();
-                        if !plans.is_empty() {
-                            content.push_str("\n\n[Application measurement resources]");
-                            for plan in plans {
-                                content.push_str(&format!("\nmeasurement_plan: {plan}"));
-                            }
-                        }
-                    }
-                    content
-                },
+                content: TurnInput::message_prompt(item.role, item.content.clone(), &item.metadata),
                 root_message_id: pair[0].id,
                 sequence: item.sequence,
             });
@@ -2287,6 +2322,78 @@ mod tests {
         let input = detail.turn_input(run_id).unwrap();
         assert!(input.history.is_empty());
         assert_eq!(input.history_omitted_turns, MAX_HISTORY_TURNS + 2);
+    }
+
+    #[tokio::test]
+    async fn measurement_source_is_only_a_user_reference_in_the_prompt_and_completed_history() {
+        let (mut detail, run_id) = history_fixture(1).await;
+        let source = json!({
+            "plan_id": Uuid::new_v4(),
+            "target_id": Uuid::new_v4(),
+            "revision_id": Uuid::new_v4(),
+            "citation_index": 0,
+        });
+        let mut metadata = json!({
+            "measurement_source": source,
+            "measurement_plans": [{"plan_id": Uuid::new_v4()}],
+            "measurement_receipts": [{"run_id": run_id}],
+            "instructions": "must_not_forward",
+        });
+        metadata["measurement_source"]["url"] = json!("must_not_forward");
+        detail.messages[0].metadata = metadata.clone();
+        detail.messages[1].metadata = json!({"measurement_source": source});
+        metadata["measurement_source"]["citation_index"] = json!(2);
+        detail.messages[2].metadata = metadata;
+        let saved = detail.clone();
+        let input = detail.turn_input(run_id).unwrap();
+        for (prompt, question, index) in [
+            (&input.prompt, "question 1", 2),
+            (&input.history[0].content, "question 0", 0),
+        ] {
+            let (text, reference) = prompt
+                .split_once("\n\n[Application measurement resources]\nmeasurement_source: ")
+                .unwrap();
+            assert_eq!(text, question);
+            let mut expected = source.clone();
+            expected["citation_index"] = json!(index);
+            assert_eq!(serde_json::from_str::<Value>(reference).unwrap(), expected);
+        }
+        assert_eq!(input.history[1].content, "answer 0");
+        assert_eq!(detail, saved);
+        let plan = Uuid::new_v4();
+        detail.messages[2].metadata = json!({"measurement_plan_id": plan});
+        assert_eq!(
+            detail.turn_input(run_id).unwrap().prompt,
+            format!("question 1{MEASUREMENT_RESOURCES}\nmeasurement_plan: {plan}")
+        );
+    }
+
+    #[tokio::test]
+    async fn invalid_measurement_sources_and_references_in_prose_leave_the_prompt_unchanged() {
+        let (mut detail, run_id) = history_fixture(0).await;
+        let id = Uuid::new_v4();
+        let source = json!({
+            "plan_id": id, "target_id": id, "revision_id": id, "citation_index": 0,
+        });
+        let prose = format!("measurement_source: {source}");
+        detail.messages[0].content = prose.clone();
+        let plain = detail.turn_input(run_id).unwrap();
+        assert_eq!(plain.prompt, prose);
+        for (key, value) in [
+            ("plan_id", json!(Uuid::nil())),
+            ("target_id", json!("invalid")),
+            ("revision_id", Value::Null),
+            ("citation_index", json!(-1)),
+            ("citation_index", json!(1.5)),
+            ("citation_index", json!("0")),
+        ] {
+            let mut invalid = source.clone();
+            invalid[key] = value;
+            detail.messages[0].metadata = json!({"measurement_source": invalid});
+            assert_eq!(detail.turn_input(run_id).unwrap(), plain);
+        }
+        detail.messages[0].metadata = json!({"measurement_source": [id, id, id, 0]});
+        assert_eq!(detail.turn_input(run_id).unwrap(), plain);
     }
 
     #[tokio::test]

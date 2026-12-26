@@ -3564,6 +3564,12 @@ test("saved measurement findings preserve the unknown original receipt and groun
       /When the user supplies a measurement plan reference, read that exact plan with measurement_plan_read/u,
     );
     assert.match(prompt, /measurement_plan:.*assistant history/u);
+    assert.match(
+      prompt,
+      /measurement_source.*target_id.*analysis_provenance\.revision_id/u,
+    );
+    assert.match(prompt, /citations\[citation_index\] \(zero-based\)/u);
+    assert.match(prompt, /Distinguish a citation from a page you have read/u);
     assert.match(prompt, /ask which result.*never recreate/u);
     assert.match(
       prompt,

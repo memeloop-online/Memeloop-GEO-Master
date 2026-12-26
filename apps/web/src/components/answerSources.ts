@@ -9,6 +9,7 @@ import { safeOriginalPublicUrl } from "../pages/PublicationLookupPanel";
 
 export interface SourcePage {
   url: string;
+  citationIndex: number;
   recommendations: RecommendationItem[];
   mentions: MentionItem[];
   focus: Set<string>;
@@ -36,11 +37,12 @@ export function answerSources(
 ) {
   const pages = new Map<string, SourcePage>();
   const sites = new Map<string, SourcePage[]>();
-  for (const citation of citations) {
+  for (const [citationIndex, citation] of citations.entries()) {
     const url = safeOriginalPublicUrl(citation);
     if (!url || pages.has(url)) continue;
     const page: SourcePage = {
       url,
+      citationIndex,
       recommendations: [],
       mentions: [],
       focus: new Set(),

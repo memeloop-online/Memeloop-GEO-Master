@@ -126,9 +126,22 @@
   font-weight: 600;
 }
 
+.measurement-source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.measurement-source-actions button {
+  color: var(--colorBrandForeground1);
+  min-width: 0;
+  padding-inline: 4px;
+}
+
 .measurement-priorities span {
   display: inline-block;
-  margin-inline-start: 8px;
+  margin-inline-end: 8px;
   font-size: 12px;
   color: var(--colorNeutralForeground2);
 }
@@ -236,14 +249,6 @@
   .measurement-priorities ol {
     gap: 8px;
     margin-top: 4px;
-  }
-
-  .measurement-priorities li > a {
-    display: block;
-  }
-
-  .measurement-priorities li > span {
-    margin: 0 8px 0 0;
   }
 
   .measurement-priorities p {

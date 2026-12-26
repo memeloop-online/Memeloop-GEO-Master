@@ -20,7 +20,13 @@ export function measurementPlanReference(search: string) {
 }
 
 // Mounted within the native composer; sending remains an explicit user action.
-export function MeasurementPlanDraftBridge({ planId }: { planId: string }) {
+export function MeasurementPlanDraftBridge({
+  planId,
+  source = false,
+}: {
+  planId: string;
+  source?: boolean;
+}) {
   const aui = useAui();
   const { t } = useTranslation("measurementPlanChat");
   const applied = useRef(false);
@@ -29,8 +35,8 @@ export function MeasurementPlanDraftBridge({ planId }: { planId: string }) {
     if (applied.current) return;
     applied.current = true;
     if (aui.composer.getState().text !== "") return;
-    aui.composer.setText(t("request", { planId }));
-  }, [aui, planId, t]);
+    aui.composer.setText(t(source ? "source" : "request"));
+  }, [aui, planId, source, t]);
 
   return null;
 }

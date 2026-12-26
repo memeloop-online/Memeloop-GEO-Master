@@ -48,6 +48,7 @@ import { AgentMessageContent } from "../components/AgentMessageContent";
 import {
   AgentMeasurementResults,
   measurementReferencesByMessage,
+  type DiscussionSelection,
 } from "../components/AgentMeasurementResults";
 import {
   MeasurementReportDraftBridge,
@@ -285,6 +286,23 @@ function AgentChat({
 }) {
   const { t } = useTranslation();
   const { appearance } = useAppearance();
+  const { key, state } = useLocation();
+  const [choice, setChoice] = useState<{
+    key: string;
+    selection?: DiscussionSelection;
+  }>();
+  const selectSource = useCallback(
+    (selection?: DiscussionSelection) => setChoice({ key, selection }),
+    [key],
+  );
+  const source = useMemo<DiscussionSelection | undefined>(() => {
+    if (choice?.key === key) return choice.selection;
+    if (!measurementPlanId) return;
+    const citation = state?.measurementSource;
+    return citation?.reference?.plan_id === measurementPlanId
+      ? citation
+      : { planId: measurementPlanId };
+  }, [choice, key, measurementPlanId, state]);
   const agentTheme = useMemo(
     () =>
       createTheme({
@@ -478,8 +496,14 @@ function AgentChat({
               (result as PromiseFulfilledResult<AgentAttachmentReference>)
                 .value,
           );
+          const metadata = !source
+            ? undefined
+            : "planId" in source
+              ? { measurement_plan_id: source.planId }
+              : { measurement_source: source.reference };
           const signature = JSON.stringify({
             content,
+            metadata,
             attachmentIds: references.map(
               (reference) => reference.attachment_id,
             ),
@@ -509,9 +533,10 @@ function AgentChat({
             tenantId,
             projectId,
             targetConversationId,
-            { content, attachments: references },
+            { content, attachments: references, metadata },
             pendingSubmission.current.key,
           );
+          selectSource(undefined);
           setLocalTurnId(
             ["queued", "running"].includes(acceptance.run_status)
               ? acceptance.turn_id
@@ -558,6 +583,8 @@ function AgentChat({
       latestRun?.capability.status,
       onRefresh,
       onFirstMessage,
+      source,
+      selectSource,
       projectId,
       attachments,
       attachmentNotice,
@@ -686,6 +713,22 @@ function AgentChat({
           </MessageBarBody>
         </MessageBar>
       )}
+      {source && (
+        <MessageBar>
+          <MessageBarBody>
+            {"planId" in source
+              ? t("measurementPlanChat:selectedPlan")
+              : t("measurementPlanChat:selectedSource", { host: source.host })}
+            <Button
+              size="small"
+              appearance="transparent"
+              onClick={() => selectSource(undefined)}
+            >
+              {t("measurementPlanChat:removeSource")}
+            </Button>
+          </MessageBarBody>
+        </MessageBar>
+      )}
       <div className="agent-chat-surface">
         <ThemeProvider theme={agentTheme}>
           <AgentChatView
@@ -698,6 +741,7 @@ function AgentChat({
                     tenantId={tenantId}
                     projectId={projectId}
                     references={measurementReferences.get(message.messageId)!}
+                    onSelectSource={selectSource}
                     onFocus={() =>
                       chatColumn.current
                         ?.querySelector<HTMLTextAreaElement>("textarea")
@@ -712,6 +756,7 @@ function AgentChat({
                 <MeasurementPlanDraftBridge
                   key={measurementPlanId}
                   planId={measurementPlanId}
+                  source={source && "reference" in source}
                 />
               ) : measurementReportId ? (
                 <MeasurementReportDraftBridge

@@ -286,7 +286,8 @@ impl AgentRepository for PgAgentRepository {
         }
         let before_sequence = message.sequence;
         let message_id = MessageId::from(message.message_id);
-        let prompt = message.content;
+        let prompt =
+            TurnInput::message_prompt(MessageRole::User, message.content, &message.metadata);
         let attachments = sqlx::query_as::<_, AttachmentRow>(
             r#"SELECT message_id, attachment_id, object_id, filename, media_type, size_bytes,
                       sha256, object_version
@@ -320,8 +321,9 @@ impl AgentRepository for PgAgentRepository {
                    HAVING COUNT(*) = 1
                ), candidates AS (
                    SELECT root.message_id AS root_id, root.sequence AS root_sequence,
-                          root.content AS root_content, answer.message_id AS answer_id,
-                          answer.sequence AS answer_sequence, answer.content AS answer_content
+                          root.content AS root_content, root.metadata AS root_metadata,
+                          answer.message_id AS answer_id, answer.sequence AS answer_sequence,
+                          answer.content AS answer_content, answer.metadata AS answer_metadata
                      FROM agent_turns AS t
                      JOIN agent_runs AS r
                        ON r.run_id = t.run_id
@@ -359,8 +361,8 @@ impl AgentRepository for PgAgentRepository {
                ), eligible AS (
                    SELECT * FROM ordered WHERE answer_sequence < next_root_sequence
                )
-               SELECT root_id, root_sequence, root_content, answer_id, answer_sequence,
-                      answer_content, COUNT(*) OVER () AS eligible_count
+               SELECT root_id, root_sequence, root_content, root_metadata, answer_id, answer_sequence,
+                      answer_content, answer_metadata, COUNT(*) OVER () AS eligible_count
                  FROM eligible
                 ORDER BY root_sequence DESC, root_id DESC
                 LIMIT $7"#,
@@ -388,14 +390,22 @@ impl AgentRepository for PgAgentRepository {
                 TurnHistoryMessage {
                     message_id: root_id,
                     role: MessageRole::User,
-                    content: row.get("root_content"),
+                    content: TurnInput::message_prompt(
+                        MessageRole::User,
+                        row.get("root_content"),
+                        &row.get("root_metadata"),
+                    ),
                     root_message_id: root_id,
                     sequence: counter_u64(row.get("root_sequence"))?,
                 },
                 TurnHistoryMessage {
                     message_id: MessageId::from(row.get::<Uuid, _>("answer_id")),
                     role: MessageRole::Assistant,
-                    content: row.get("answer_content"),
+                    content: TurnInput::message_prompt(
+                        MessageRole::Assistant,
+                        row.get("answer_content"),
+                        &row.get("answer_metadata"),
+                    ),
                     root_message_id: root_id,
                     sequence: counter_u64(row.get("answer_sequence"))?,
                 },
