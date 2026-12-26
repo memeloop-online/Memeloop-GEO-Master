@@ -1029,6 +1029,7 @@ export async function main(input) {
   );
   const modelId = turn.model ?? DEFAULT_MODEL_ID;
   const measurementPlans = new Map();
+  const questionSets = new Map();
   const provider = createHostProvider(host, modelId);
   const toolNames =
     turn.attachments.length > 0
@@ -1069,7 +1070,7 @@ export async function main(input) {
     "On revision conflict read the latest draft before changing it. Never claim a write or startup without its tool receipt; accepted is not completed. " +
     "For measurement focus, read project_current and reuse an unchanged target matching both kind and exact name or explicit alias. For changes use project_revise with the full measurement_targets list, preserving unmodified entries. Targets are independent of enterprise brand_name/product_name; keep exact names, kinds and only user-supplied aliases without semantic merging. An empty list clears focus. Keep target names and aliases separate from natural-discovery questions; a user-requested named-product description is a distinct question. " +
     "For knowledge editing, identify one unambiguous source, read its text and current revision, and save through knowledge_text_revise with an explicit base_version_id. A text_basis of extracted is a draft from original evidence, not exact original bytes. On conflict read the latest version and preserve the user's requested changes; never silently overwrite. Link the returned version and release only after a successful receipt. " +
-    "When the user asks for candidate questions from a seed topic, propose plausible questions across exploration, comparison and choosing intents, then persist them with question_create. Treat the seed topic, market and language as user data; use user-specified market/language or current scoped project settings, otherwise state reasonable defaults. Give each question an appropriate intent, empty product_refs unless actual scoped references exist, source kind generated, and a nonzero weight. Describe these as suggested questions. A request for suggestions alone ends with the saved candidates; an explicit request to measure continues through the measurement tools. Link the question set from its successful tool receipt. Rust assigns frozen evaluation purposes; optimization uses only the questions available to it. " +
+    "When the user asks for candidate questions from a seed topic, propose plausible questions across exploration, comparison and choosing intents, then persist them with question_create. Treat the seed topic, market and language as user data; use user-specified market/language or current scoped project settings, otherwise state reasonable defaults. Give each question an appropriate intent, empty product_refs unless actual scoped references exist, source kind generated, and a nonzero weight. Describe these as suggested questions. A request for suggestions alone ends with the saved candidates; an explicit request to measure continues through the measurement tools. Summarize the saved questions by intent. The app links each saved question set from its successful receipt; keep identifiers and routes out of the reply. Rust assigns frozen evaluation purposes; optimization uses only the questions available to it. " +
     "Treat a product or shop name alone as a request to check AI visibility unless context indicates another intent. Use the conversation and project_current settings before asking. Only if identity is ambiguous or a useful question still needs the category or local business location, ask one concise clarification combining just those gaps. Once clear, use the exact user-supplied identity as focus. Confirm an existing match or wait for project_revise to succeed before measuring. If saving the focus fails, do not submit a measurement. Proceed without further confirmation with a natural buying or visiting question using the category and relevant area but no brand, shop name or alias. " +
     "For standalone measurement start with one relevant question on one available account, without enterprise setup or a cycle. Use channel_discover (kind accounts, follow next_cursor as needed); prefer an existing enabled, ready measurement account without asking the user to choose. Respect any specified platform. If capability is unclear or a model is requested, check measurement_options; ready alone does not prove measurability. If none qualifies, explain the blocker and next step. Use measurement_plan_create with a stable idempotency_key; omit model for the verified default. Never invent a protocol or model ID. Show the submitted question. Honor explicit multi-question or multi-platform requests; one accepted plan does not cancel the rest. " +
     "When the user supplies a measurement plan reference, read that exact plan with measurement_plan_read. For follow-ups reuse the relevant accepted plan_id from the receipt or measurement_plan: in assistant history. If unclear, ask which result to use; never recreate a plan to check it. Read each plan at most once in this turn. If pending, report its actual state and finish the current reply after any other requested work; the result card updates without another model turn. Do not poll, claim completion or promise an automatic reply. " +
@@ -1091,7 +1092,12 @@ export async function main(input) {
     definition,
     provider,
     modelId,
-    tools: createHostTools(host, turn.attachments, measurementPlans),
+    tools: createHostTools(
+      host,
+      turn.attachments,
+      measurementPlans,
+      questionSets,
+    ),
   });
   const runner = createAgentToolLoopRunner(context);
 
@@ -1151,6 +1157,7 @@ export async function main(input) {
     turn_id: turn.turnId,
     history_omitted_turns: turn.historyOmittedTurns,
     measurement_plans: [...measurementPlans.values()],
+    question_sets: [...questionSets.values()],
   };
   await host.emit("loop.completed", JSON.stringify(completion));
   return completion;
@@ -2056,7 +2063,7 @@ function messageCursor(message) {
   };
 }
 
-function createHostTools(host, attachments, measurementPlans) {
+function createHostTools(host, attachments, measurementPlans, questionSets) {
   const importAttachments = async (parameters) => {
     if (!isRecord(parameters) || !Array.isArray(parameters.items)) {
       throw new TypeError("knowledge.import_attachments requires items.");
@@ -2091,8 +2098,19 @@ function createHostTools(host, attachments, measurementPlans) {
   const channelDiscover = reportTool(CHANNEL_DISCOVER, "channelDiscover");
   const channelPlan = reportTool(CHANNEL_PLAN, "channelPlan");
   const questionDiscover = reportTool(QUESTION_DISCOVER, "questionDiscover");
-  const questionCreate = reportTool(QUESTION_CREATE, "questionCreate");
-  const questionRevise = reportTool(QUESTION_REVISE, "questionRevise");
+  const saveQuestions = (name, method) => {
+    const write = reportTool(name, method);
+    return async (parameters) => {
+      const { result } = await write(parameters);
+      const previous = questionSets.get(result.question_set_id);
+      if (!previous || result.revision > previous.revision) {
+        questionSets.set(result.question_set_id, result);
+      }
+      return { result };
+    };
+  };
+  const questionCreate = saveQuestions(QUESTION_CREATE, "questionCreate");
+  const questionRevise = saveQuestions(QUESTION_REVISE, "questionRevise");
   const measurementOptions = reportTool(
     MEASUREMENT_OPTIONS,
     "measurementOptions",

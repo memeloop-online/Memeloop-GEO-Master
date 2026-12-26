@@ -3,6 +3,9 @@ import i18n from "./index";
 const translations = {
   "zh-CN": {
     title: "对话中的测量结果",
+    savedQuestions: "已保存 {{count}} 个问题 · 第 {{revision}} 版",
+    viewQuestions: "查看问题",
+    measureQuestions: "用这组问题测量",
     loading: "正在读取测量结果",
     unavailable: "暂时无法读取这次测量，请重试。",
     updateFailed: "最新状态暂时无法读取，以下保留已有结果。",
@@ -12,6 +15,10 @@ const translations = {
   },
   en: {
     title: "Measurement results in this conversation",
+    savedQuestions_one: "{{count}} question saved · Version {{revision}}",
+    savedQuestions_other: "{{count}} questions saved · Version {{revision}}",
+    viewQuestions: "View questions",
+    measureQuestions: "Measure this set",
     loading: "Loading measurement results",
     unavailable: "This measurement could not be loaded. Please try again.",
     updateFailed:

@@ -47,6 +47,7 @@ import { ErrorState, LoadingState } from "../components/AsyncState";
 import { AgentMessageContent } from "../components/AgentMessageContent";
 import {
   AgentMeasurementResults,
+  SavedQuestionSets,
   measurementReferencesByMessage,
   type DiscussionSelection,
 } from "../components/AgentMeasurementResults";
@@ -592,6 +593,15 @@ function AgentChat({
       t,
     ],
   );
+  const savedQuestions = useMemo(
+    () =>
+      new Map(
+        adapter.messages
+          .filter((m) => m.role === "assistant" && m.metadata?.question_sets)
+          .map((m) => [m.messageId, m.metadata?.question_sets]),
+      ),
+    [adapter.messages],
+  );
 
   return (
     <section
@@ -736,6 +746,13 @@ function AgentChat({
             renderMessageContent={(message) => (
               <>
                 <AgentMessageContent message={message} />
+                {savedQuestions.has(message.messageId) && (
+                  <SavedQuestionSets
+                    tenantId={tenantId}
+                    projectId={projectId}
+                    receipts={savedQuestions.get(message.messageId)}
+                  />
+                )}
                 {measurementReferences.has(message.messageId) && (
                   <AgentMeasurementResults
                     tenantId={tenantId}

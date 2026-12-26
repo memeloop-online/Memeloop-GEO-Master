@@ -17,6 +17,11 @@ import "./topicQuestionMessages";
 import "./measurementMessages";
 
 interface PendingPrediction {
+  tenantId: string;
+  projectId: string;
+  topic: string;
+  market: string;
+  language: string;
   conversationKey: string;
   messageKey: string;
   content: string;
@@ -40,42 +45,41 @@ export function TopicQuestionGenerator({
   const [market, setMarket] = useState("");
   const [language, setLanguage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<PendingPrediction>();
   const inFlight = useRef(false);
-  const pending = useRef<PendingPrediction | null>(null);
+  const defaultMarket =
+    project.data?.settings.market?.trim() || t("projectDefault");
+  const defaultLanguage =
+    project.data?.settings.language?.trim() || t("projectDefault");
+  const retry =
+    failed?.tenantId === tenantId &&
+    failed.projectId === projectId &&
+    failed.topic === topic.trim() &&
+    failed.market === market.trim() &&
+    failed.language === language.trim();
 
   async function submit() {
     if (!canWrite || !topic.trim() || inFlight.current) return;
+    const request: PendingPrediction = retry
+      ? { ...failed }
+      : {
+          tenantId,
+          projectId,
+          topic: topic.trim(),
+          market: market.trim(),
+          language: language.trim(),
+          conversationKey: createIdempotencyKey(),
+          messageKey: createIdempotencyKey(),
+          content: t("task", {
+            topic: topic.trim(),
+            market: market.trim() || defaultMarket,
+            language: language.trim() || defaultLanguage,
+          }),
+        };
     inFlight.current = true;
     setBusy(true);
-    setFailed(false);
+    setFailed(undefined);
     try {
-      // The topic is sent as user content only. It cannot alter the agent's
-      // system prompt or turn a generated suggestion into observed evidence.
-      pending.current ??= {
-        conversationKey: createIdempotencyKey(),
-        messageKey: createIdempotencyKey(),
-        content: [
-          t("instruction"),
-          t("topicData", { value: JSON.stringify(topic.trim()) }),
-          t("marketData", {
-            value: JSON.stringify(
-              market.trim() || project.data?.settings.market?.trim() || "CN",
-            ),
-          }),
-          t("languageData", {
-            value: JSON.stringify(
-              language.trim() ||
-                project.data?.settings.language?.trim() ||
-                "zh-CN",
-            ),
-          }),
-          t("routeData", {
-            value: `/app/${encodeURIComponent(tenantId)}/${encodeURIComponent(projectId)}/measurement`,
-          }),
-        ].join("\n"),
-      };
-      const request = pending.current;
       if (!request.conversationId) {
         const conversation = await createAgentConversation(
           tenantId,
@@ -96,7 +100,7 @@ export function TopicQuestionGenerator({
         `/app/${encodeURIComponent(tenantId)}/${encodeURIComponent(projectId)}/chat/${encodeURIComponent(request.conversationId)}`,
       );
     } catch {
-      setFailed(true);
+      setFailed(request);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -114,25 +118,27 @@ export function TopicQuestionGenerator({
               value={topic}
               placeholder={t("placeholder")}
               maxLength={400}
-              disabled={busy || Boolean(pending.current)}
+              disabled={busy}
               onChange={(_, data) => setTopic(data.value)}
             />
           </Field>
           <details>
             <summary>{measureT("optionalRegion")}</summary>
-            <Field label={t("market")} hint={t("marketHint")}>
+            <Field label={t("market")}>
               <Input
                 value={market}
+                placeholder={defaultMarket}
                 maxLength={80}
-                disabled={busy || Boolean(pending.current)}
+                disabled={busy}
                 onChange={(_, data) => setMarket(data.value)}
               />
             </Field>
-            <Field label={t("language")} hint={t("languageHint")}>
+            <Field label={t("language")}>
               <Input
                 value={language}
+                placeholder={defaultLanguage}
                 maxLength={80}
-                disabled={busy || Boolean(pending.current)}
+                disabled={busy}
                 onChange={(_, data) => setLanguage(data.value)}
               />
             </Field>
@@ -142,9 +148,9 @@ export function TopicQuestionGenerator({
             disabled={!topic.trim() || busy}
             onClick={() => void submit()}
           >
-            {busy ? t("submitting") : failed ? t("retry") : t("submit")}
+            {busy ? t("submitting") : retry ? t("retry") : t("submit")}
           </Button>
-          {failed && (
+          {retry && (
             <MessageBar intent="warning">
               <MessageBarBody>{t("error")}</MessageBarBody>
             </MessageBar>

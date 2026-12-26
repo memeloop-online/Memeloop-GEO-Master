@@ -134,6 +134,79 @@ describe("P00 AI workbench routing", () => {
     targets: [target],
   };
 
+  it.each(["zh-CN", "en"])(
+    "opens the exact saved question set version from the assistant receipt (%s)",
+    async (language) => {
+      await i18n.changeLanguage(language);
+      const conversation = {
+        id: "questions",
+        title: "Questions",
+        status: "active",
+        revision: 1,
+        created_at: date,
+        updated_at: date,
+      };
+      const receipt = {
+        question_set_id: planId,
+        question_set_version_id: targetId,
+        revision: 3,
+        optimization_count: 4,
+        evaluation_count: 1,
+      };
+      const requests = vi.fn(
+        async (request: RequestInfo | URL, _init?: RequestInit) => {
+          const path = new URL(String(request), "http://localhost").pathname;
+          if (path.endsWith("/auth/session")) return response(session);
+          if (path.endsWith("/agent/conversations/questions"))
+            return response({
+              conversation,
+              messages: ["user", "assistant"].map((role, index) => ({
+                id: role,
+                role,
+                sequence: index + 1,
+                conversation_id: conversation.id,
+                turn_id: "turn-a",
+                created_at: date,
+                content:
+                  role === "user" ? "Suggest questions" : "Saved questions",
+                attachments: [],
+                metadata: { question_sets: [receipt] },
+              })),
+              turns: [],
+              runs: [],
+            });
+          return response({ items: [], next_cursor: null });
+        },
+      );
+      vi.stubGlobal("fetch", requests);
+      renderApp("/app/tenant-a/project-a/chat/questions");
+      const summary = await screen.findByText(
+        language === "en"
+          ? "5 questions saved · Version 3"
+          : "已保存 5 个问题 · 第 3 版",
+      );
+      expect(
+        summary.closest('[data-testid="message-bubble"]'),
+      ).toHaveTextContent("Saved questions");
+      for (const [key, tab] of [
+        ["viewQuestions", "sets"],
+        ["measureQuestions", "measure"],
+      ]) {
+        expect(
+          screen.getByRole("link", {
+            name: i18n.t(`agentMeasurementResults:${key}`),
+          }),
+        ).toHaveAttribute(
+          "href",
+          `/app/tenant-a/project-a/measurement?tab=${tab}&set=${planId}&version=${targetId}`,
+        );
+      }
+      expect(
+        requests.mock.calls.some(([, init]) => init?.method === "POST"),
+      ).toBe(false);
+    },
+  );
+
   it("attaches authorized saved measurement resources to the exact native assistant message and retains drafts across discussion actions", async () => {
     const conversation = {
       id: "conversation-a",
