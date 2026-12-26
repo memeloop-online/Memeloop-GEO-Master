@@ -222,10 +222,31 @@
 
   .measurement-outcome-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
+    gap: 12px;
   }
 
   .measurement-outcome-target {
     padding: 12px;
+  }
+
+  .measurement-priorities {
+    padding: 10px 12px;
+  }
+
+  .measurement-priorities ol {
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .measurement-priorities li > a {
+    display: block;
+  }
+
+  .measurement-priorities li > span {
+    margin: 0 8px 0 0;
+  }
+
+  .measurement-priorities p {
+    margin-top: 0;
   }
 }

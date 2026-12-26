@@ -19,6 +19,8 @@ import {
   listObservationAnalyses,
 } from "../api/observationAnalysis";
 import { useProjectQuery, type MeasurementTarget } from "../api/projects";
+import { getSourceChannels } from "../api/citationInsights";
+import { channelKeys } from "../api/channels";
 import { decodeVerifiedMentions, type VerifiedMentions } from "../api/mentions";
 import {
   decodeVerifiedRecommendations,
@@ -149,9 +151,11 @@ function MentionDescription({ quote }: { quote: string }) {
 function FocusMentions({
   focus,
   mentions,
+  recommendedAs,
 }: {
   focus: MeasurementTarget;
   mentions: VerifiedMentions | null;
+  recommendedAs?: string;
 }) {
   const { t } = useTranslation("measurementOutcome");
   const matches =
@@ -164,7 +168,9 @@ function FocusMentions({
       className="measurement-mention-description"
       key={`${item.kind}:${item.name}:${index}`}
     >
-      {item.name !== focus.name && <strong>{item.name}</strong>}
+      {item.name !== focus.name && item.name !== recommendedAs && (
+        <strong>{item.name}</strong>
+      )}
       <p>
         {t(item.stance === null ? "stanceUnknown" : `stance_${item.stance}`)}
       </p>
@@ -194,6 +200,53 @@ function FocusMentions({
         </details>
       )}
     </div>
+  );
+}
+
+function ChannelStatus({
+  tenantId,
+  projectId,
+  url,
+}: {
+  tenantId: string;
+  projectId: string;
+  url: string;
+}) {
+  const { session } = useAuth();
+  const { t } = useTranslation("measurementOutcome");
+  const catalog = useQuery({
+    queryKey: [
+      ...channelKeys.accounts(
+        session?.user.id ?? "",
+        session?.operator.id ?? "",
+        tenantId,
+        projectId,
+      ),
+      "source-channels",
+    ],
+    queryFn: () => getSourceChannels(tenantId, projectId),
+    enabled: Boolean(session),
+    staleTime: 30_000,
+    retry: false,
+  });
+  if (catalog.isPending) return null;
+  if (catalog.isError) return <span>{t("channelUnknown")}</span>;
+  const page = new URL(url);
+  const status = catalog.data.find(
+    (rule) =>
+      rule.host === page.hostname &&
+      (!rule.path_prefix || page.pathname.startsWith(rule.path_prefix)),
+  )?.publication;
+  return (
+    <span>
+      {t(
+        status?.connector_availability !== "available"
+          ? "channelManual"
+          : status.account_ready
+            ? "channelConnected"
+            : "channelConnect",
+      )}
+    </span>
   );
 }
 
@@ -522,7 +575,13 @@ function AttemptSummary({
                       </span>
                     )}
                   </div>
-                  <FocusMentions focus={focus} mentions={mentions} />
+                  <FocusMentions
+                    focus={focus}
+                    mentions={mentions}
+                    recommendedAs={
+                      matches.length === 1 ? matches[0].name : undefined
+                    }
+                  />
                   {matches.length === 1 ? (
                     <RecommendationEvidence item={matches[0]} />
                   ) : (
@@ -578,6 +637,11 @@ function AttemptSummary({
                       {host}
                     </a>
                     <span>{t("priorityPages", { count: linked })}</span>
+                    <ChannelStatus
+                      tenantId={tenantId}
+                      projectId={projectId}
+                      url={example.url}
+                    />
                     <p>
                       {example.focus.size
                         ? t("priorityFocus", { name: [...example.focus][0] })

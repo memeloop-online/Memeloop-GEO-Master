@@ -2432,6 +2432,10 @@ pub fn router(state: AppState) -> Router {
             get(source_channel_recommendations::get),
         )
         .route(
+            "/projects/{project_id}/source-channels",
+            get(source_channel_recommendations::catalog),
+        )
+        .route(
             "/projects/{project_id}/cycles/{cycle_id}/channel-plan",
             get(channel_jobs::get_plan).post(channel_jobs::submit_plan),
         )
