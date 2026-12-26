@@ -29,7 +29,6 @@ import { useTranslation } from "react-i18next";
 import "../i18n/accounts";
 import i18n from "../i18n";
 import { useAuth } from "../auth/AuthProvider";
-import { queryScopeFor } from "../auth/types";
 import { ApiError } from "../api/client";
 import { remoteLoginErrorMessage } from "../api/remoteLoginError";
 import {
@@ -54,6 +53,7 @@ import {
   listPoolGroups,
   listOperatorConnectorCapabilities,
   listProjectConnectorCapabilities,
+  listChannelGroups,
   listChannelPlatforms,
   startPoolLogin,
   startChannelLogin,
@@ -460,7 +460,17 @@ export function ChannelAccountsPage({ view = "channels" }: { view?: View }) {
     view === "settings" && searchParams.get("tab") === "partners";
   const { session } = useAuth();
   const client = useQueryClient();
-  const { accounts, groups, platforms } = useChannelData(tenantId, projectId);
+  const showAccounts = !aiTab && !searchTab && !partnerTab;
+  const { accounts, platforms, active, keyArgs } = useChannelData(
+    tenantId,
+    projectId,
+    showAccounts,
+  );
+  const groups = useQuery({
+    queryKey: channelKeys.groups(...keyArgs),
+    queryFn: () => listChannelGroups(tenantId!, projectId!),
+    enabled: active,
+  });
   const fromMeasurement = useLocation().state?.fromMeasurement === true;
   const choices = (platforms.data?.items ?? []).filter(
     (item) =>
@@ -501,40 +511,16 @@ export function ChannelAccountsPage({ view = "channels" }: { view?: View }) {
     (account) => account.account_id === editAccountId,
   );
 
-  const keyArgs =
-    session && tenantId && projectId
-      ? queryScopeFor(session, tenantId, projectId)
-      : undefined;
   const capabilities = useQuery({
-    queryKey: channelKeys.projectCapabilities(
-      keyArgs?.userId ?? "",
-      keyArgs?.operatorId ?? "",
-      keyArgs?.tenantId ?? "",
-      keyArgs?.projectId ?? "",
-    ),
+    queryKey: channelKeys.projectCapabilities(...keyArgs),
     queryFn: () => listProjectConnectorCapabilities(tenantId!, projectId!),
-    enabled: Boolean(keyArgs) && view === "channels",
+    enabled: active && view === "channels",
     retry: false,
   });
   const invalidate = async () => {
-    if (!keyArgs) return;
     await Promise.all([
-      client.invalidateQueries({
-        queryKey: channelKeys.accounts(
-          keyArgs.userId,
-          keyArgs.operatorId,
-          keyArgs.tenantId,
-          keyArgs.projectId!,
-        ),
-      }),
-      client.invalidateQueries({
-        queryKey: channelKeys.groups(
-          keyArgs.userId,
-          keyArgs.operatorId,
-          keyArgs.tenantId,
-          keyArgs.projectId!,
-        ),
-      }),
+      client.invalidateQueries({ queryKey: channelKeys.accounts(...keyArgs) }),
+      client.invalidateQueries({ queryKey: channelKeys.groups(...keyArgs) }),
     ]);
   };
 
@@ -684,7 +670,7 @@ export function ChannelAccountsPage({ view = "channels" }: { view?: View }) {
             )}
           </p>
         </div>
-        {view !== "connect" && !aiTab && !searchTab && !partnerTab && (
+        {view !== "connect" && showAccounts && (
           <Button
             onClick={() => navigate("../channels/connect")}
             appearance="primary"
