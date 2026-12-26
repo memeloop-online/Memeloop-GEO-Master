@@ -1679,11 +1679,19 @@ async fn agent_history_restores_completed_pairs_after_repository_restart() {
     let repository = PgAgentRepository::new(pool.clone());
     let scope = seed_scope(&pool, "history").await;
     let conversation = create_conversation(&repository, &scope).await;
+    let plan_id = Uuid::new_v4();
+    let source = json!({
+        "plan_id": plan_id, "target_id": Uuid::new_v4(),
+        "revision_id": Uuid::new_v4(), "citation_index": 1
+    });
     let first = repository
         .append_message(
             &scope,
             conversation.id,
-            message("Remember the warranty"),
+            AppendMessage {
+                metadata: json!({"measurement_source": source}),
+                ..message("Remember the warranty")
+            },
             "history-first".into(),
             "history-first-body".into(),
             RuntimeCapability::available("deno_core", None),
@@ -1701,7 +1709,7 @@ async fn agent_history_restores_completed_pairs_after_repository_restart() {
             first.run.id,
             RunCompletion::Succeeded {
                 content: "The warranty is two years.".into(),
-                metadata: json!({"internal": "not model history"}),
+                metadata: json!({"measurement_plans": [{"plan_id": plan_id}], "internal": "not model history"}),
             },
         )
         .await
@@ -1711,7 +1719,10 @@ async fn agent_history_restores_completed_pairs_after_repository_restart() {
         .append_message(
             &scope,
             conversation.id,
-            message("What did you say?"),
+            AppendMessage {
+                metadata: json!({"measurement_source": source}),
+                ..message("What did you say?")
+            },
             "history-second".into(),
             "history-second-body".into(),
             RuntimeCapability::available("deno_core", None),
@@ -1737,7 +1748,15 @@ async fn agent_history_restores_completed_pairs_after_repository_restart() {
     assert_eq!(restored.history[0].role, MessageRole::User);
     assert_eq!(restored.history[1].role, MessageRole::Assistant);
     assert_eq!(restored.history[1].root_message_id, first.message.id);
-    assert_eq!(restored.history[1].content, "The warranty is two years.");
+    assert!(restored.prompt.contains("measurement_source: "));
+    assert!(restored.history[0].content.contains("measurement_source: "));
+    assert_eq!(
+        restored.history[1].content,
+        format!(
+            "The warranty is two years.\n\n[Application measurement resources]\nmeasurement_plan: {plan_id}"
+        )
+    );
+    assert_eq!(second.message.content, "What did you say?");
     assert_eq!(restored.history_omitted_turns, 0);
     assert!(detail.turn_input(first.run.id).unwrap().history.is_empty());
     let again = repository

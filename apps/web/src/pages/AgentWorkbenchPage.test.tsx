@@ -19,7 +19,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import type { ReactNode } from "react";
 import { AppRoutes } from "../app";
 import { AuthProvider } from "../auth/AuthProvider";
@@ -72,7 +72,10 @@ function response(body: unknown, status = 200) {
   });
 }
 
-function renderApp(path: string, observer?: ReactNode) {
+function renderApp(
+  path: string | { pathname: string; search: string; state: unknown },
+  observer?: ReactNode,
+) {
   return render(
     <FluentProvider theme={webLightTheme}>
       <QueryClientProvider
@@ -465,6 +468,114 @@ describe("P00 AI workbench routing", () => {
     },
   );
 
+  it.each(["citation", "remove", "new", "plan"])(
+    "sends only the current measurement selection with the edited question (%s)",
+    async (action) => {
+      const citation = {
+        ...reference,
+        revision_id: "33333333-3333-4333-8333-333333333333",
+        citation_index: 2,
+      };
+      const messages: unknown[] = [];
+      const conversation = {
+        id: "source-chat",
+        status: "active",
+        revision: 1,
+        created_at: date,
+        updated_at: date,
+      };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (request: RequestInfo | URL, init?: RequestInit) => {
+          const path = new URL(String(request), "http://localhost").pathname;
+          if (path.endsWith("/auth/session")) return response(session);
+          if (init?.method === "POST") {
+            if (path.endsWith("/agent/conversations"))
+              return response(conversation, 201);
+            messages.push(JSON.parse(String(init.body)));
+            return response(
+              {
+                conversation_id: conversation.id,
+                turn_id: "turn",
+                run_status: "succeeded",
+              },
+              201,
+            );
+          }
+          if (path.endsWith("/source-chat"))
+            return response({
+              conversation,
+              messages: [],
+              turns: [],
+              runs: [],
+            });
+          return response({ items: [], next_cursor: null });
+        }),
+      );
+      function NewChat() {
+        const navigate = useNavigate();
+        return (
+          <button onClick={() => navigate("/app/tenant-a/project-a/chat")}>
+            Start fresh
+          </button>
+        );
+      }
+      renderApp(
+        {
+          pathname: "/app/tenant-a/project-a/chat",
+          search: `?measurementPlan=${planId}`,
+          state:
+            action === "plan"
+              ? null
+              : {
+                  measurementSource: {
+                    host: "example.test",
+                    reference: citation,
+                  },
+                },
+        },
+        <NewChat />,
+      );
+      const input = await screen.findByLabelText("输入任务");
+      await waitFor(() =>
+        expect(input).toHaveValue(
+          i18n.t(
+            action === "plan"
+              ? "measurementPlanChat:request"
+              : "measurementPlanChat:source",
+          ),
+        ),
+      );
+      expect(
+        screen.getByText(
+          action === "plan" ? "本次测量" : "引用来源：example.test",
+        ),
+      ).toBeVisible();
+      const user = userEvent.setup();
+      await user.clear(input);
+      await user.type(input, "我该补充哪些信息？");
+      if (action === "remove")
+        await user.click(screen.getByRole("button", { name: "移除引用" }));
+      if (action === "new") await user.click(screen.getByText("Start fresh"));
+      expect(input).toHaveValue("我该补充哪些信息？");
+      expect(messages).toHaveLength(0);
+      await user.click(screen.getByRole("button", { name: "发送" }));
+      await waitFor(() =>
+        expect(messages).toEqual([
+          {
+            content: "我该补充哪些信息？",
+            attachments: [],
+            ...(action === "citation"
+              ? { metadata: { measurement_source: citation } }
+              : {}),
+            ...(action === "plan"
+              ? { metadata: { measurement_plan_id: planId } }
+              : {}),
+          },
+        ]),
+      );
+    },
+  );
   it.each(["plan", "invalid", "mixed"])(
     "handles a measurement-plan handoff without starting a conversation: %s",
     async (reference) => {
@@ -489,7 +600,7 @@ describe("P00 AI workbench routing", () => {
       const input = await screen.findByLabelText("输入任务");
       await waitFor(() =>
         reference === "plan"
-          ? expect((input as HTMLTextAreaElement).value).toContain(planId)
+          ? expect(input).toHaveValue(i18n.t("measurementPlanChat:request"))
           : expect(input).toHaveValue(""),
       );
       expect(

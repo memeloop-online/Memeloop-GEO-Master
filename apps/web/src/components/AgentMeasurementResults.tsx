@@ -8,10 +8,15 @@ import { getMeasurementPlan } from "../api/channelJobs";
 import { projectQueryKeys } from "../api/projects";
 import { useAuth } from "../auth/AuthProvider";
 import { queryScopeFor } from "../auth/types";
-import { MeasurementOutcomeSummary } from "./MeasurementOutcomeSummary";
+import {
+  MeasurementOutcomeSummary,
+  type SourceSelection,
+} from "./MeasurementOutcomeSummary";
 import "../i18n/agentMeasurementResults";
 import "../i18n/measurementPlanChat";
 import "./AgentMeasurementResults.css";
+
+export type DiscussionSelection = SourceSelection | { planId: string };
 
 interface MeasurementReference {
   plan_id: string;
@@ -106,12 +111,14 @@ function MeasurementResult({
   planId,
   targetIds,
   onFocus,
+  onSelectSource,
 }: {
   tenantId: string;
   projectId: string;
   planId: string;
   targetIds: readonly string[];
   onFocus: () => void;
+  onSelectSource?: (selection: DiscussionSelection) => void;
 }) {
   const { session } = useAuth();
   const { t } = useTranslation("agentMeasurementResults");
@@ -135,6 +142,15 @@ function MeasurementResult({
   const targets = plan.data?.targets.filter((target) =>
     targetIds.includes(target.target_id),
   );
+  function discuss(selection?: SourceSelection) {
+    const composer = aui.thread.composer();
+    const { text } = composer.getState();
+    const custom = !["", planT("request"), planT("source")].includes(text);
+    onSelectSource?.(selection ?? { planId });
+    if (!custom) composer.setText(planT(selection ? "source" : "request"));
+    setPreserved(custom);
+    onFocus();
+  }
   return (
     <section className="agent-measurement-result" aria-label={t("title")}>
       {plan.isPending ? (
@@ -156,19 +172,9 @@ function MeasurementResult({
             tenantId={tenantId}
             projectId={projectId}
             plan={{ ...plan.data, targets }}
+            onSelectSource={discuss}
             discussionAction={
-              <Button
-                appearance="primary"
-                onClick={() => {
-                  // Message slots scope `aui.composer` to the message editor.
-                  // Explicitly address the existing thread's native composer.
-                  const composer = aui.thread.composer();
-                  const hasDraft = composer.getState().text !== "";
-                  if (!hasDraft) composer.setText(planT("request", { planId }));
-                  setPreserved(hasDraft);
-                  onFocus();
-                }}
-              >
+              <Button appearance="primary" onClick={() => discuss()}>
                 {t("discuss")}
               </Button>
             }
@@ -185,11 +191,13 @@ export function AgentMeasurementResults({
   projectId,
   references,
   onFocus,
+  onSelectSource,
 }: {
   tenantId: string;
   projectId: string;
   references: readonly MeasurementReference[];
   onFocus: () => void;
+  onSelectSource?: (selection: DiscussionSelection) => void;
 }) {
   const { session } = useAuth();
   const client = useQueryClient();
@@ -220,7 +228,14 @@ export function AgentMeasurementResults({
             projectId,
             planId,
           ])}
-          {...{ tenantId, projectId, planId, targetIds, onFocus }}
+          {...{
+            tenantId,
+            projectId,
+            planId,
+            targetIds,
+            onFocus,
+            onSelectSource,
+          }}
         />
       ))}
     </div>

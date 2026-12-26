@@ -158,11 +158,15 @@ function setup({
   attempts = [attempt],
   revisions = [analysis()],
   route = "/",
+  onSelectSource,
 }: {
   targets?: jobs.ChannelTarget[];
   attempts?: jobs.ChannelAttempt[];
   revisions?: analyses.ObservationAnalysisRevision[];
   route?: string;
+  onSelectSource?: (
+    source: import("./MeasurementOutcomeSummary").SourceSelection,
+  ) => void;
 } = {}) {
   const getTarget = vi
     .spyOn(jobs, "getChannelTarget")
@@ -191,6 +195,7 @@ function setup({
             tenantId="tenant"
             projectId="project"
             plan={plan}
+            onSelectSource={onSelectSource}
           />
         </MemoryRouter>
       </QueryClientProvider>
@@ -744,7 +749,8 @@ describe("same-measurement outcome summary", () => {
             citation_urls: [focusPage, "https://omitted.example.test/"],
           },
         ]);
-      setup({ revisions: [revision] });
+      const selectSource = vi.fn();
+      setup({ revisions: [revision], onSelectSource: selectSource });
       const shortlist = await screen.findByRole("region", {
         name: i18n.t("measurementOutcome:priorityTitle"),
       });
@@ -753,6 +759,22 @@ describe("same-measurement outcome summary", () => {
           .getAllByRole("link")
           .map((link) => link.getAttribute("href")),
       ).toEqual([focusPage, other]);
+      fireEvent.click(
+        within(shortlist).getByRole("button", {
+          name: i18n.t("measurementPlanChat:askAbout", {
+            host: "shop.example.test",
+          }),
+        }),
+      );
+      expect(selectSource).toHaveBeenCalledWith({
+        host: "shop.example.test",
+        reference: {
+          plan_id: "11111111-1111-4111-8111-111111111111",
+          target_id: "target",
+          revision_id: "revision",
+          citation_index: 3,
+        },
+      });
       expect(within(shortlist).getByText(/Our purifier/)).toBeVisible();
       expect(within(shortlist).getByText(/Alternative A/)).toBeVisible();
       expect(

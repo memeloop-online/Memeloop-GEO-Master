@@ -2,7 +2,9 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, Spinner } from "@fluentui/react-components";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import type { MeasurementSource } from "../api/agent";
+import "../i18n/measurementPlanChat";
 import {
   getChannelTarget,
   type ChannelAttempt,
@@ -367,7 +369,14 @@ function CitationSources({
   );
 }
 
+export type SourceSelection = { host: string; reference: MeasurementSource };
+type AskSource = (
+  host: string,
+  source: Omit<MeasurementSource, "plan_id">,
+) => void;
+
 function AttemptSummary({
+  askSource,
   tenantId,
   projectId,
   targetId,
@@ -385,9 +394,11 @@ function AttemptSummary({
   active: boolean;
   evaluationOnly: boolean;
   canSuggestContent: boolean;
+  askSource: AskSource;
 }) {
   const { session } = useAuth();
   const { t, i18n } = useTranslation("measurementOutcome");
+  const { t: planT } = useTranslation("measurementPlanChat");
   const [params] = useSearchParams();
   const requestedRevision =
     params.get("target") === targetId &&
@@ -629,13 +640,31 @@ function AttemptSummary({
               <ol>
                 {priorities.map(({ host, example, linked }) => (
                   <li key={host}>
-                    <a
-                      href={example.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {host}
-                    </a>
+                    <div className="measurement-source-actions">
+                      <a
+                        href={example.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {host}
+                      </a>
+                      {primary && (
+                        <Button
+                          size="small"
+                          appearance="transparent"
+                          aria-label={planT("askAbout", { host })}
+                          onClick={() =>
+                            askSource(host, {
+                              target_id: targetId,
+                              revision_id: primary.request.revision_id,
+                              citation_index: example.citationIndex,
+                            })
+                          }
+                        >
+                          {planT("askSource")}
+                        </Button>
+                      )}
+                    </div>
                     <span>{t("priorityPages", { count: linked })}</span>
                     <ChannelStatus
                       tenantId={tenantId}
@@ -721,6 +750,7 @@ function AttemptSummary({
 }
 
 function TargetSummary({
+  askSource,
   tenantId,
   projectId,
   target,
@@ -730,6 +760,7 @@ function TargetSummary({
   tenantId: string;
   projectId: string;
   target: ChannelTarget;
+  askSource: AskSource;
   focusTargets: readonly MeasurementTarget[];
   active: boolean;
 }) {
@@ -801,7 +832,7 @@ function TargetSummary({
         attempts.map((attempt) => (
           <AttemptSummary
             key={attempt.attempt_id}
-            {...{ tenantId, projectId, focusTargets, active }}
+            {...{ tenantId, projectId, focusTargets, active, askSource }}
             targetId={target.target_id}
             attempt={attempt}
             evaluationOnly={
@@ -826,13 +857,22 @@ export function MeasurementOutcomeSummary({
   plan,
   active = true,
   discussionAction,
+  onSelectSource,
 }: {
   tenantId: string;
   projectId: string;
   plan: StandaloneMeasurementPlan;
   active?: boolean;
   discussionAction?: ReactNode;
+  onSelectSource?: (selection: SourceSelection) => void;
 }) {
+  const navigate = useNavigate();
+  const chatPath = `/app/${encodeURIComponent(tenantId)}/${encodeURIComponent(projectId)}/chat?${new URLSearchParams({ measurementPlan: plan.plan_id })}`;
+  const askSource: AskSource = (host, source) => {
+    const selection = { host, reference: { plan_id: plan.plan_id, ...source } };
+    if (onSelectSource) onSelectSource(selection);
+    else navigate(chatPath, { state: { measurementSource: selection } });
+  };
   const { t } = useTranslation("measurementOutcome");
   const project = useProjectQuery(tenantId, projectId);
   const [params] = useSearchParams();
@@ -843,10 +883,7 @@ export function MeasurementOutcomeSummary({
       <div className="measurement-outcome-heading">
         <h3>{t("title")}</h3>
         {discussionAction ?? (
-          <Link
-            className="measurement-outcome-discuss"
-            to={`/app/${encodeURIComponent(tenantId)}/${encodeURIComponent(projectId)}/chat?${new URLSearchParams({ measurementPlan: plan.plan_id })}`}
-          >
+          <Link className="measurement-outcome-discuss" to={chatPath}>
             {t("discuss")}
           </Link>
         )}
@@ -862,7 +899,14 @@ export function MeasurementOutcomeSummary({
         .map((target) => (
           <TargetSummary
             key={target.target_id}
-            {...{ tenantId, projectId, target, focusTargets, active }}
+            {...{
+              tenantId,
+              projectId,
+              target,
+              focusTargets,
+              active,
+              askSource,
+            }}
           />
         ))}
     </section>

@@ -120,8 +120,17 @@ export interface CreateAgentConversationInput {
   title?: string;
 }
 
+export interface MeasurementSource {
+  plan_id: string;
+  target_id: string;
+  revision_id: string;
+  citation_index: number;
+}
+
 export interface PostAgentMessageInput {
   content: string;
+  metadata?:
+    { measurement_source: MeasurementSource } | { measurement_plan_id: string };
   /**
    * References are server-owned uploaded objects, never browser File values.
    */
