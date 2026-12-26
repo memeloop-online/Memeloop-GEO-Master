@@ -91,6 +91,20 @@ export interface SourceChannelRecommendationsPage {
   items: SourceChannelRecommendation[];
 }
 
+export interface SourceChannel {
+  host: string;
+  path_prefix: string | null;
+  platform_id: string;
+  publication: SourceChannelRecommendation["publication"];
+}
+
+export function getSourceChannels(tenantId: string, projectId: string) {
+  return apiFetch<SourceChannel[]>(
+    `/projects/${encodeURIComponent(projectId)}/source-channels`,
+    { tenantId, projectId },
+  );
+}
+
 export function getSourceChannelRecommendations(
   tenantId: string,
   projectId: string,

@@ -7,11 +7,42 @@ use axum::{
 };
 use geo_domain::{
     AppError, ChannelPublicationStatus, ChannelStatus, ConnectorAvailability, ConnectorKey,
-    PLAIN_TEXT_ARTICLE_FORMAT, ProjectId, RecommendationAudience, SourceChannelRecommendationPage,
-    TenantScope, mapped_source_channel_keys, recommend_sources,
+    PLAIN_TEXT_ARTICLE_FORMAT, ProjectId, RecommendationAudience, SOURCE_CHANNEL_RULES,
+    SourceChannelRecommendationPage, SourceChannelRule, TenantScope, mapped_source_channel_keys,
+    recommend_sources,
 };
 
 use crate::{ApiError, AppState, RequestContext, api_error, citation_insights};
+
+#[derive(serde::Serialize)]
+pub struct SourceChannel {
+    #[serde(flatten)]
+    rule: SourceChannelRule,
+    publication: ChannelPublicationStatus,
+}
+
+pub async fn catalog(
+    State(state): State<AppState>,
+    Path(project_id): Path<ProjectId>,
+    Extension(tenant): Extension<TenantScope>,
+    Extension(context): Extension<RequestContext>,
+) -> Result<Json<Vec<SourceChannel>>, ApiError> {
+    let scope = crate::channel_jobs::scope(&state, &tenant, project_id)
+        .await
+        .map_err(|error| api_error(error, context.request_id))?;
+    let statuses = publication_statuses(&state, &scope, project_id)
+        .await
+        .map_err(|error| api_error(error, context.request_id))?;
+    Ok(Json(
+        SOURCE_CHANNEL_RULES
+            .iter()
+            .map(|&rule| SourceChannel {
+                rule,
+                publication: statuses[&(rule.platform_id, rule.placement_slot)].clone(),
+            })
+            .collect(),
+    ))
+}
 
 pub(crate) async fn read(
     state: &AppState,
@@ -41,6 +72,25 @@ pub(crate) async fn read(
     // citations is a safe cursor; it must not falsely terminate pagination.
     let safe_cursor = citations.next_after;
     let safe_plan_ids = citations.plan_ids.clone();
+    let statuses = publication_statuses(state, scope, project_id).await?;
+    let mut result = recommend_sources(
+        citations,
+        &project.settings.distribution_scope,
+        audience,
+        |platform, placement| statuses[&(platform, placement)].clone(),
+    );
+    if matches!(audience, RecommendationAudience::Optimization) {
+        result.next_after = safe_cursor;
+        result.plan_ids = safe_plan_ids;
+    }
+    Ok(result)
+}
+
+async fn publication_statuses(
+    state: &AppState,
+    scope: &TenantScope,
+    project_id: ProjectId,
+) -> Result<BTreeMap<(&'static str, &'static str), ChannelPublicationStatus>, AppError> {
     let connectors = crate::connector_capabilities::deployed_versions(state).await;
     let channels = &state.channel_service().repository;
     let mut accounts = channels.list_accounts(scope).await?;
@@ -93,22 +143,7 @@ pub(crate) async fn read(
             },
         );
     }
-    let mut result = recommend_sources(
-        citations,
-        &project.settings.distribution_scope,
-        audience,
-        |platform, placement| {
-            statuses
-                .get(&(platform, placement))
-                .cloned()
-                .expect("mapped rule has status")
-        },
-    );
-    if matches!(audience, RecommendationAudience::Optimization) {
-        result.next_after = safe_cursor;
-        result.plan_ids = safe_plan_ids;
-    }
-    Ok(result)
+    Ok(statuses)
 }
 
 pub async fn get(

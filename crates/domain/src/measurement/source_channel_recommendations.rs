@@ -13,7 +13,7 @@ use crate::{
 
 pub const SOURCE_CHANNEL_RULE_VERSION: &str = "source-channel-rules.v1";
 pub fn mapped_source_channel_keys() -> Vec<(&'static str, &'static str)> {
-    RULES
+    SOURCE_CHANNEL_RULES
         .iter()
         .map(|rule| (rule.platform_id, rule.placement_slot))
         .collect::<BTreeSet<_>>()
@@ -21,19 +21,19 @@ pub fn mapped_source_channel_keys() -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
-#[derive(Debug, Clone, Copy)]
-struct SourceChannelRule {
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct SourceChannelRule {
     id: &'static str,
     host: &'static str,
     path_prefix: Option<&'static str>,
-    platform_id: &'static str,
-    placement_slot: &'static str,
+    pub platform_id: &'static str,
+    pub placement_slot: &'static str,
     host_relationship: &'static str,
 }
 
 // Exact hosts only. A future subdomain rule must check DNS label boundaries.
 // These are public URL structures, not external account or publishing observations.
-const RULES: &[SourceChannelRule] = &[
+pub const SOURCE_CHANNEL_RULES: &[SourceChannelRule] = &[
     SourceChannelRule {
         id: "zhihu-article",
         host: "zhuanlan.zhihu.com",
@@ -95,7 +95,7 @@ const RULES: &[SourceChannelRule] = &[
 
 fn rule_for_url(url: &str) -> Option<SourceChannelRule> {
     let parsed = Url::parse(url).ok()?;
-    RULES
+    SOURCE_CHANNEL_RULES
         .iter()
         .find(|rule| {
             parsed.host_str() == Some(rule.host)

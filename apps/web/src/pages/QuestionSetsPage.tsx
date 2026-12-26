@@ -164,9 +164,10 @@ const errorText = (error: unknown) =>
 export function QuestionSetsPage() {
   const { t } = useTranslation("measurement");
   const [params, setParams] = useSearchParams();
+  const hasRecord = params.has("record") || params.has("planId");
   const tab: MeasurementTab = tabs.includes(params.get("tab") as MeasurementTab)
     ? (params.get("tab") as MeasurementTab)
-    : params.has("record") || params.has("planId")
+    : hasRecord
       ? "records"
       : params.has("set") || params.has("questionSetId")
         ? "sets"
@@ -369,7 +370,7 @@ export function QuestionSetsPage() {
       <section className="page-hero">
         <div>
           <h1>{t("pageTitle")}</h1>
-          <p>{t("pageIntro")}</p>
+          {tab === "measure" && !hasRecord && <p>{t("pageIntro")}</p>}
         </div>
       </section>
       <nav aria-label={t("pageNavigation")} className="measurement-actions">
@@ -424,10 +425,7 @@ export function QuestionSetsPage() {
       <section hidden={tab !== "measure"} aria-label={t("measure")}>
         {wasVisited("measure") && (
           <>
-            <details
-              className="measurement-prediction"
-              hidden={params.has("record") || params.has("planId")}
-            >
+            <details className="measurement-prediction" hidden={hasRecord}>
               <summary>{t("prediction")}</summary>
               <TopicQuestionGenerator
                 tenantId={tenantId}

@@ -12,6 +12,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import * as jobs from "../api/channelJobs";
+import { channelKeys } from "../api/channels";
+import * as channels from "../api/citationInsights";
 import * as analyses from "../api/observationAnalysis";
 import type { MeasurementTarget } from "../api/projects";
 import type { RecommendationItem } from "../api/recommendations";
@@ -199,6 +201,7 @@ function setup({
 
 beforeEach(async () => {
   focusTargets = [];
+  vi.spyOn(channels, "getSourceChannels").mockResolvedValue([]);
   await i18n.changeLanguage("zh-CN");
 });
 afterEach(() => {
@@ -512,7 +515,7 @@ describe("same-measurement outcome summary", () => {
     ).toBeVisible();
     expect(within(focus).queryByText("已推荐")).not.toBeInTheDocument();
     expect(screen.getByText("这次回答没有其他明确推荐对象。")).toBeVisible();
-    const priority = screen.getByRole("region", { name: "优先研究的渠道" });
+    const priority = screen.getByRole("region", { name: "优先跟进的网站" });
     expect(within(priority).getByText(/核对「Sample brand」/)).toBeVisible();
   });
 
@@ -671,7 +674,7 @@ describe("same-measurement outcome summary", () => {
     expect(
       screen.queryByRole("heading", { name: "本次引用中的内容线索" }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText("优先研究的渠道")).not.toBeInTheDocument();
+    expect(screen.queryByText("优先跟进的网站")).not.toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "https://example.test/this-answer" }),
     ).toBeVisible();
@@ -690,6 +693,25 @@ describe("same-measurement outcome summary", () => {
         { name: "Our purifier", kind: "product", aliases: [item.name] },
       ];
       const focusPage = "https://shop.example.test/review";
+      const available = {
+        connector_availability: "available",
+        account_ready: true,
+        reason: null,
+      };
+      vi.mocked(channels.getSourceChannels).mockResolvedValue([
+        {
+          host: "shop.example.test",
+          path_prefix: "/review",
+          platform_id: "shop",
+          publication: available,
+        },
+        {
+          host: "guide.example.test",
+          path_prefix: "/articles",
+          platform_id: "guide",
+          publication: available,
+        },
+      ]);
       const other = "https://guide.example.test/reviews";
       const third = "https://news.example.test/news";
       const revision = analysis(
@@ -733,6 +755,15 @@ describe("same-measurement outcome summary", () => {
       ).toEqual([focusPage, other]);
       expect(within(shortlist).getByText(/Our purifier/)).toBeVisible();
       expect(within(shortlist).getByText(/Alternative A/)).toBeVisible();
+      expect(
+        await within(shortlist).findByText(
+          i18n.t("measurementOutcome:channelConnected"),
+        ),
+      ).toBeVisible();
+      expect(
+        within(shortlist).getByText(i18n.t("measurementOutcome:channelManual")),
+      ).toBeVisible();
+      expect(channels.getSourceChannels).toHaveBeenCalledOnce();
       const source = screen.getByRole("region", { name: "shop.example.test" });
       const linked = within(source)
         .getByRole("link", { name: focusPage })
@@ -753,6 +784,48 @@ describe("same-measurement outcome summary", () => {
       ).not.toBeInTheDocument();
     },
   );
+
+  it("refreshes channel readiness after account connection without reloading the answer", async () => {
+    const rules = (ready: boolean) => [
+      {
+        host: "example.test",
+        path_prefix: null,
+        platform_id: "sample",
+        publication: {
+          connector_availability: "available",
+          account_ready: ready,
+          reason: null,
+        },
+      },
+    ];
+    vi.mocked(channels.getSourceChannels)
+      .mockResolvedValueOnce(rules(false))
+      .mockResolvedValue(rules(true));
+    const { client, list } = setup({
+      revisions: [analysis([item], item.citation_urls)],
+    });
+    expect(await screen.findByText("可接入发布账号")).toBeVisible();
+    await act(() =>
+      client.invalidateQueries({
+        queryKey: channelKeys.accounts("user", "operator", "tenant", "project"),
+      }),
+    );
+    expect(await screen.findByText("发布账号已连接")).toBeVisible();
+    expect(channels.getSourceChannels).toHaveBeenCalledTimes(2);
+    expect(list).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the original source accessible while the channel directory is unavailable", async () => {
+    vi.mocked(channels.getSourceChannels).mockRejectedValue(
+      new Error("offline"),
+    );
+    setup({ revisions: [analysis([item], item.citation_urls)] });
+    expect(await screen.findByText("渠道状态待确认")).toBeVisible();
+    expect(screen.getByRole("link", { name: "example.test" })).toHaveAttribute(
+      "href",
+      item.citation_urls[0],
+    );
+  });
 
   it("localizes summary copy while preserving original answer language", async () => {
     await i18n.changeLanguage("en");

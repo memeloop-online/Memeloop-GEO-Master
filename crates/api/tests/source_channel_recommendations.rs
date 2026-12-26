@@ -525,6 +525,34 @@ async fn accepted_recommendation_updates_only_future_cycle_distribution_configur
         .unwrap();
     assert_eq!(recommended.status(), StatusCode::OK);
     let recommended = body(recommended).await;
+    let catalog = app
+        .clone()
+        .oneshot(request(
+            "GET",
+            &format!("{path}/source-channels"),
+            Some(&auth),
+            None,
+            json!({}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(catalog.status(), StatusCode::OK);
+    let rules = body(catalog).await;
+    let matching = rules
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["host"] == "medium.com")
+        .unwrap();
+    assert_eq!(
+        matching["publication"],
+        recommended["items"][0]["publication"]
+    );
+    assert_eq!(
+        matching["platform_id"],
+        recommended["items"][0]["platform_id"]
+    );
+    assert!(matching.get("samples").is_none());
     assert_eq!(recommended["coverage"]["observed_live"], 1);
     assert_eq!(
         recommended["items"][0]["source_hosts"],

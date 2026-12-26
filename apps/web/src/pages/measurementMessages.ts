@@ -185,7 +185,7 @@ const zh = {
 } as const;
 
 const en = {
-  pageTitle: "Measurement and insights",
+  pageTitle: "AI visibility",
   pageNavigation: "Measurement navigation",
   moreActions: "More",
   newMeasurement: "Measure another question",
