@@ -75,16 +75,11 @@ function response(body: unknown, status = 200) {
 function renderApp(
   path: string | { pathname: string; search: string; state: unknown },
   observer?: ReactNode,
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 ) {
   return render(
     <FluentProvider theme={webLightTheme}>
-      <QueryClientProvider
-        client={
-          new QueryClient({
-            defaultOptions: { queries: { retry: false } },
-          })
-        }
-      >
+      <QueryClientProvider client={client}>
         <AuthProvider>
           <MemoryRouter initialEntries={[path]}>
             <AppRoutes />
@@ -179,7 +174,20 @@ describe("P00 AI workbench routing", () => {
         },
       );
       vi.stubGlobal("fetch", requests);
-      renderApp("/app/tenant-a/project-a/chat/questions");
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false, staleTime: 30000 } },
+      });
+      const scope = ["user-a", "operator-a", "tenant-a", "project-a"];
+      const sets = ["question-sets", ...scope];
+      const versions = [
+        "standalone-measurements",
+        ...scope,
+        "versions",
+        planId,
+      ];
+      client.setQueryData(sets, { items: [] });
+      client.setQueryData(versions, { items: [] });
+      renderApp("/app/tenant-a/project-a/chat/questions", null, client);
       const summary = await screen.findByText(
         language === "en"
           ? "5 questions saved · Version 3"
@@ -204,6 +212,13 @@ describe("P00 AI workbench routing", () => {
       expect(
         requests.mock.calls.some(([, init]) => init?.method === "POST"),
       ).toBe(false);
+      fireEvent.click(
+        screen.getByRole("link", {
+          name: i18n.t("agentMeasurementResults:measureQuestions"),
+        }),
+      );
+      expect(client.getQueryState(sets)?.isInvalidated).toBe(true);
+      expect(client.getQueryState(versions)?.isInvalidated).toBe(true);
     },
   );
 
@@ -516,21 +531,15 @@ describe("P00 AI workbench routing", () => {
         screen.getByRole("heading", { name: guidance("title") }),
       ).toBeInTheDocument();
       for (const kind of ["product", "shop", "perception", "sources"]) {
-        await user.clear(input);
-        await user.click(
-          screen.getByRole("button", {
-            name: `${guidance(`examples.${kind}.title`)} ${guidance(`examples.${kind}.detail`)}`,
-          }),
-        );
+        const example = screen.getByRole("button", {
+          name: `${guidance(`examples.${kind}.title`)} ${guidance(`examples.${kind}.detail`)}`,
+        });
+        fireEvent.change(input, { target: { value: "" } });
+        await user.click(example);
         expect(input).toHaveValue(guidance(`examples.${kind}.draft`));
         expect(input).toHaveFocus();
-        await user.clear(input);
-        await user.type(input, "My edited draft");
-        await user.click(
-          screen.getByRole("button", {
-            name: `${guidance(`examples.${kind}.title`)} ${guidance(`examples.${kind}.detail`)}`,
-          }),
-        );
+        fireEvent.change(input, { target: { value: "My edited draft" } });
+        await user.click(example);
         expect(input).toHaveValue("My edited draft");
         expect(input).toHaveFocus();
         expect(screen.getByText(guidance("preserved"))).toBeInTheDocument();

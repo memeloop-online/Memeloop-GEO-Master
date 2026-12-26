@@ -36,8 +36,11 @@ export function SavedQuestionSets({
   receipts: unknown;
 }) {
   const { t } = useTranslation("agentMeasurementResults");
+  const client = useQueryClient();
+  const { session } = useAuth();
   if (!Array.isArray(receipts)) return null;
   const path = `/app/${encodeURIComponent(tenantId)}/${encodeURIComponent(projectId)}/measurement`;
+  const scope = [session?.user.id, session?.operator.id, tenantId, projectId];
   return receipts.map((receipt) => {
     if (
       !uuid.test(receipt?.question_set_id) ||
@@ -52,6 +55,12 @@ export function SavedQuestionSets({
       evaluation_count,
     } = receipt;
     const query = new URLSearchParams({ set, version });
+    function refreshSet() {
+      void client.invalidateQueries({ queryKey: ["question-sets", ...scope] });
+      void client.invalidateQueries({
+        queryKey: ["standalone-measurements", ...scope, "versions", set],
+      });
+    }
     return (
       <section key={version} className="agent-saved-questions">
         <strong>
@@ -60,8 +69,12 @@ export function SavedQuestionSets({
             revision,
           })}
         </strong>
-        <Link to={`${path}?tab=sets&${query}`}>{t("viewQuestions")}</Link>
-        <Link to={`${path}?tab=measure&${query}`}>{t("measureQuestions")}</Link>
+        <Link to={`${path}?tab=sets&${query}`} onClick={refreshSet}>
+          {t("viewQuestions")}
+        </Link>
+        <Link to={`${path}?tab=measure&${query}`} onClick={refreshSet}>
+          {t("measureQuestions")}
+        </Link>
       </section>
     );
   });
