@@ -377,6 +377,7 @@ type AskSource = (
 
 function AttemptSummary({
   askSource,
+  inChat,
   tenantId,
   projectId,
   targetId,
@@ -395,6 +396,7 @@ function AttemptSummary({
   evaluationOnly: boolean;
   canSuggestContent: boolean;
   askSource: AskSource;
+  inChat: boolean;
 }) {
   const { session } = useAuth();
   const { t, i18n } = useTranslation("measurementOutcome");
@@ -519,6 +521,8 @@ function AttemptSummary({
     canSuggestContent ? mentions : null,
     focusTargets,
   );
+  const foldEvidence = inChat && priorities.length > 0;
+  const Evidence = foldEvidence ? "details" : "div";
   return (
     <div className="measurement-outcome-column">
       {history.isError && (
@@ -688,61 +692,74 @@ function AttemptSummary({
               </ol>
             </section>
           )}
-          {focusTargets.length > 0 && items !== null && (
-            <section
-              className="measurement-outcome-column"
-              aria-label={t("alternativesTitle")}
-            >
-              <h4>{t("alternativesTitle")}</h4>
-              {alternatives.length ? (
-                <Recommendations items={alternatives} />
-              ) : (
-                <p>{t("noAlternatives")}</p>
-              )}
-            </section>
-          )}
-          <section
-            className="measurement-outcome-column"
-            aria-label={t(
-              canSuggestContent && sites.size
-                ? "citationCluesTitle"
-                : "citationsTitle",
+          <Evidence className="measurement-breakdown">
+            {foldEvidence && (
+              <summary>
+                {t(
+                  focusTargets.length && alternatives.length
+                    ? "breakdown"
+                    : "allCitations",
+                )}
+              </summary>
             )}
-          >
-            <h4>
-              {t(
-                canSuggestContent && sites.size
-                  ? "citationCluesTitle"
-                  : "citationsTitle",
+            <div className="measurement-outcome-column">
+              {focusTargets.length > 0 && items !== null && (
+                <section
+                  className="measurement-outcome-column"
+                  aria-label={t("alternativesTitle")}
+                >
+                  <h4>{t("alternativesTitle")}</h4>
+                  {alternatives.length ? (
+                    <Recommendations items={alternatives} />
+                  ) : (
+                    <p>{t("noAlternatives")}</p>
+                  )}
+                </section>
               )}
-            </h4>
-            {sites.size ? (
-              <CitationSources
-                sites={sites}
-                hasRecommendations={items !== null}
-                showContentClues={canSuggestContent}
-              />
-            ) : (
-              <p>{t("sourceMissing")}</p>
-            )}
-          </section>
-          <section
-            className="measurement-outcome-column"
-            aria-label={t(canSuggestContent ? "nextTitle" : "evidence")}
-          >
-            <h4>{t(canSuggestContent ? "nextTitle" : "evidence")}</h4>
-            <p>
-              {t(
-                evaluationOnly
-                  ? "evaluationOnly"
-                  : !canSuggestContent
-                    ? "unclassifiedOnly"
-                    : sites.size
-                      ? "nextWithSources"
-                      : "nextWithoutSources",
-              )}
-            </p>
-          </section>
+              <section
+                className="measurement-outcome-column"
+                aria-label={t(
+                  canSuggestContent && sites.size
+                    ? "citationCluesTitle"
+                    : "citationsTitle",
+                )}
+              >
+                <h4>
+                  {t(
+                    canSuggestContent && sites.size
+                      ? "citationCluesTitle"
+                      : "citationsTitle",
+                  )}
+                </h4>
+                {sites.size ? (
+                  <CitationSources
+                    sites={sites}
+                    hasRecommendations={items !== null}
+                    showContentClues={canSuggestContent}
+                  />
+                ) : (
+                  <p>{t("sourceMissing")}</p>
+                )}
+              </section>
+              <section
+                className="measurement-outcome-column"
+                aria-label={t(canSuggestContent ? "nextTitle" : "evidence")}
+              >
+                <h4>{t(canSuggestContent ? "nextTitle" : "evidence")}</h4>
+                <p>
+                  {t(
+                    evaluationOnly
+                      ? "evaluationOnly"
+                      : !canSuggestContent
+                        ? "unclassifiedOnly"
+                        : sites.size
+                          ? "nextWithSources"
+                          : "nextWithoutSources",
+                  )}
+                </p>
+              </section>
+            </div>
+          </Evidence>
         </div>
       </div>
     </div>
@@ -751,6 +768,7 @@ function AttemptSummary({
 
 function TargetSummary({
   askSource,
+  inChat,
   tenantId,
   projectId,
   target,
@@ -761,6 +779,7 @@ function TargetSummary({
   projectId: string;
   target: ChannelTarget;
   askSource: AskSource;
+  inChat: boolean;
   focusTargets: readonly MeasurementTarget[];
   active: boolean;
 }) {
@@ -832,7 +851,14 @@ function TargetSummary({
         attempts.map((attempt) => (
           <AttemptSummary
             key={attempt.attempt_id}
-            {...{ tenantId, projectId, focusTargets, active, askSource }}
+            {...{
+              tenantId,
+              projectId,
+              focusTargets,
+              active,
+              askSource,
+              inChat,
+            }}
             targetId={target.target_id}
             attempt={attempt}
             evaluationOnly={
@@ -899,6 +925,7 @@ export function MeasurementOutcomeSummary({
         .map((target) => (
           <TargetSummary
             key={target.target_id}
+            inChat={Boolean(discussionAction)}
             {...{
               tenantId,
               projectId,

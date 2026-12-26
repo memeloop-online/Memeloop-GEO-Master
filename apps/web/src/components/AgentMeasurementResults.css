@@ -21,3 +21,27 @@
   font-size: 14px;
   line-height: 1.5;
 }
+
+.agent-measurement-result .measurement-breakdown[open] > div {
+  margin-top: 12px;
+}
+
+@media (max-width: 767px) {
+  .agent-measurement-result .measurement-outcome-target {
+    padding: 0;
+    border: 0;
+  }
+
+  .agent-measurement-result .measurement-outcome-column,
+  .agent-measurement-result .measurement-outcome-grid {
+    gap: 6px;
+  }
+
+  .agent-measurement-result .measurement-priorities {
+    padding: 8px;
+  }
+
+  .agent-measurement-result .measurement-priorities ol {
+    gap: 6px;
+  }
+}

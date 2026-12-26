@@ -159,11 +159,13 @@ function setup({
   revisions = [analysis()],
   route = "/",
   onSelectSource,
+  inChat = false,
 }: {
   targets?: jobs.ChannelTarget[];
   attempts?: jobs.ChannelAttempt[];
   revisions?: analyses.ObservationAnalysisRevision[];
   route?: string;
+  inChat?: boolean;
   onSelectSource?: (
     source: import("./MeasurementOutcomeSummary").SourceSelection,
   ) => void;
@@ -196,6 +198,7 @@ function setup({
             projectId="project"
             plan={plan}
             onSelectSource={onSelectSource}
+            discussionAction={inChat ? <button>Discuss</button> : undefined}
           />
         </MemoryRouter>
       </QueryClientProvider>
@@ -212,6 +215,31 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it("keeps priority actions visible above the full evidence in chat", async () => {
+  const url = item.citation_urls[0];
+  setup({ inChat: true, revisions: [analysis([item], [url])] });
+  const toggle = await screen.findByText(
+    i18n.t("measurementOutcome:allCitations"),
+  );
+  const disclosure = toggle.closest("details");
+  expect(disclosure).not.toHaveAttribute("open");
+  expect(screen.getByRole("button", { name: /example\.test/ })).toBeVisible();
+  expect(screen.getByText(url)).not.toBeVisible();
+  fireEvent.click(toggle);
+  expect(disclosure).toHaveAttribute("open");
+  expect(screen.getByText(url)).toBeVisible();
+});
+
+it("shows the source list immediately when a chat answer has only citations", async () => {
+  setup({ inChat: true, revisions: [analysis(null)] });
+  expect(
+    await screen.findByText("https://example.test/this-answer"),
+  ).toBeVisible();
+  expect(
+    screen.queryByText(i18n.t("measurementOutcome:allCitations")),
+  ).toBeNull();
 });
 
 describe("same-measurement outcome summary", () => {
