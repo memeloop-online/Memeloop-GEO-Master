@@ -1904,10 +1904,17 @@ input {
     border-bottom: 1px solid #e2e4e8;
   }
   .agent-conversation-list-heading {
-    padding-top: 12px;
+    padding: 6px 12px;
   }
-  .agent-conversation-list-description {
+  .agent-conversation-list-description,
+  .agent-chat-titlebar .eyebrow {
     display: none;
+  }
+  .agent-chat-titlebar {
+    padding: 6px 12px;
+  }
+  .agent-chat-titlebar > div {
+    min-width: 0;
   }
   .agent-conversation-items {
     flex-direction: row;
