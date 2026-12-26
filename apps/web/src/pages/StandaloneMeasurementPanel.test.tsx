@@ -18,6 +18,7 @@ import {
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { StandaloneMeasurementPanel } from "./StandaloneMeasurementPanel";
 import i18n from "../i18n";
+import { useChannelData } from "../api/channels";
 import {
   createMeasurementPlan,
   executeChannelTarget,
@@ -55,7 +56,7 @@ vi.mock("../auth/AuthProvider", () => ({
   }),
 }));
 vi.mock("../api/channels", () => ({
-  useChannelData: () => ({
+  useChannelData: vi.fn(() => ({
     platforms: {
       data: { items: state.platforms },
       isPending: false,
@@ -69,7 +70,7 @@ vi.mock("../api/channels", () => ({
       error: state.accountsError ? new Error("Account read failed") : null,
       refetch: state.refetch,
     },
-  }),
+  })),
 }));
 vi.mock("../api/channelJobs", () => ({
   createMeasurementPlan: vi.fn(),
@@ -115,6 +116,13 @@ const plan = {
   created_at: "2026-10-01T00:00:00Z",
   targets: [],
 };
+function expectDirectoryEnabled(enabled: boolean) {
+  expect(useChannelData).toHaveBeenLastCalledWith(
+    "tenant-1",
+    "project-1",
+    enabled,
+  );
+}
 function UrlState() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -279,8 +287,17 @@ describe("standalone arbitrary-topic measurement", () => {
     },
   );
 
-  it("restores the exact submitted plan on the measurement route without opening history", async () => {
-    renderPanel(true, false, false, "/?tab=measure&record=measurement-1");
+  it("loads the selected result without opening history, evidence or model discovery", async () => {
+    vi.mocked(getMeasurementPlan).mockResolvedValue({
+      ...plan,
+      targets: [target],
+    });
+    renderPanel(
+      true,
+      false,
+      false,
+      "/?tab=measure&record=measurement-1&set=set-1&version=version-2",
+    );
     expect(
       await screen.findByRole("region", { name: "本次测量摘要" }),
     ).toHaveTextContent("measurement-1");
@@ -290,6 +307,14 @@ describe("standalone arbitrary-topic measurement", () => {
       "measurement-1",
     );
     expect(listMeasurementPlans).not.toHaveBeenCalled();
+    expect(listAllQuestionSets).not.toHaveBeenCalled();
+    expect(listAllQuestionSetVersions).not.toHaveBeenCalled();
+    expect(getQuestionSetVersion).not.toHaveBeenCalled();
+    expect(getChannelTarget).not.toHaveBeenCalled();
+    expectDirectoryEnabled(false);
+    window.dispatchEvent(new Event("focus"));
+    expect(state.refetch).not.toHaveBeenCalled();
+    expect(getMeasurementOptions).not.toHaveBeenCalled();
     expect(createMeasurementPlan).not.toHaveBeenCalled();
     expect(
       screen.getByText("测量另一个问题").closest("details"),
@@ -365,6 +390,7 @@ describe("standalone arbitrary-topic measurement", () => {
       },
     );
     expect(listAllQuestionSets).not.toHaveBeenCalled();
+    expectDirectoryEnabled(false);
     window.dispatchEvent(new Event("focus"));
     expect(getMeasurementOptions).not.toHaveBeenCalled();
     expect(state.refetch).not.toHaveBeenCalled();
@@ -380,6 +406,7 @@ describe("standalone arbitrary-topic measurement", () => {
       await screen.findByText(/测量账号 · 网页当前模型 · 调整/),
     ).toBeVisible();
     expect(getMeasurementOptions).toHaveBeenCalledOnce();
+    expectDirectoryEnabled(true);
     window.dispatchEvent(new Event("focus"));
     expect(state.refetch).toHaveBeenCalledOnce();
     panel.rerender(
@@ -986,9 +1013,11 @@ describe("standalone arbitrary-topic measurement", () => {
         false,
         `/?tab=records&${parameter}=measurement-1`,
       );
-      expect(await screen.findByText("可在晴朗夜晚观测")).not.toBeVisible();
-      await userEvent.click(screen.getByText("查看回答与原始证据"));
-      expect(screen.getByText("可在晴朗夜晚观测")).toBeVisible();
+      const evidence = await screen.findByText("查看回答与原始证据");
+      expect(getChannelTarget).not.toHaveBeenCalled();
+      await userEvent.click(evidence);
+      expect(await screen.findByText("可在晴朗夜晚观测")).toBeVisible();
+      expect(getChannelTarget).toHaveBeenCalledOnce();
       expect(screen.getByRole("button", { name: "测量历史" })).toHaveAttribute(
         "aria-expanded",
         "false",
@@ -1011,6 +1040,10 @@ describe("standalone arbitrary-topic measurement", () => {
         expect(listAllQuestionSets).toHaveBeenCalledOnce();
       });
       expect(screen.getByText("可在晴朗夜晚观测")).toBeVisible();
+      await userEvent.click(evidence);
+      await waitFor(() =>
+        expect(screen.queryByText("可在晴朗夜晚观测")).not.toBeInTheDocument(),
+      );
     },
   );
 
@@ -1079,6 +1112,50 @@ describe("standalone arbitrary-topic measurement", () => {
         name: /自定义问题测量|如何观察流星雨/,
       }),
     ).toBeVisible();
+  });
+
+  it("only loads the open section and closes evidence and the composer on a record switch", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getMeasurementPlan).mockImplementation(async (_, __, id) => ({
+      ...plan,
+      plan_id: id,
+      targets: [{ ...target, target_id: `target-${id}` }],
+    }));
+    renderPanel(true, false, false, "/?tab=measure&record=measurement-1");
+    const evidence = await screen.findByText("查看回答与原始证据");
+    const history = screen.getByRole("button", { name: "测量历史" });
+    await user.click(history);
+    expect(listMeasurementPlans).toHaveBeenCalledOnce();
+    expectDirectoryEnabled(true);
+    await user.click(history);
+    expectDirectoryEnabled(false);
+    await user.click(evidence);
+    await screen.findByRole("heading", { name: target.input.question });
+    expectDirectoryEnabled(true);
+    expect(getMeasurementOptions).not.toHaveBeenCalled();
+    await user.click(screen.getByText("测量另一个问题"));
+    await screen.findByText(/测量账号 · 网页当前模型/);
+    await user.type(screen.getByLabelText("要测量的问题"), "下一题");
+    await user.click(screen.getByText("测量另一个问题"));
+    window.dispatchEvent(new Event("focus"));
+    expect(state.refetch).not.toHaveBeenCalled();
+    expectDirectoryEnabled(true);
+    await user.click(screen.getByText("测量另一个问题"));
+    await user.click(screen.getByRole("link", { name: "Open another record" }));
+    expect(
+      await screen.findByRole("region", { name: "本次测量摘要" }),
+    ).toHaveTextContent("measurement-2");
+    expect(
+      screen.getByText("查看回答与原始证据").closest("details"),
+    ).not.toHaveAttribute("open");
+    expect(
+      screen.getByText("测量另一个问题").closest("details"),
+    ).not.toHaveAttribute("open");
+    expect(getChannelTarget).toHaveBeenCalledOnce();
+    expectDirectoryEnabled(false);
+    await user.click(screen.getByText("测量另一个问题"));
+    expect(screen.getByRole("textbox")).toHaveValue("下一题");
+    expect(getMeasurementOptions).toHaveBeenCalledOnce();
   });
 
   it("submits the selected supported provider instead of a fixed provider", async () => {
@@ -1227,8 +1304,8 @@ describe("standalone arbitrary-topic measurement", () => {
     );
     await screen.findByText(/测量账号 · 网页当前模型 · 调整/);
     await user.click(screen.getByRole("button", { name: "开始测量" }));
-    expect(await screen.findByText("等待自动测量")).toBeInTheDocument();
-    await user.click(screen.getByText("查看回答与原始证据"));
+    await user.click(await screen.findByText("查看回答与原始证据"));
+    expect(await screen.findByText("等待自动测量")).toBeVisible();
     expect(screen.getByText("测量已排期。")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "执行此目标" }),
@@ -1268,7 +1345,8 @@ describe("standalone arbitrary-topic measurement", () => {
         name: /自定义问题测量|如何观察流星雨/,
       }),
     );
-    expect(await screen.findByText("状态读取失败")).toBeInTheDocument();
+    await user.click(await screen.findByText("查看回答与原始证据"));
+    expect(await screen.findByText("状态读取失败")).toBeVisible();
     expect(screen.getByText("测量状态暂不可用")).toBeInTheDocument();
     expect(screen.queryByText("等待自动测量")).not.toBeInTheDocument();
     expect(
@@ -1314,7 +1392,8 @@ describe("standalone arbitrary-topic measurement", () => {
         name: /自定义问题测量|如何观察流星雨/,
       }),
     );
-    expect(await screen.findByText("结果待确认")).toBeInTheDocument();
+    await user.click(await screen.findByText("查看回答与原始证据"));
+    expect(await screen.findByText("结果待确认")).toBeVisible();
     expect(screen.getByText(/结果接收时间/)).toHaveTextContent(
       new Date("2026-10-01T00:01:34Z").toLocaleString("zh-CN"),
     );
@@ -1333,7 +1412,6 @@ describe("standalone arbitrary-topic measurement", () => {
       screen.queryByRole("button", { name: "执行此目标" }),
     ).not.toBeInTheDocument();
     expect(executeChannelTarget).not.toHaveBeenCalled();
-    await user.click(screen.getByText("查看回答与原始证据"));
     await user.click(screen.getByText("技术详情 / 原始证据"));
     expect(await screen.findByText(/响应采集超时/)).toBeVisible();
   });
@@ -1385,6 +1463,34 @@ describe("standalone arbitrary-topic measurement", () => {
     expect(screen.getByTestId("measurement-url")).toHaveTextContent(
       "tab=measure&record=measurement-1",
     );
+    await user.click(screen.getByText("测量另一个问题"));
+    expect(screen.getByRole("textbox")).toHaveValue("如何观察流星雨？");
+    await user.clear(screen.getByRole("textbox"));
+    await user.type(screen.getByRole("textbox"), "下一题");
+    const history = screen.getByRole("button", { name: "测量历史" });
+    await user.click(history);
+    expect(listMeasurementPlans).toHaveBeenCalledOnce();
+    const next = { ...plan, plan_id: "measurement-2" };
+    vi.mocked(createMeasurementPlan).mockResolvedValueOnce(next);
+    vi.mocked(getMeasurementPlan).mockResolvedValueOnce(next);
+    await user.click(screen.getByRole("button", { name: "开始测量" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("region", { name: "本次测量摘要" }),
+      ).toHaveTextContent(next.plan_id),
+    );
+    expect(
+      vi.mocked(createMeasurementPlan).mock.calls[1][2].measurements[0]
+        .question,
+    ).toBe("下一题");
+    expect(
+      screen.getByText("测量另一个问题").closest("details"),
+    ).not.toHaveAttribute("open");
+    expect(history).toHaveAttribute("aria-expanded", "false");
+    expect(listMeasurementPlans).toHaveBeenCalledOnce();
+    expect(getMeasurementOptions).toHaveBeenCalledOnce();
+    await user.click(history);
+    await waitFor(() => expect(listMeasurementPlans).toHaveBeenCalledTimes(2));
   });
   it("replays the exact timestamp and idempotency key after an uncertain submission", async () => {
     vi.mocked(createMeasurementPlan)
@@ -1670,6 +1776,11 @@ describe("standalone arbitrary-topic measurement", () => {
         },
       },
     ]);
+    await user.click(await screen.findByText("测量另一个问题"));
+    expect(await screen.findByLabelText("选择已有问题")).toHaveValue(
+      "question-2",
+    );
+    expect(screen.getByLabelText("独立测量账号")).toHaveValue("account-2");
   });
   it("offers existing project questions without a cycle and submits immutable references only", async () => {
     prepareQuestionSet();

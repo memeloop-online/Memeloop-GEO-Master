@@ -316,6 +316,7 @@ function renderPage(
   view: "channels" | "connect" | "settings" = "channels",
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
   fromMeasurement = false,
+  search = "",
 ) {
   return render(
     <QueryClientProvider client={client}>
@@ -325,6 +326,7 @@ function renderPage(
             initialEntries={[
               {
                 pathname: "/app/tenant-1/project-1/channels",
+                search,
                 state: { fromMeasurement },
               },
             ]}
@@ -847,6 +849,34 @@ describe("channel API scope", () => {
 });
 
 describe("account page", () => {
+  it("loads the account directory only when opening account settings", async () => {
+    const { requests, fetchMock } = mockApi();
+    const original = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((request, init) =>
+      String(request).includes("/partner-connections")
+        ? Promise.resolve(response({ items: [], next_cursor: null }))
+        : original(request, init),
+    );
+    const reads = () =>
+      requests
+        .map(({ path }) => path.split("/").pop())
+        .filter((name) => name?.startsWith("channel-"))
+        .sort();
+    renderPage("settings", undefined, false, "?tab=partners");
+    await screen.findByRole("button", { name: "添加连接" });
+    expect(reads()).toEqual([]);
+    await userEvent.click(
+      screen.getByRole("tab", { name: i18n.t("projectAi.accounts") }),
+    );
+    await waitFor(() =>
+      expect(reads()).toEqual([
+        "channel-accounts",
+        "channel-groups",
+        "channel-platforms",
+      ]),
+    );
+  });
+
   it("opens partner settings through the tab with scoped metadata and no channel login action", async () => {
     const fixture = mockApi();
     const original = fixture.fetchMock.getMockImplementation()!;

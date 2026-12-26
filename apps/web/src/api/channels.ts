@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../auth/AuthProvider";
-import { queryScopeFor } from "../auth/types";
 import { apiFetch } from "./client";
 
 export type ChannelPlatformId =
@@ -389,28 +388,22 @@ export const cancelPoolLogin = (sessionId: string) =>
     method: "DELETE",
   });
 
-export function useChannelData(tenantId?: string, projectId?: string) {
+export function useChannelData(
+  tenantId?: string,
+  projectId?: string,
+  enabled = true,
+) {
   const { session } = useAuth();
-  const active = Boolean(session && tenantId && projectId);
-  const queryScope = active
-    ? queryScopeFor(session!, tenantId!, projectId!)
-    : undefined;
-  const keyArgs = queryScope
-    ? ([
-        queryScope.userId,
-        queryScope.operatorId,
-        queryScope.tenantId,
-        queryScope.projectId!,
-      ] as const)
-    : (["anonymous", "", tenantId ?? "", projectId ?? ""] as const);
+  const active = Boolean(enabled && session && tenantId && projectId);
+  const keyArgs = [
+    session?.user.id ?? "",
+    session?.operator.id ?? "",
+    tenantId ?? "",
+    projectId ?? "",
+  ] as const;
   const accounts = useQuery({
     queryKey: channelKeys.accounts(...keyArgs),
     queryFn: () => listChannelAccounts(tenantId!, projectId!),
-    enabled: active,
-  });
-  const groups = useQuery({
-    queryKey: channelKeys.groups(...keyArgs),
-    queryFn: () => listChannelGroups(tenantId!, projectId!),
     enabled: active,
   });
   const platforms = useQuery({
@@ -418,5 +411,5 @@ export function useChannelData(tenantId?: string, projectId?: string) {
     queryFn: listChannelPlatforms,
     enabled: active,
   });
-  return { accounts, groups, platforms };
+  return { accounts, platforms, active, keyArgs };
 }

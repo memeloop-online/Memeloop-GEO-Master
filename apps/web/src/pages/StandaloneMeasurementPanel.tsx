@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Accordion,
@@ -44,6 +44,20 @@ import "./standaloneMeasurement.css";
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : "请稍后重试。";
 
+function useRecordDetails(record: string | undefined, defaultOpen: boolean) {
+  const [toggle, setToggle] = useState<{
+    record: string | undefined;
+    open: boolean;
+  }>();
+  return {
+    open: toggle && toggle.record === record ? toggle.open : defaultOpen,
+    onToggle(event: SyntheticEvent<HTMLDetailsElement>) {
+      const open = event.currentTarget.open;
+      setToggle(open === defaultOpen ? undefined : { record, open });
+    },
+  };
+}
+
 export function StandaloneMeasurementPanel({
   tenantId,
   projectId,
@@ -64,6 +78,16 @@ export function StandaloneMeasurementPanel({
     params.get("version") ?? params.get("versionId") ?? "";
   const selectedId = params.get("record") ?? params.get("planId") ?? undefined;
   const selectedRankReport = params.get("rankReport");
+  const composer = useRecordDetails(selectedId, !selectedId);
+  const evidence = useRecordDetails(
+    selectedId,
+    Boolean(
+      params.get("target") ||
+      params.get("attempt") ||
+      params.get("analysisRevision"),
+    ),
+  );
+  const composing = active && !recordsOnly && canWrite && composer.open;
   const [previewScope, setPreviewScope] = useState<{
     setId: string;
     versionId: string;
@@ -121,7 +145,6 @@ export function StandaloneMeasurementPanel({
   };
   const { session } = useAuth();
   const client = useQueryClient();
-  const channels = useChannelData(tenantId, projectId);
   const draftKey = [
     "measurement-draft",
     session?.user.id,
@@ -152,12 +175,12 @@ export function StandaloneMeasurementPanel({
     requestedSetId ? requestedVersionId : (draft?.versionId ?? ""),
   );
   useEffect(() => {
-    if (recordsOnly || !requestedSetId) return;
+    if (recordsOnly || selectedId || !requestedSetId) return;
     setMode("bound");
     setSetId(requestedSetId);
     setVersionId(requestedVersionId);
     setQuestionId("");
-  }, [recordsOnly, requestedSetId, requestedVersionId]);
+  }, [recordsOnly, selectedId, requestedSetId, requestedVersionId]);
   const [questionId, setQuestionId] = useState(draft?.questionId ?? "");
   const [after, setAfter] = useState<string>();
   const [previous, setPrevious] = useState<(string | undefined)[]>([]);
@@ -183,10 +206,11 @@ export function StandaloneMeasurementPanel({
     tenantId,
     projectId,
   ];
+  const browsingHistory = active && historyOpen;
   const history = useQuery({
     queryKey: [...key, "list", after],
     queryFn: () => listMeasurementPlans(tenantId, projectId, after),
-    enabled: Boolean(session && active && historyOpen),
+    enabled: Boolean(session && browsingHistory),
     retry: false,
   });
   const detail = useQuery({
@@ -195,6 +219,12 @@ export function StandaloneMeasurementPanel({
     enabled: Boolean(session && active && selectedId),
     retry: false,
   });
+  const showingEvidence = Boolean(detail.data && evidence.open);
+  const channels = useChannelData(
+    tenantId,
+    projectId,
+    composing || browsingHistory || (active && showingEvidence),
+  );
   const accounts = (channels.accounts.data?.items ?? []).filter((account) =>
     channels.platforms.data?.items.some(
       (platform) =>
@@ -239,9 +269,7 @@ export function StandaloneMeasurementPanel({
     ],
     queryFn: () =>
       getMeasurementOptions(tenantId, projectId, selectedAccount!.account_id),
-    enabled: Boolean(
-      session && accountReady && canWrite && !recordsOnly && active,
-    ),
+    enabled: Boolean(session && composing && accountReady),
     // Discovery restores a real browser. Ordinary query refreshes and tab
     // revisits should reuse it; verified reconnects update account metadata,
     // while routine encrypted-session renewals deliberately leave it stable.
@@ -254,6 +282,7 @@ export function StandaloneMeasurementPanel({
     models.find((item) => item.id === model)?.id ??
     models.find((item) => item.id === options.data?.selected_model)?.id ??
     models[0]?.id;
+  const choosingQuestion = composing && mode === "bound";
   const sets = useQuery({
     queryKey: [
       "question-sets",
@@ -263,11 +292,7 @@ export function StandaloneMeasurementPanel({
       projectId,
     ],
     queryFn: () => listAllQuestionSets(tenantId, projectId),
-    enabled: Boolean(
-      session &&
-      active &&
-      (historyOpen || (!recordsOnly && canWrite && mode === "bound")),
-    ),
+    enabled: Boolean(session && (browsingHistory || choosingQuestion)),
     retry: false,
   });
   const selectedSet =
@@ -316,8 +341,7 @@ export function StandaloneMeasurementPanel({
       queryFn: () => listAllQuestionSetVersions(tenantId, projectId, id),
       enabled: Boolean(
         session &&
-        active &&
-        historyOpen &&
+        browsingHistory &&
         (openFolders[id] ?? requestedSetId === id),
       ),
       retry: false,
@@ -395,9 +419,7 @@ export function StandaloneMeasurementPanel({
     queryKey: [...key, "versions", selectedSet?.id],
     queryFn: () =>
       listAllQuestionSetVersions(tenantId, projectId, selectedSet!.id),
-    enabled: Boolean(
-      session && !recordsOnly && active && mode === "bound" && selectedSet,
-    ),
+    enabled: Boolean(session && choosingQuestion && selectedSet),
     retry: false,
   });
   const activeVersionId = versionId || selectedSet?.current_version_id;
@@ -411,12 +433,7 @@ export function StandaloneMeasurementPanel({
         activeVersionId!,
       ),
     enabled: Boolean(
-      session &&
-      !recordsOnly &&
-      active &&
-      mode === "bound" &&
-      selectedSet &&
-      activeVersionId,
+      session && choosingQuestion && selectedSet && activeVersionId,
     ),
     retry: false,
   });
@@ -444,7 +461,7 @@ export function StandaloneMeasurementPanel({
   };
   const refreshAccounts = channels.accounts.refetch;
   useEffect(() => {
-    if (recordsOnly || !active) return;
+    if (!composing) return;
     const refresh = () => {
       if (document.visibilityState !== "hidden") void refreshAccounts();
     };
@@ -454,7 +471,7 @@ export function StandaloneMeasurementPanel({
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [recordsOnly, active, refreshAccounts]);
+  }, [composing, refreshAccounts]);
   const submission = useMutation({
     mutationFn: (input: StandaloneMeasurementRequest) =>
       createMeasurementPlan(tenantId, projectId, input),
@@ -469,7 +486,10 @@ export function StandaloneMeasurementPanel({
       client.setQueryData([...key, "detail", plan.plan_id], plan);
       setAfter(undefined);
       setPrevious([]);
-      void client.invalidateQueries({ queryKey: [...key, "list"] });
+      void client.invalidateQueries({
+        queryKey: [...key, "list"],
+        refetchType: "none",
+      });
     },
   });
   function start() {
@@ -551,23 +571,23 @@ export function StandaloneMeasurementPanel({
   return (
     <section className="channel-jobs-section" aria-label={t("measure")}>
       {!recordsOnly && (
-        <details className="measurement-composer" open={!selectedId}>
+        <details className="measurement-composer" {...composer}>
           <summary>{t(selectedId ? "newMeasurement" : "measure")}</summary>
           <p>{t("measurementEntryHint")}</p>
-          {channels.platforms.isPending && (
+          {canWrite && channels.platforms.isPending && (
             <LoadingState label={t("platformCatalogLoading")} />
           )}
-          {channels.platforms.isError && (
+          {canWrite && channels.platforms.isError && (
             <ErrorState
               title={t("platformCatalogError")}
               detail={errorText(channels.platforms.error)}
               onRetry={() => void channels.platforms.refetch()}
             />
           )}
-          {channels.accounts.isPending && (
+          {canWrite && channels.accounts.isPending && (
             <LoadingState label={t("accountsLoading")} />
           )}
-          {channels.accounts.isError && (
+          {canWrite && channels.accounts.isError && (
             <ErrorState
               title={t("accountsUnavailable")}
               detail={errorText(channels.accounts.error)}
@@ -1141,14 +1161,7 @@ export function StandaloneMeasurementPanel({
         </AccordionItem>
       </Accordion>
       {detail.data && (
-        <details
-          className="measurement-result-evidence"
-          open={Boolean(
-            params.get("target") ||
-            params.get("attempt") ||
-            params.get("analysisRevision"),
-          )}
-        >
+        <details className="measurement-result-evidence" {...evidence}>
           <summary>{t("resultEvidence")}</summary>
           <div className="channel-jobs-list">
             {!detail.data.targets.length && <p>{detail.data.title}</p>}
@@ -1156,7 +1169,7 @@ export function StandaloneMeasurementPanel({
               <summary>{t("resultPlanDetails")}</summary>
               <p>{t("resultPlanId", { value: detail.data.plan_id })}</p>
             </details>
-            {detail.data.targets
+            {(showingEvidence ? detail.data.targets : [])
               .filter((target) => {
                 if (
                   params.get("target") &&
