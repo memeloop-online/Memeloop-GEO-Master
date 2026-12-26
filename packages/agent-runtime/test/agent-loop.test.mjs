@@ -651,6 +651,7 @@ test("the generated ESM bundle runs a real MemeLoop loop through the host comple
       conversation_id: "conversation-smoke-0001",
       history_omitted_turns: 0,
       measurement_plans: [],
+      question_sets: [],
       model: "stub-model",
       run_id: "run-smoke-0001",
       turn_id: "turn-smoke-0001",
@@ -2828,17 +2829,14 @@ test("native question-set tools return only safe references and freeze bound tar
   };
   try {
     const { main } = await import(`${bundlePath.href}?questions=${Date.now()}`);
-    assert.match(
-      (
-        await main({
-          conversation_id: "question-conversation",
-          prompt: "Create, revise, discover and plan",
-          run_id: "question-run",
-          turn_id: "question-turn",
-        })
-      ).answer,
-      /queued/u,
-    );
+    const completed = await main({
+      conversation_id: "question-conversation",
+      prompt: "Create, revise, discover and plan",
+      run_id: "question-run",
+      turn_id: "question-turn",
+    });
+    assert.match(completed.answer, /queued/u);
+    assert.deepEqual(completed.question_sets, [{ ...receipt, revision: 2 }]);
     assert.deepEqual(
       seen.map(([op]) => op),
       ["create", "revise", "discover", "plan"],
@@ -3640,8 +3638,8 @@ test("topic prediction offers real model tools and only a saved question-set rec
       calls.push(command);
       return {
         question_set_id: setId,
-        id: "00000000-0000-4000-8000-000000000502",
-        question_count: 2,
+        question_set_version_id: "00000000-0000-4000-8000-000000000502",
+        revision: 1,
         optimization_count: 1,
         evaluation_count: 1,
       };
@@ -3663,7 +3661,7 @@ test("topic prediction offers real model tools and only a saved question-set rec
               },
             ],
           }
-        : finalModelAnswer(`Saved suggestions: ${setId}`);
+        : finalModelAnswer("Saved suggested questions.");
     },
   };
   try {
@@ -3686,7 +3684,16 @@ test("topic prediction offers real model tools and only a saved question-set rec
     );
     assert.deepEqual(calls, [generated]);
     assert.match(requests[1].messages.at(-1).content, /question_set_id/u);
-    assert.match(result.answer, new RegExp(setId, "u"));
+    assert.deepEqual(result.question_sets, [
+      {
+        question_set_id: setId,
+        question_set_version_id: "00000000-0000-4000-8000-000000000502",
+        revision: 1,
+        optimization_count: 1,
+        evaluation_count: 1,
+      },
+    ]);
+    assert.doesNotMatch(result.answer, new RegExp(setId, "u"));
   } finally {
     delete globalThis.__GEO_AGENT_TEST_HOST__;
   }
@@ -3810,6 +3817,7 @@ test("a failed candidate-question write never completes as a saved prediction", 
     assert.equal(modelCalls, 2);
     assert.equal(writes, 1);
     assert.equal(result.answer, "Question suggestions could not be saved.");
+    assert.deepEqual(result.question_sets, []);
     assert.deepEqual(events, [["loop.completed", JSON.stringify(result)]]);
   } finally {
     delete globalThis.__GEO_AGENT_TEST_HOST__;

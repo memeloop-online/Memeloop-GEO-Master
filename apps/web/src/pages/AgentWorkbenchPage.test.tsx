@@ -75,16 +75,11 @@ function response(body: unknown, status = 200) {
 function renderApp(
   path: string | { pathname: string; search: string; state: unknown },
   observer?: ReactNode,
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 ) {
   return render(
     <FluentProvider theme={webLightTheme}>
-      <QueryClientProvider
-        client={
-          new QueryClient({
-            defaultOptions: { queries: { retry: false } },
-          })
-        }
-      >
+      <QueryClientProvider client={client}>
         <AuthProvider>
           <MemoryRouter initialEntries={[path]}>
             <AppRoutes />
@@ -133,6 +128,99 @@ describe("P00 AI workbench routing", () => {
     created_at: date,
     targets: [target],
   };
+
+  it.each(["zh-CN", "en"])(
+    "opens the exact saved question set version from the assistant receipt (%s)",
+    async (language) => {
+      await i18n.changeLanguage(language);
+      const conversation = {
+        id: "questions",
+        title: "Questions",
+        status: "active",
+        revision: 1,
+        created_at: date,
+        updated_at: date,
+      };
+      const receipt = {
+        question_set_id: planId,
+        question_set_version_id: targetId,
+        revision: 3,
+        optimization_count: 4,
+        evaluation_count: 1,
+      };
+      const requests = vi.fn(
+        async (request: RequestInfo | URL, _init?: RequestInit) => {
+          const path = new URL(String(request), "http://localhost").pathname;
+          if (path.endsWith("/auth/session")) return response(session);
+          if (path.endsWith("/agent/conversations/questions"))
+            return response({
+              conversation,
+              messages: ["user", "assistant"].map((role, index) => ({
+                id: role,
+                role,
+                sequence: index + 1,
+                conversation_id: conversation.id,
+                turn_id: "turn-a",
+                created_at: date,
+                content:
+                  role === "user" ? "Suggest questions" : "Saved questions",
+                attachments: [],
+                metadata: { question_sets: [receipt] },
+              })),
+              turns: [],
+              runs: [],
+            });
+          return response({ items: [], next_cursor: null });
+        },
+      );
+      vi.stubGlobal("fetch", requests);
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false, staleTime: 30000 } },
+      });
+      const scope = ["user-a", "operator-a", "tenant-a", "project-a"];
+      const sets = ["question-sets", ...scope];
+      const versions = [
+        "standalone-measurements",
+        ...scope,
+        "versions",
+        planId,
+      ];
+      client.setQueryData(sets, { items: [] });
+      client.setQueryData(versions, { items: [] });
+      renderApp("/app/tenant-a/project-a/chat/questions", null, client);
+      const summary = await screen.findByText(
+        language === "en"
+          ? "5 questions saved · Version 3"
+          : "已保存 5 个问题 · 第 3 版",
+      );
+      expect(
+        summary.closest('[data-testid="message-bubble"]'),
+      ).toHaveTextContent("Saved questions");
+      for (const [key, tab] of [
+        ["viewQuestions", "sets"],
+        ["measureQuestions", "measure"],
+      ]) {
+        expect(
+          screen.getByRole("link", {
+            name: i18n.t(`agentMeasurementResults:${key}`),
+          }),
+        ).toHaveAttribute(
+          "href",
+          `/app/tenant-a/project-a/measurement?tab=${tab}&set=${planId}&version=${targetId}`,
+        );
+      }
+      expect(
+        requests.mock.calls.some(([, init]) => init?.method === "POST"),
+      ).toBe(false);
+      fireEvent.click(
+        screen.getByRole("link", {
+          name: i18n.t("agentMeasurementResults:measureQuestions"),
+        }),
+      );
+      expect(client.getQueryState(sets)?.isInvalidated).toBe(true);
+      expect(client.getQueryState(versions)?.isInvalidated).toBe(true);
+    },
+  );
 
   it("attaches authorized saved measurement resources to the exact native assistant message and retains drafts across discussion actions", async () => {
     const conversation = {
@@ -443,21 +531,15 @@ describe("P00 AI workbench routing", () => {
         screen.getByRole("heading", { name: guidance("title") }),
       ).toBeInTheDocument();
       for (const kind of ["product", "shop", "perception", "sources"]) {
-        await user.clear(input);
-        await user.click(
-          screen.getByRole("button", {
-            name: `${guidance(`examples.${kind}.title`)} ${guidance(`examples.${kind}.detail`)}`,
-          }),
-        );
+        const example = screen.getByRole("button", {
+          name: `${guidance(`examples.${kind}.title`)} ${guidance(`examples.${kind}.detail`)}`,
+        });
+        fireEvent.change(input, { target: { value: "" } });
+        await user.click(example);
         expect(input).toHaveValue(guidance(`examples.${kind}.draft`));
         expect(input).toHaveFocus();
-        await user.clear(input);
-        await user.type(input, "My edited draft");
-        await user.click(
-          screen.getByRole("button", {
-            name: `${guidance(`examples.${kind}.title`)} ${guidance(`examples.${kind}.detail`)}`,
-          }),
-        );
+        fireEvent.change(input, { target: { value: "My edited draft" } });
+        await user.click(example);
         expect(input).toHaveValue("My edited draft");
         expect(input).toHaveFocus();
         expect(screen.getByText(guidance("preserved"))).toBeInTheDocument();

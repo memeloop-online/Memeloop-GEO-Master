@@ -1,3 +1,18 @@
+.agent-saved-questions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--colorBrandBackground2);
+}
+
+.agent-saved-questions a {
+  color: var(--colorBrandForegroundLink);
+}
+
 .agent-message-markdown {
   min-width: 0;
   overflow-wrap: anywhere;

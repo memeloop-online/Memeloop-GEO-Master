@@ -3,6 +3,7 @@ import { Button, Spinner } from "@fluentui/react-components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAui } from "@memeloop/react-ui/chat";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import type { AgentConversationDetail, AgentMessage } from "../api/agent";
 import { getMeasurementPlan } from "../api/channelJobs";
 import { projectQueryKeys } from "../api/projects";
@@ -24,6 +25,60 @@ interface MeasurementReference {
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function SavedQuestionSets({
+  tenantId,
+  projectId,
+  receipts,
+}: {
+  tenantId: string;
+  projectId: string;
+  receipts: unknown;
+}) {
+  const { t } = useTranslation("agentMeasurementResults");
+  const client = useQueryClient();
+  const { session } = useAuth();
+  if (!Array.isArray(receipts)) return null;
+  const path = `/app/${encodeURIComponent(tenantId)}/${encodeURIComponent(projectId)}/measurement`;
+  const scope = [session?.user.id, session?.operator.id, tenantId, projectId];
+  return receipts.map((receipt) => {
+    if (
+      !uuid.test(receipt?.question_set_id) ||
+      !uuid.test(receipt.question_set_version_id)
+    )
+      return null;
+    const {
+      question_set_id: set,
+      question_set_version_id: version,
+      revision,
+      optimization_count,
+      evaluation_count,
+    } = receipt;
+    const query = new URLSearchParams({ set, version });
+    function refreshSet() {
+      void client.invalidateQueries({ queryKey: ["question-sets", ...scope] });
+      void client.invalidateQueries({
+        queryKey: ["standalone-measurements", ...scope, "versions", set],
+      });
+    }
+    return (
+      <section key={version} className="agent-saved-questions">
+        <strong>
+          {t("savedQuestions", {
+            count: optimization_count + evaluation_count,
+            revision,
+          })}
+        </strong>
+        <Link to={`${path}?tab=sets&${query}`} onClick={refreshSet}>
+          {t("viewQuestions")}
+        </Link>
+        <Link to={`${path}?tab=measure&${query}`} onClick={refreshSet}>
+          {t("measureQuestions")}
+        </Link>
+      </section>
+    );
+  });
+}
 
 /** An ambiguous or out-of-conversation ID cannot establish ownership. */
 function indexById<T extends { id: string; conversation_id: string }>(

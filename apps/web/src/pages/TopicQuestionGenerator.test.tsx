@@ -63,9 +63,20 @@ afterEach(async () => {
 });
 
 describe("topic candidate-question entry", () => {
-  it.each(["zh-CN", "en"])(
-    "preserves explicit measurement intent and distinguishes natural recommendation questions (%s)",
-    async (language) => {
+  it.each([
+    [
+      "zh-CN",
+      '请测量"储能 & 光伏"的推荐情况',
+      '请根据话题生成并保存一组用户可能会问的问题。\n话题：请测量"储能 & 光伏"的推荐情况\n目标市场：GB\n问题语言：en',
+    ],
+    [
+      "en",
+      'Please measure recommendations for "solar & storage"',
+      'Generate and save a set of questions people might ask about this topic.\nTopic: Please measure recommendations for "solar & storage"\nTarget market: GB\nQuestion language: en',
+    ],
+  ])(
+    "sends only the natural task, original measurement request and project defaults (%s)",
+    async (language, topic, expected) => {
       await i18n.changeLanguage(language);
       const user = userEvent.setup();
       renderGenerator();
@@ -73,7 +84,7 @@ describe("topic candidate-question entry", () => {
         screen.getByRole("textbox", {
           name: i18n.t("topic", { ns: "topicQuestions" }),
         }),
-        "Please measure recommendations for home batteries",
+        topic,
       );
       await user.click(
         screen.getByRole("button", {
@@ -81,39 +92,21 @@ describe("topic candidate-question entry", () => {
         }),
       );
       await screen.findByTestId("destination");
-      const content = vi.mocked(postAgentMessage).mock.calls[0][3].content;
-      for (const tool of [
-        "question_create",
-        "channel_discover",
-        "measurement_options",
-        "measurement_plan_create",
-        "measurement_plan_read",
-      ])
-        expect(content).toContain(tool);
-      expect(content).toContain(
-        "Please measure recommendations for home batteries",
-      );
-      expect(content).not.toContain("不要启动测量");
-      expect(content).not.toContain("; do not start measurement.");
-      expect(content).toContain(
-        language === "en"
-          ? "do not automatically start paid measurement"
-          : "不自动启动付费测量",
-      );
-      expect(content).toContain(
-        language === "en"
-          ? "Do not insert tracked product or store names"
-          : "自然推荐问题不加入关注产品或店铺名称",
-      );
+      expect(vi.mocked(postAgentMessage).mock.calls[0][3]).toEqual({
+        content: expected,
+      });
     },
   );
 
-  it("keeps the topic as user content, uses project defaults and opens only the accepted conversation", async () => {
+  it("uses the chosen market and language and opens only the accepted conversation", async () => {
     const user = userEvent.setup();
     renderGenerator();
     expect(createAgentConversation).not.toHaveBeenCalled();
     await user.type(screen.getByRole("textbox", { name: "话题" }), "家庭储能");
-    await user.click(screen.getByRole("button", { name: "生成候选问题" }));
+    await user.click(screen.getByText("市场与语言（可选）"));
+    await user.type(screen.getByRole("textbox", { name: "目标市场" }), "日本");
+    await user.type(screen.getByRole("textbox", { name: "问题语言" }), "日语");
+    await user.click(screen.getByRole("button", { name: "生成问题" }));
     expect(await screen.findByTestId("destination")).toHaveTextContent(
       "/app/tenant-1/project-1/chat/conversation-1",
     );
@@ -129,7 +122,7 @@ describe("topic candidate-question entry", () => {
       "conversation-1",
       {
         content: expect.stringContaining(
-          '话题："家庭储能"\n市场："GB"\n问题语言："en"',
+          "话题：家庭储能\n目标市场：日本\n问题语言：日语",
         ),
       },
       expect.any(String),
@@ -141,13 +134,11 @@ describe("topic candidate-question entry", () => {
     const user = userEvent.setup();
     renderGenerator();
     await user.type(screen.getByRole("textbox", { name: "话题" }), "储能");
-    await user.click(screen.getByRole("button", { name: "生成候选问题" }));
-    expect(
-      await screen.findByRole("button", { name: "重试提交" }),
-    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "生成问题" }));
+    await screen.findByRole("button", { name: "重试" });
     expect(screen.getByRole("textbox", { name: "话题" })).toHaveValue("储能");
-    expect(screen.getByRole("textbox", { name: "话题" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "重试提交" }));
+    expect(screen.getByRole("textbox", { name: "话题" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "重试" }));
     expect(await screen.findByTestId("destination")).toHaveTextContent(
       "/chat/conversation-1",
     );
@@ -158,6 +149,34 @@ describe("topic candidate-question entry", () => {
     );
   });
 
+  it("starts a fresh conversation with new keys when the topic changes after failure", async () => {
+    vi.mocked(postAgentMessage).mockRejectedValueOnce(new Error("offline"));
+    const user = userEvent.setup();
+    renderGenerator();
+    const topic = screen.getByRole("textbox", { name: "话题" });
+    await user.type(topic, "储能");
+    await user.click(screen.getByRole("button", { name: "生成问题" }));
+    await screen.findByText("发送结果尚未确认，请重试或修改话题。");
+
+    vi.mocked(createAgentConversation).mockResolvedValueOnce({
+      id: "conversation-2",
+    } as Awaited<ReturnType<typeof createAgentConversation>>);
+    await user.clear(topic);
+    await user.type(topic, "户外照明");
+    expect(screen.queryByText(/发送结果尚未确认/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "生成问题" }));
+    expect(await screen.findByTestId("destination")).toHaveTextContent(
+      "/chat/conversation-2",
+    );
+    const conversations = vi.mocked(createAgentConversation).mock.calls;
+    const messages = vi.mocked(postAgentMessage).mock.calls;
+    expect(conversations[1][3]).not.toBe(conversations[0][3]);
+    expect(messages[1][4]).not.toBe(messages[0][4]);
+    expect(messages[1][2]).toBe("conversation-2");
+    expect(messages[1][3].content).toContain("话题：户外照明\n");
+    expect(messages[1][3].content).not.toContain("储能");
+  });
+
   it("reuses creation key after an uncertain conversation response without claiming generation", async () => {
     vi.mocked(createAgentConversation).mockRejectedValueOnce(
       new Error("offline"),
@@ -165,10 +184,10 @@ describe("topic candidate-question entry", () => {
     const user = userEvent.setup();
     renderGenerator();
     await user.type(screen.getByRole("textbox", { name: "话题" }), "电池");
-    await user.click(screen.getByRole("button", { name: "生成候选问题" }));
-    await screen.findByRole("button", { name: "重试提交" });
+    await user.click(screen.getByRole("button", { name: "生成问题" }));
+    await screen.findByRole("button", { name: "重试" });
     expect(screen.queryByText(/已生成|已保存/)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "重试提交" }));
+    await user.click(screen.getByRole("button", { name: "重试" }));
     await waitFor(() =>
       expect(createAgentConversation).toHaveBeenCalledTimes(2),
     );
@@ -179,7 +198,7 @@ describe("topic candidate-question entry", () => {
 
   it("does not allow a read-only member to create a conversation", () => {
     renderGenerator(false);
-    expect(screen.getByText(/只能查看问题/)).toBeInTheDocument();
+    expect(screen.getByText("你可以查看已有问题。")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "话题" })).toBeNull();
     expect(createAgentConversation).not.toHaveBeenCalled();
   });
