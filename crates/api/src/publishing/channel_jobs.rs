@@ -300,16 +300,12 @@ async fn generated_connector_available(
     let Some(proof_format) = proof_format else {
         return Ok(false);
     };
-    if state
+    Ok(state
         .connector_capability_repository()
         .resolve(scope.operator_id, &key, version, proof_format)
         .await?
         .availability
-        == ConnectorAvailability::Available
-    {
-        return Ok(true);
-    }
-    Ok(false)
+        == ConnectorAvailability::Available)
 }
 
 async fn legacy_connector_available(
