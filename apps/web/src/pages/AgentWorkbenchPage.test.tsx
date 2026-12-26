@@ -101,11 +101,37 @@ afterEach(async () => {
 });
 
 describe("P00 AI workbench routing", () => {
+  const planId = "11111111-1111-4111-8111-111111111111";
+  const targetId = "22222222-2222-4222-8222-222222222222";
+  const reference = { plan_id: planId, target_id: targetId };
+  const date = "2026-11-01T00:00:00Z";
+  const target = {
+    target_id: targetId,
+    input: {
+      kind: "measure",
+      account_id: "account-a",
+      provider: "Sample AI",
+      model: "Sample model",
+      surface: "consumer_web",
+      search_mode: "web_search",
+      protocol_version: "sample",
+      question_set_version: "ad_hoc.v1",
+      question: "Which sample product?",
+      market: "CN",
+      language: "zh-CN",
+      scheduled_at: date,
+      sample_ordinal: 1,
+    },
+  };
+  const plan = {
+    plan_id: planId,
+    project_id: "project-a",
+    title: "Sample measurement",
+    created_at: date,
+    targets: [target],
+  };
+
   it("attaches authorized saved measurement resources to the exact native assistant message and retains drafts across discussion actions", async () => {
-    const planId = "11111111-1111-4111-8111-111111111111";
-    const targetId = "22222222-2222-4222-8222-222222222222";
-    const reference = { plan_id: planId, target_id: targetId };
-    const date = "2026-11-01T00:00:00Z";
     const conversation = {
       id: "conversation-a",
       title: "Measurement discussion",
@@ -118,24 +144,6 @@ describe("P00 AI workbench routing", () => {
       ...conversation,
       id: "conversation-b",
       title: "Other discussion",
-    };
-    const target = {
-      target_id: targetId,
-      input: {
-        kind: "measure",
-        account_id: "account-a",
-        provider: "Sample AI",
-        model: "Sample model",
-        surface: "consumer_web",
-        search_mode: "web_search",
-        protocol_version: "sample",
-        question_set_version: "ad_hoc.v1",
-        question: "Which sample product?",
-        market: "CN",
-        language: "zh-CN",
-        scheduled_at: date,
-        sample_ordinal: 1,
-      },
     };
     const requests: Array<{ path: string; method: string }> = [];
     let ready = false;
@@ -205,14 +213,7 @@ describe("P00 AI workbench routing", () => {
             turns: [],
             runs: [],
           };
-        else if (path.endsWith(`/measurement-plans/${planId}`))
-          body = {
-            plan_id: planId,
-            project_id: "project-a",
-            title: "Sample measurement",
-            created_at: date,
-            targets: [target],
-          };
+        else if (path.endsWith(`/measurement-plans/${planId}`)) body = plan;
         else if (path.endsWith(`/channel-targets/${targetId}`))
           body = {
             target,
@@ -630,7 +631,7 @@ describe("P00 AI workbench routing", () => {
     ["failed", "这次回复未完成。请刷新查看最新状态，或编辑后发送新消息。"],
     ["cancelled", "这次运行已取消。你可以编辑后发送新消息。"],
   ])(
-    "shows a persisted %s turn after loading the conversation",
+    "shows a persisted %s turn and its accepted measurement on the root user message",
     async (status, notice) => {
       const conversation = {
         id: "conversation-a",
@@ -645,6 +646,10 @@ describe("P00 AI workbench routing", () => {
           const path = new URL(String(request), "http://localhost").pathname;
           if (path.endsWith("/auth/session"))
             return Promise.resolve(response(session));
+          if (path.endsWith(`/measurement-plans/${planId}`))
+            return Promise.resolve(response(plan));
+          if (path.endsWith(`/channel-targets/${targetId}`))
+            return Promise.resolve(response({ target, attempts: [] }));
           if (path.endsWith("/agent/conversations/conversation-a")) {
             return Promise.resolve(
               response({
@@ -662,7 +667,16 @@ describe("P00 AI workbench routing", () => {
                     created_at: conversation.created_at,
                   },
                 ],
-                turns: [{ id: "turn-a", status }],
+                measurement_receipts: [{ run_id: "run-a", ...reference }],
+                turns: [
+                  {
+                    id: "turn-a",
+                    conversation_id: conversation.id,
+                    root_message_id: "message-a",
+                    run_id: "run-a",
+                    status,
+                  },
+                ],
                 runs: [
                   {
                     id: "run-a",
@@ -693,6 +707,18 @@ describe("P00 AI workbench routing", () => {
       });
       expect(await screen.findByText(notice)).toBeInTheDocument();
       expect(screen.getByText("Help with this task")).toBeInTheDocument();
+      const card = await screen.findByRole("region", {
+        name: "对话中的测量结果",
+      });
+      expect(card.closest('[data-testid="message-bubble"]')).toHaveTextContent(
+        "Help with this task",
+      );
+      fireEvent.click(
+        await within(card).findByRole("button", { name: "讨论这次测量" }),
+      );
+      expect(screen.getByLabelText("输入任务")).toHaveValue(
+        i18n.t("measurementPlanChat:request", { planId }),
+      );
       expect(screen.queryByRole("button", { name: "取消运行" })).toBeNull();
       const before = fetchMock.mock.calls.length;
       await userEvent

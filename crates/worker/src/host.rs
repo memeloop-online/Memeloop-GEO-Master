@@ -2039,6 +2039,7 @@ pub trait HostOps: Send + Sync {
         &self,
         _scope: &TenantScope,
         _request: MeasurementPlanCreateRequest,
+        _origin: Option<geo_domain::RunId>,
     ) -> Result<MeasurementPlanReceipt, HostOpError> {
         Err(HostOpError::capability_missing(
             HostOp::MeasurementPlanCreate,
@@ -4610,6 +4611,10 @@ impl HostBridge {
     pub fn with_budgets(mut self, budgets: HostOpBudgets) -> Self {
         self.budgets = budgets;
         self
+    }
+
+    pub(crate) fn run_id(&self) -> Option<geo_domain::RunId> {
+        self.recorder.as_ref().map(|(id, _)| *id)
     }
 
     /// Immutable attachment references accepted with this run's root message.

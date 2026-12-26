@@ -341,8 +341,8 @@ function AgentChat({
     .filter((message) => message.role === "assistant")
     .sort((a, b) => b.sequence - a.sequence)[0];
   const measurementReferences = useMemo(
-    () => measurementReferencesByMessage(conversation.messages),
-    [conversation.messages],
+    () => measurementReferencesByMessage(conversation),
+    [conversation],
   );
   const omittedHistory =
     latestAnswer?.metadata &&

@@ -224,6 +224,7 @@ impl AgentRepository for PgAgentRepository {
             messages,
             turns,
             runs,
+            measurement_receipts: Vec::new(),
         }))
     }
 

@@ -314,7 +314,8 @@ async fn discovery_for_provider(provider: &str) {
         model: None,
     };
     stub.measure_installed.store(true, Ordering::SeqCst);
-    let accepted = create_agent_plan(&state, &scope, command.clone())
+    let origin = geo_domain::RunId::from(Uuid::new_v4());
+    let accepted = create_agent_plan(&state, &scope, command.clone(), Some(origin))
         .await
         .unwrap();
     assert_eq!(accepted.state, "accepted");
@@ -331,10 +332,23 @@ async fn discovery_for_provider(provider: &str) {
         stub.starts.lock().await[1],
         json!({"private":"not-returned"})
     );
-    let replay = create_agent_plan(&state, &scope, command.clone())
+    let replay_run = geo_domain::RunId::from(Uuid::new_v4());
+    let replay = create_agent_plan(&state, &scope, command.clone(), Some(replay_run))
         .await
         .unwrap();
     assert_eq!(replay, accepted);
+    assert_eq!(
+        state
+            .channel_job_repository()
+            .measurement_receipts(&scope, &[origin, replay_run])
+            .await
+            .unwrap(),
+        vec![geo_domain::MeasurementRunReceipt {
+            run_id: origin,
+            plan_id: accepted.plan_id,
+            target_id: accepted.target_id,
+        }]
+    );
     assert_eq!(
         stub.closed.load(Ordering::SeqCst),
         2,
@@ -505,7 +519,7 @@ async fn discovery_for_provider(provider: &str) {
         ..command.clone()
     };
     assert_eq!(
-        create_agent_plan(&state, &scope, changed)
+        create_agent_plan(&state, &scope, changed, Some(origin))
             .await
             .unwrap_err()
             .code,
@@ -530,7 +544,7 @@ async fn discovery_for_provider(provider: &str) {
         ..command.clone()
     };
     assert_eq!(
-        create_agent_plan(&state, &scope, failed)
+        create_agent_plan(&state, &scope, failed, Some(origin))
             .await
             .unwrap_err()
             .code,
@@ -554,7 +568,9 @@ async fn discovery_for_provider(provider: &str) {
         .await
         .unwrap();
     assert_eq!(
-        create_agent_plan(&state, &scope, command).await.unwrap(),
+        create_agent_plan(&state, &scope, command, Some(origin))
+            .await
+            .unwrap(),
         accepted,
         "a durable replay remains available after account loss"
     );
@@ -582,6 +598,73 @@ async fn discovery_for_provider(provider: &str) {
         ErrorCode::NotFound
     );
     assert_eq!(stub.closed.load(Ordering::SeqCst), 5);
+    server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn interrupted_native_tool_run_retains_its_measurement_receipt() {
+    use geo_domain::{AgentRuntime, AppendMessage, CreateConversation, RuntimeCapability};
+    const MODULE: &str = "memeloop://bundle/measure.js";
+    const BUNDLE: &[(&str, &str)] = &[(
+        MODULE,
+        r#"
+        export async function main({ prompt }) {
+            await Deno.core.ops.op_host_measurement_plan_create_v1(prompt);
+            throw new Error("interrupted after acceptance");
+        }
+    "#,
+    )];
+    let stub = Stub::default();
+    stub.measure_installed.store(true, Ordering::SeqCst);
+    let (state, scope, account_id, server) = boundary_fixture(&stub).await;
+    let agent = state.agent_repository();
+    let conversation = agent
+        .create_conversation(&scope, None, CreateConversation::default())
+        .await
+        .unwrap();
+    let prompt = json!({
+        "account_id": account_id,
+        "question": "Which desk lamps suit small spaces?",
+        "idempotency_key": "desk-lamps",
+    });
+    let message = AppendMessage {
+        content: prompt.to_string(),
+        attachments: vec![],
+        metadata: Value::Null,
+    };
+    let accepted = agent
+        .append_message(
+            &scope,
+            conversation.id,
+            message,
+            "turn".into(),
+            "request".into(),
+            RuntimeCapability::available("test", None),
+        )
+        .await
+        .unwrap();
+    let run = accepted.run.id;
+    agent.begin_run(&scope, run).await.unwrap().unwrap();
+    let input = agent
+        .load_turn_input(&scope, conversation.id, run)
+        .await
+        .unwrap();
+    let host =
+        crate::RepositoryHostOps::new(state.knowledge_repository()).with_content(state.clone());
+    let runtime = crate::EmbeddedAgentRuntime::with_bundle(BUNDLE, MODULE, Arc::new(host))
+        .with_tool_call_repository(agent.clone());
+    assert!(runtime.run_turn(&scope, input).await.is_err());
+    agent.cancel_turn(&scope, accepted.turn.id).await.unwrap();
+    let jobs = state.channel_job_repository();
+    let receipts = jobs.measurement_receipts(&scope, &[run]).await.unwrap();
+    assert_eq!(receipts.len(), 1);
+    let plan = jobs
+        .get_measurement_plan(&scope, receipts[0].plan_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(receipts[0].target_id, plan.targets[0].target_id);
+    assert_eq!(stub.options_calls.load(Ordering::SeqCst), 1);
     server.abort();
 }
 
@@ -1038,7 +1121,8 @@ async fn an_inspector_does_not_grant_measurement_permission() {
                 question: "How do rain gauges work?".into(),
                 idempotency_key: "inspector-only".into(),
                 model: None,
-            }
+            },
+            None,
         )
         .await
         .unwrap_err()

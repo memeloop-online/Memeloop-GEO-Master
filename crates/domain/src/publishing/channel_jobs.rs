@@ -13,7 +13,7 @@ use crate::{
     AppError, ChannelSecret, EvidenceRef, FrozenQuestionBinding, ProjectId, QuestionPurpose,
     QuestionReference, ReportEvidenceReference, ReportManifestKind, ReportManifestRef,
     ReportMeasurementStatus, ReportMeasurementTarget, ReportPublicationStatus,
-    ReportPublicationTarget, RichPublicationPayload, TenantScope, sha256_hex,
+    ReportPublicationTarget, RichPublicationPayload, RunId, TenantScope, sha256_hex,
 };
 
 /// Reversible preflight and publication retain their existing five-minute window.
@@ -157,6 +157,13 @@ pub struct StandaloneMeasurementPlan {
     pub revision: i32,
     pub created_at: DateTime<Utc>,
     pub targets: Vec<ChannelTarget>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct MeasurementRunReceipt {
+    pub run_id: RunId,
+    pub plan_id: Uuid,
+    pub target_id: Uuid,
 }
 
 impl StandaloneMeasurementPlan {
@@ -699,7 +706,23 @@ pub trait ChannelJobRepository:
         key: &str,
         request_hash: &str,
         plan: StandaloneMeasurementPlan,
+    ) -> Result<StandaloneMeasurementPlan, AppError> {
+        self.accept_measurement_plan(scope, key, request_hash, plan, None)
+            .await
+    }
+    async fn accept_measurement_plan(
+        &self,
+        scope: &TenantScope,
+        key: &str,
+        request_hash: &str,
+        plan: StandaloneMeasurementPlan,
+        origin: Option<RunId>,
     ) -> Result<StandaloneMeasurementPlan, AppError>;
+    async fn measurement_receipts(
+        &self,
+        scope: &TenantScope,
+        runs: &[RunId],
+    ) -> Result<Vec<MeasurementRunReceipt>, AppError>;
     async fn get_measurement_plan(
         &self,
         scope: &TenantScope,
@@ -1463,6 +1486,7 @@ struct MemoryCycle {
     plan: Option<ChannelPlan>,
     measurement: Option<StandaloneMeasurementPlan>,
     measurement_request: Option<(String, String)>,
+    measurement_origin: Option<RunId>,
     generated: HashMap<Uuid, ChannelTarget>,
     attempts: HashMap<Uuid, Vec<ChannelAttempt>>,
     publication_bindings: HashMap<Uuid, ChannelSecret>,
@@ -1873,12 +1897,13 @@ impl ChannelJobRepository for MemoryChannelJobRepository {
         }
         Ok(None)
     }
-    async fn create_measurement_plan(
+    async fn accept_measurement_plan(
         &self,
         scope: &TenantScope,
         key: &str,
         request_hash: &str,
         plan: StandaloneMeasurementPlan,
+        origin: Option<RunId>,
     ) -> Result<StandaloneMeasurementPlan, AppError> {
         plan.validate(scope)?;
         if key.trim().is_empty() || request_hash.is_empty() {
@@ -1920,10 +1945,43 @@ impl ChannelJobRepository for MemoryChannelJobRepository {
             MemoryCycle {
                 measurement: Some(plan.clone()),
                 measurement_request: Some((key.to_owned(), request_hash.to_owned())),
+                measurement_origin: origin,
                 ..Default::default()
             },
         );
         Ok(plan)
+    }
+
+    async fn measurement_receipts(
+        &self,
+        scope: &TenantScope,
+        runs: &[RunId],
+    ) -> Result<Vec<MeasurementRunReceipt>, AppError> {
+        let owner = scope_key(scope)?;
+        let all = self.0.lock().await;
+        let mut accepted = Vec::new();
+        for (&(o, t, p, _), entry) in all.iter() {
+            if (o, t, p) == owner
+                && let Some(run_id) = entry.measurement_origin
+                && runs.contains(&run_id)
+                && let Some(plan) = &entry.measurement
+            {
+                accepted.push((run_id, plan));
+            }
+        }
+        accepted.sort_by_key(|(_, plan)| (plan.created_at, plan.plan_id));
+        Ok(accepted
+            .into_iter()
+            .flat_map(|(run_id, plan)| {
+                plan.targets
+                    .iter()
+                    .map(move |target| MeasurementRunReceipt {
+                        run_id,
+                        plan_id: plan.plan_id,
+                        target_id: target.target_id,
+                    })
+            })
+            .collect())
     }
 
     async fn get_measurement_plan(

@@ -82,7 +82,7 @@ pub async fn create_measurement_plan(
     request: MeasurementPlanRequest,
 ) -> Result<StandaloneMeasurementPlan, AppError> {
     let hash = request_hash(&request)?;
-    create_measurement_plan_with_hash(state, scope, request, hash).await
+    create_measurement_plan_with_hash(state, scope, request, hash, None).await
 }
 
 async fn create_measurement_plan_with_hash(
@@ -90,6 +90,7 @@ async fn create_measurement_plan_with_hash(
     scope: &TenantScope,
     request: MeasurementPlanRequest,
     input_hash: String,
+    origin: Option<geo_domain::RunId>,
 ) -> Result<StandaloneMeasurementPlan, AppError> {
     let project_id = scope
         .project_id
@@ -151,9 +152,8 @@ async fn create_measurement_plan_with_hash(
         created_at: Utc::now(),
         targets,
     };
-    plan.validate(scope)?;
     repository
-        .create_measurement_plan(scope, &request.idempotency_key, &input_hash, plan)
+        .accept_measurement_plan(scope, &request.idempotency_key, &input_hash, plan, origin)
         .await
 }
 
@@ -165,6 +165,7 @@ pub async fn create_agent_plan(
     state: &AppState,
     scope: &TenantScope,
     request: MeasurementPlanCreateRequest,
+    origin: Option<geo_domain::RunId>,
 ) -> Result<MeasurementPlanReceipt, AppError> {
     request.validate().map_err(AppError::invalid_request)?;
     let raw = serde_json::to_vec(&(&request.account_id, &request.question, &request.model))
@@ -227,6 +228,7 @@ pub async fn create_agent_plan(
             bound_measurements: vec![],
         },
         input_hash,
+        origin,
     )
     .await?;
     agent_receipt(&plan, request.account_id)

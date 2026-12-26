@@ -685,6 +685,8 @@ pub struct ConversationDetail {
     pub messages: Vec<Message>,
     pub turns: Vec<Turn>,
     pub runs: Vec<Run>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub measurement_receipts: Vec<crate::MeasurementRunReceipt>,
 }
 
 /// What one turn needs in order to run.
@@ -1284,6 +1286,7 @@ impl AgentRepository for MemoryAgentRepository {
             messages,
             turns,
             runs,
+            measurement_receipts: Vec::new(),
         }))
     }
 
