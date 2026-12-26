@@ -19,14 +19,6 @@ vi.mock("../auth/AuthProvider", () => ({
     },
   }),
 }));
-vi.mock("../api/channels", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../api/channels")>()),
-  useChannelData: () => ({
-    accounts: { data: { items: [] }, refetch: vi.fn() },
-    groups: { data: { items: [] }, refetch: vi.fn() },
-    platforms: { data: { items: [] } },
-  }),
-}));
 const initial: api.ProjectSerpSetting = {
   source_key: "primary",
   provider: "dataforseo",
