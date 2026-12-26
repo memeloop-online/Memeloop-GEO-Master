@@ -44,7 +44,7 @@ vi.mock("../components/MeasurementOutcomeSummary", () => ({
   ),
 }));
 const state = vi.hoisted(() => ({
-  accounts: [] as unknown[],
+  accounts: [] as Record<string, unknown>[],
   platforms: [] as unknown[],
   refetch: vi.fn(),
   accountsError: false,
@@ -179,7 +179,11 @@ function renderPanel(
     </FluentProvider>,
   );
 }
-function renderDiscoveryPanel(client: QueryClient, active = true) {
+function renderDiscoveryPanel(
+  client: QueryClient,
+  active = true,
+  connectedMeasurementAccount?: string,
+) {
   const element = (visible: boolean) => (
     <StandaloneMeasurementPanel
       tenantId="tenant-1"
@@ -192,7 +196,13 @@ function renderDiscoveryPanel(client: QueryClient, active = true) {
     wrapper: ({ children }) => (
       <FluentProvider theme={webLightTheme}>
         <QueryClientProvider client={client}>
-          <MemoryRouter>{children}</MemoryRouter>
+          <MemoryRouter
+            initialEntries={[
+              { pathname: "/", state: { connectedMeasurementAccount } },
+            ]}
+          >
+            {children}
+          </MemoryRouter>
         </QueryClientProvider>
       </FluentProvider>
     ),
@@ -691,8 +701,8 @@ describe("standalone arbitrary-topic measurement", () => {
         next_after: null,
       });
       vi.mocked(listMeasurementReports).mockResolvedValue({ items: [] });
-      vi.mocked(getMeasurementReport).mockResolvedValue({
-        kind: "measurement_period",
+      const savedReport = {
+        kind: "measurement_period" as const,
         project_id: "project-1",
         question_set: questionSet,
         report_id: "report-1",
@@ -711,6 +721,11 @@ describe("standalone arbitrary-topic measurement", () => {
           grounded_saved_analysis: 0,
         },
         samples: [],
+      };
+      vi.mocked(getMeasurementReport).mockResolvedValue(savedReport);
+      vi.mocked(getMeasurementReportPreview).mockResolvedValue({
+        ...savedReport,
+        kind: "measurement_period_preview",
       });
       renderPanel(
         false,
@@ -788,6 +803,9 @@ describe("standalone arbitrary-topic measurement", () => {
         expect(await screen.findByText("报告版本 1")).toBeVisible();
         await userEvent.click(
           screen.getByRole("button", { name: "返回测量结果预览" }),
+        );
+        await waitFor(() =>
+          expect(getMeasurementReportPreview).toHaveBeenCalledOnce(),
         );
         expect(screen.getByRole("region", { name: "测量报告" })).toBeVisible();
         await userEvent.click(historyButton);
@@ -1440,7 +1458,34 @@ describe("standalone arbitrary-topic measurement", () => {
     expect(
       screen.queryByRole("link", { name: "添加测量账号" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "开始测量" })).toBeDisabled();
+    expect(screen.queryByLabelText("独立测量账号")).toBeNull();
+    expect(screen.queryByRole("button", { name: "开始测量" })).toBeNull();
+    expect(getMeasurementOptions).not.toHaveBeenCalled();
+  });
+  it("keeps a question during account setup and clears the draft only after acceptance", async () => {
+    const client = new QueryClient();
+    const ready = state.accounts;
+    state.accounts = [];
+    const original = renderDiscoveryPanel(client);
+    const question = "Which lamp suits a small desk?";
+    await userEvent.type(screen.getByLabelText("要测量的问题"), question);
+    await userEvent.click(screen.getByRole("link", { name: "连接账号" }));
+    original.unmount();
+    state.accounts = ready;
+    const returned = renderDiscoveryPanel(client);
+    expect(screen.getByLabelText("要测量的问题")).toHaveValue(question);
+    await screen.findByText(/测量账号 · 网页当前模型/);
+    expect(createMeasurementPlan).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "开始测量" }));
+    await screen.findByRole("region", { name: "本次测量摘要" });
+    expect(createMeasurementPlan).toHaveBeenCalledOnce();
+    expect(
+      vi.mocked(createMeasurementPlan).mock.calls[0][2].measurements[0]
+        .question,
+    ).toEqual(question);
+    returned.unmount();
+    renderDiscoveryPanel(client);
+    expect(screen.getByLabelText("要测量的问题")).toHaveValue("");
   });
   it("does not offer account connection controls to read-only users", () => {
     state.accounts = [];
@@ -1521,7 +1566,7 @@ describe("standalone arbitrary-topic measurement", () => {
     expect(await screen.findByText(/未发现可用网页模型/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "开始测量" })).toBeDisabled();
   });
-  it("offers existing project questions without a cycle and submits immutable references only", async () => {
+  function prepareQuestionSet() {
     vi.mocked(listAllQuestionSets).mockResolvedValue({
       items: [
         {
@@ -1582,6 +1627,52 @@ describe("standalone arbitrary-topic measurement", () => {
       items: [frozenVersion],
       next_cursor: null,
     });
+  }
+  it("restores one bound question and selects the newly connected account over a prior default", async () => {
+    prepareQuestionSet();
+    const client = new QueryClient({
+      defaultOptions: { queries: { gcTime: 0 } },
+    });
+    const user = userEvent.setup();
+    const original = renderDiscoveryPanel(client);
+    await user.selectOptions(screen.getByLabelText("问题来源"), "bound");
+    await user.selectOptions(
+      await screen.findByLabelText("选择已有问题"),
+      "question-2",
+    );
+    await user.click(screen.getByRole("link", { name: "添加测量账号" }));
+    original.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    state.accounts = [
+      ...state.accounts,
+      {
+        ...state.accounts[0],
+        account_id: "account-2",
+        display_name: "第二账号",
+      },
+    ];
+    renderDiscoveryPanel(client, true, "account-2");
+    expect(await screen.findByLabelText("选择已有问题")).toHaveValue(
+      "question-2",
+    );
+    await screen.findByText(/第二账号 · 网页当前模型/);
+    await user.click(screen.getByRole("button", { name: "开始测量" }));
+    await waitFor(() => expect(createMeasurementPlan).toHaveBeenCalledOnce());
+    const input = vi.mocked(createMeasurementPlan).mock.calls[0][2];
+    expect(input.bound_measurements).toMatchObject([
+      {
+        account_id: "account-2",
+        question: {
+          question_set_id: "set-1",
+          question_set_version_id: "version-2",
+          question_id: "question-2",
+          question_revision_id: "revision-3",
+        },
+      },
+    ]);
+  });
+  it("offers existing project questions without a cycle and submits immutable references only", async () => {
+    prepareQuestionSet();
     const user = userEvent.setup();
     renderPanel();
     await user.selectOptions(screen.getByLabelText("问题来源"), "bound");

@@ -18,7 +18,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { useChannelData } from "../api/channels";
 import {
@@ -122,14 +122,35 @@ export function StandaloneMeasurementPanel({
   const { session } = useAuth();
   const client = useQueryClient();
   const channels = useChannelData(tenantId, projectId);
-  const [question, setQuestion] = useState("");
-  const [accountId, setAccountId] = useState("");
+  const draftKey = [
+    "measurement-draft",
+    session?.user.id,
+    session?.operator.id,
+    tenantId,
+    projectId,
+  ];
+  const [draft] = useState(() =>
+    client.getQueryData<{
+      question: string;
+      mode: "custom" | "bound";
+      setId: string;
+      versionId: string;
+      questionId: string;
+    }>(draftKey),
+  );
+  const { state } = useLocation();
+  const [question, setQuestion] = useState(draft?.question ?? "");
+  const [accountId, setAccountId] = useState<string>(
+    state?.connectedMeasurementAccount ?? "",
+  );
   const [model, setModel] = useState("");
   const [mode, setMode] = useState<"custom" | "bound">(
-    requestedSetId ? "bound" : "custom",
+    requestedSetId ? "bound" : (draft?.mode ?? "custom"),
   );
-  const [setId, setSetId] = useState(requestedSetId);
-  const [versionId, setVersionId] = useState(requestedVersionId);
+  const [setId, setSetId] = useState(requestedSetId || draft?.setId || "");
+  const [versionId, setVersionId] = useState(
+    requestedSetId ? requestedVersionId : (draft?.versionId ?? ""),
+  );
   useEffect(() => {
     if (recordsOnly || !requestedSetId) return;
     setMode("bound");
@@ -137,7 +158,7 @@ export function StandaloneMeasurementPanel({
     setVersionId(requestedVersionId);
     setQuestionId("");
   }, [recordsOnly, requestedSetId, requestedVersionId]);
-  const [questionId, setQuestionId] = useState("");
+  const [questionId, setQuestionId] = useState(draft?.questionId ?? "");
   const [after, setAfter] = useState<string>();
   const [previous, setPrevious] = useState<(string | undefined)[]>([]);
   const [openFolders, setOpenFolders] = useState<Record<string, boolean>>({});
@@ -407,6 +428,20 @@ export function StandaloneMeasurementPanel({
         (item) => item.question_id === questionId,
       ) ?? [])
     : (version.data?.questions ?? []);
+  const accountLink = {
+    state: { fromMeasurement: true },
+    onClick: () => {
+      // Login can outlast the ordinary inactive-query timeout. Acceptance clears the draft.
+      client.setQueryDefaults(["measurement-draft"], { gcTime: Infinity });
+      client.setQueryData(draftKey, {
+        question,
+        mode,
+        setId: selectedSet?.id ?? setId,
+        versionId: activeVersionId ?? "",
+        questionId,
+      });
+    },
+  };
   const refreshAccounts = channels.accounts.refetch;
   useEffect(() => {
     if (recordsOnly || !active) return;
@@ -425,6 +460,7 @@ export function StandaloneMeasurementPanel({
       createMeasurementPlan(tenantId, projectId, input),
     onSuccess: (plan) => {
       pendingRequest.current = null;
+      client.removeQueries({ queryKey: draftKey, exact: true });
       selectRecord(
         plan.plan_id,
         mode === "bound" ? selectedSet?.id : "",
@@ -538,19 +574,6 @@ export function StandaloneMeasurementPanel({
               onRetry={() => void channels.accounts.refetch()}
             />
           )}
-          {!channels.accounts.isPending &&
-            !channels.accounts.isError &&
-            !channels.platforms.isPending &&
-            !channels.platforms.isError &&
-            !accounts.length &&
-            canWrite && (
-              <p role="status">
-                {t("noMeasurementAccount")}{" "}
-                <Link to={`/app/${tenantId}/${projectId}/channels/connect`}>
-                  {t("connectMeasurementAccount")}
-                </Link>
-              </p>
-            )}
           {!canWrite && <p role="status">{t("measurementReadOnly")}</p>}
           {canWrite && (
             <div className="measurement-entry-form">
@@ -667,78 +690,79 @@ export function StandaloneMeasurementPanel({
                   </option>
                 </Select>
               </Field>
-              <details
-                className="measurement-account-settings"
-                open={!accountReady}
-              >
-                <summary>
-                  {t("adjustMeasurementAccount", {
-                    account:
-                      selectedAccount?.display_name ||
-                      channels.platforms.data?.items.find(
-                        (platform) => platform.id === selectedAccount?.platform,
-                      )?.label ||
-                      t("connectMeasurementAccount"),
-                    model:
-                      models.find((item) => item.id === selectedModel)?.label ||
-                      t("modelDiscoveryPending"),
-                  })}
-                </summary>
-                <Field label={t("measurementAccount")}>
-                  <div
-                    style={{ display: "flex", alignItems: "center", gap: 8 }}
-                  >
-                    <Select
-                      style={{ flex: 1, minWidth: 0 }}
-                      value={selectedAccount?.account_id ?? ""}
-                      onChange={(_, data) => setAccountId(data.value)}
-                      disabled={submission.isPending || !accounts.length}
+              {accounts.length > 0 && (
+                <details
+                  className="measurement-account-settings"
+                  open={!accountReady}
+                >
+                  <summary>
+                    {t("adjustMeasurementAccount", {
+                      account:
+                        selectedAccount?.display_name ||
+                        channels.platforms.data?.items.find(
+                          (platform) =>
+                            platform.id === selectedAccount?.platform,
+                        )?.label ||
+                        t("connectMeasurementAccount"),
+                      model:
+                        models.find((item) => item.id === selectedModel)
+                          ?.label || t("modelDiscoveryPending"),
+                    })}
+                  </summary>
+                  <Field label={t("measurementAccount")}>
+                    <div
+                      style={{ display: "flex", alignItems: "center", gap: 8 }}
                     >
-                      {!selectedAccount && (
-                        <option value="">
-                          {accounts.length
-                            ? accounts.some((account) =>
-                                supportsMeasurement(account.platform),
-                              )
+                      <Select
+                        style={{ flex: 1, minWidth: 0 }}
+                        value={selectedAccount?.account_id ?? ""}
+                        onChange={(_, data) => setAccountId(data.value)}
+                        disabled={submission.isPending || !accounts.length}
+                      >
+                        {!selectedAccount && (
+                          <option value="">
+                            {accounts.some((account) =>
+                              supportsMeasurement(account.platform),
+                            )
                               ? t("reconnectAccount")
-                              : t("noMeasurementAccount")
-                            : t("noConnectedAccount")}
-                        </option>
-                      )}
-                      {accounts.map((account) => (
-                        <option
-                          key={account.account_id}
-                          value={account.account_id}
-                          disabled={
-                            !account.enabled ||
-                            account.status !== "ready" ||
-                            !supportsMeasurement(account.platform)
-                          }
-                        >
-                          {channels.platforms.data?.items.find(
-                            (platform) => platform.id === account.platform,
-                          )?.label ?? account.platform}
-                          {account.display_name && ` · ${account.display_name}`}{" "}
-                          ·{" "}
-                          {!supportsMeasurement(account.platform)
-                            ? t("measurementUnavailable")
-                            : account.enabled && account.status === "ready"
-                              ? t("accountReady")
-                              : !account.enabled ||
-                                  account.status === "disabled"
-                                ? t("accountDisabled")
-                                : account.status === "unverified"
-                                  ? t("accountUnverified")
-                                  : t("accountReconnectNeeded")}
-                        </option>
-                      ))}
-                    </Select>
-                    {accounts.length > 0 && (
+                              : t("noMeasurementAccount")}
+                          </option>
+                        )}
+                        {accounts.map((account) => (
+                          <option
+                            key={account.account_id}
+                            value={account.account_id}
+                            disabled={
+                              !account.enabled ||
+                              account.status !== "ready" ||
+                              !supportsMeasurement(account.platform)
+                            }
+                          >
+                            {channels.platforms.data?.items.find(
+                              (platform) => platform.id === account.platform,
+                            )?.label ?? account.platform}
+                            {account.display_name &&
+                              ` · ${account.display_name}`}{" "}
+                            ·{" "}
+                            {!supportsMeasurement(account.platform)
+                              ? t("measurementUnavailable")
+                              : account.enabled && account.status === "ready"
+                                ? t("accountReady")
+                                : !account.enabled ||
+                                    account.status === "disabled"
+                                  ? t("accountDisabled")
+                                  : account.status === "unverified"
+                                    ? t("accountUnverified")
+                                    : t("accountReconnectNeeded")}
+                          </option>
+                        ))}
+                      </Select>
                       <Tooltip
                         content={t("addMeasurementAccount")}
                         relationship="label"
                       >
                         <Link
+                          {...accountLink}
                           to={`/app/${tenantId}/${projectId}/channels/connect`}
                           aria-label={t("addMeasurementAccount")}
                           style={{
@@ -752,49 +776,53 @@ export function StandaloneMeasurementPanel({
                           <AddRegular aria-hidden="true" />
                         </Link>
                       </Tooltip>
-                    )}
-                  </div>
-                </Field>
-                {!accountReady &&
-                  accounts.some(
-                    (account) => !account.enabled || account.status !== "ready",
-                  ) && (
-                    <p>
-                      <Link to={`/app/${tenantId}/${projectId}/channels`}>
-                        {t("reconnectExistingAccount")}
-                      </Link>
-                    </p>
-                  )}
-                <div className="channel-jobs-form">
-                  <Field label={t("webModel")}>
-                    <Select
-                      value={selectedModel ?? ""}
-                      onChange={(_, data) => setModel(data.value)}
-                      disabled={!models.length || submission.isPending}
-                    >
-                      {models.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.label}
-                        </option>
-                      ))}
-                    </Select>
+                    </div>
                   </Field>
-                  <Button
-                    appearance="subtle"
-                    disabled={
-                      !accountReady ||
-                      !active ||
-                      options.isFetching ||
-                      submission.isPending
-                    }
-                    onClick={() =>
-                      void options.refetch({ cancelRefetch: false })
-                    }
-                  >
-                    {t("refreshMeasurementModels")}
-                  </Button>
-                </div>
-              </details>
+                  {!accountReady &&
+                    accounts.some(
+                      (account) =>
+                        !account.enabled || account.status !== "ready",
+                    ) && (
+                      <p>
+                        <Link
+                          {...accountLink}
+                          to={`/app/${tenantId}/${projectId}/channels`}
+                        >
+                          {t("reconnectExistingAccount")}
+                        </Link>
+                      </p>
+                    )}
+                  <div className="channel-jobs-form">
+                    <Field label={t("webModel")}>
+                      <Select
+                        value={selectedModel ?? ""}
+                        onChange={(_, data) => setModel(data.value)}
+                        disabled={!models.length || submission.isPending}
+                      >
+                        {models.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Button
+                      appearance="subtle"
+                      disabled={
+                        !accountReady ||
+                        !active ||
+                        options.isFetching ||
+                        submission.isPending
+                      }
+                      onClick={() =>
+                        void options.refetch({ cancelRefetch: false })
+                      }
+                    >
+                      {t("refreshMeasurementModels")}
+                    </Button>
+                  </div>
+                </details>
+              )}
               {accountReady && options.isPending && (
                 <LoadingState label={t("discoverModels")} />
               )}
@@ -857,17 +885,34 @@ export function StandaloneMeasurementPanel({
                   {t("measurementMethod")}
                 </p>
               </details>
-              <Button
-                appearance="primary"
-                disabled={!valid || submission.isPending}
-                onClick={start}
-              >
-                {submission.isPending
-                  ? t("submittingMeasurement")
-                  : submission.isError
-                    ? t("retryMeasurementSubmission")
-                    : t("measure")}
-              </Button>
+              {!accounts.length &&
+              !channels.accounts.isPending &&
+              !channels.accounts.isError &&
+              !channels.platforms.isPending &&
+              !channels.platforms.isError ? (
+                <div className="measurement-connect">
+                  <Link
+                    className="measurement-outcome-discuss"
+                    {...accountLink}
+                    to={`/app/${tenantId}/${projectId}/channels/connect`}
+                  >
+                    {t("connectMeasurementAccount")}
+                  </Link>
+                  <span>{t("resumeMeasurement")}</span>
+                </div>
+              ) : (
+                <Button
+                  appearance="primary"
+                  disabled={!valid || submission.isPending}
+                  onClick={start}
+                >
+                  {submission.isPending
+                    ? t("submittingMeasurement")
+                    : submission.isError
+                      ? t("retryMeasurementSubmission")
+                      : t("measure")}
+                </Button>
+              )}
               {submission.isError && (
                 <ErrorState
                   title={t("measurementSubmissionUnconfirmed")}

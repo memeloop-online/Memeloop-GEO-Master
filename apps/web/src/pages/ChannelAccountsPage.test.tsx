@@ -3,7 +3,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "../auth/AuthProvider";
 import { AppearanceProvider } from "../appearance/AppearanceProvider";
 import { OperatorAppearancePage } from "./OperatorAppearancePage";
@@ -315,13 +315,25 @@ function mockApi(
 function renderPage(
   view: "channels" | "connect" | "settings" = "channels",
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  fromMeasurement = false,
 ) {
   return render(
     <QueryClientProvider client={client}>
       <FluentProvider theme={webLightTheme}>
         <AuthProvider>
-          <MemoryRouter initialEntries={["/app/tenant-1/project-1/channels"]}>
+          <MemoryRouter
+            initialEntries={[
+              {
+                pathname: "/app/tenant-1/project-1/channels",
+                state: { fromMeasurement },
+              },
+            ]}
+          >
             <Routes>
+              <Route
+                path="/app/:tenantId/:projectId/measurement"
+                element={<MeasurementReturn />}
+              />
               <Route
                 path="/app/:tenantId/:projectId/channels"
                 element={<ChannelAccountsPage view={view} />}
@@ -331,6 +343,15 @@ function renderPage(
         </AuthProvider>
       </FluentProvider>
     </QueryClientProvider>,
+  );
+}
+
+function MeasurementReturn() {
+  const { search, state } = useLocation();
+  return (
+    <output>
+      {search} {state.connectedMeasurementAccount}
+    </output>
   );
 }
 
@@ -370,6 +391,25 @@ afterEach(() => {
 });
 
 describe("remote login runtime errors", () => {
+  it("returns the saved account to measurement after signing in on a supported platform", async () => {
+    const { requests, setIdentityReady } = mockApi([account]);
+    renderPage("connect", undefined, true);
+    const option = await screen.findByRole("option", { name: /Kimi/ });
+    expect(option).toHaveProperty("selected", true);
+    expect(screen.queryByRole("option", { name: /知乎/ })).toBeNull();
+    expect(screen.queryByText("已识别账号")).toBeNull();
+    setIdentityReady();
+    await userEvent.click(screen.getByRole("button", { name: "启动远程登录" }));
+    expect(await screen.findByText("?tab=measure account-1")).toBeVisible();
+    expect(
+      requests.find(
+        (r) => r.path.endsWith("/channel-accounts") && r.method === "POST",
+      )?.body,
+    ).toMatchObject({ platform: "kimi" });
+    expect(requests.filter((r) => r.path.endsWith("/complete"))).toHaveLength(
+      1,
+    );
+  });
   const cases = [
     {
       code: "capability_missing",

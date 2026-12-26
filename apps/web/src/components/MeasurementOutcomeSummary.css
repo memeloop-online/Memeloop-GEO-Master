@@ -9,6 +9,7 @@
 
 .measurement-outcome {
   overflow-wrap: anywhere;
+  gap: 10px;
 }
 
 .measurement-outcome h3,
@@ -23,6 +24,7 @@
   border: 1px solid var(--colorNeutralStroke2);
   border-radius: 12px;
   background: var(--colorNeutralBackground1);
+  gap: 8px;
 }
 
 .measurement-outcome-grid {
@@ -47,6 +49,48 @@
   align-items: center;
 }
 
+.measurement-verdict,
+.measurement-focus-result,
+.measurement-outcome-target > .measurement-outcome-column {
+  gap: 8px;
+}
+
+.measurement-focus-result .measurement-outcome-item-heading {
+  gap: 4px 10px;
+}
+
+.measurement-focus-result h5 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.measurement-rank {
+  color: var(--colorBrandForeground1);
+  font-weight: 600;
+}
+
+.measurement-focus-result > .measurement-outcome-mentions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  color: var(--colorNeutralForeground2);
+}
+
+.measurement-mention-description {
+  display: contents;
+}
+
+.measurement-mention-description > div {
+  flex-basis: 100%;
+  color: var(--colorNeutralForeground1);
+}
+
+.measurement-focus-result .measurement-outcome-mentions blockquote {
+  margin: 2px 0;
+  border-color: var(--colorBrandStroke1);
+}
+
 .measurement-outcome-conditions,
 .measurement-outcome-scope {
   color: var(--colorNeutralForeground2);
@@ -60,6 +104,37 @@
   padding: 12px;
   border: 1px solid var(--colorNeutralStroke2);
   border-radius: 8px;
+}
+
+.measurement-priorities {
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--colorBrandBackground2);
+}
+
+.measurement-priorities ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px 24px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.measurement-priorities a {
+  color: var(--colorBrandForegroundLink);
+  font-weight: 600;
+}
+
+.measurement-priorities span {
+  display: inline-block;
+  margin-inline-start: 8px;
+  font-size: 12px;
+  color: var(--colorNeutralForeground2);
+}
+
+.measurement-priorities p {
+  margin-top: 4px;
 }
 
 .measurement-citation-source {
@@ -141,6 +216,10 @@
 }
 
 @media (max-width: 767px) {
+  .measurement-outcome-conditions {
+    gap: 2px 10px;
+  }
+
   .measurement-outcome-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
