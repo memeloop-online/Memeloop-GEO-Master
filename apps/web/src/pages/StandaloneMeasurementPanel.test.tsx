@@ -321,6 +321,17 @@ describe("standalone arbitrary-topic measurement", () => {
     ).not.toHaveAttribute("open");
   });
 
+  it("leaves the account directory idle for empty history", async () => {
+    renderPanel(false, true);
+    await screen.findByText("还没有独立测量计划。");
+    expect(useChannelData).not.toHaveBeenCalledWith(
+      "tenant-1",
+      "project-1",
+      true,
+    );
+    expect(getMeasurementOptions).not.toHaveBeenCalled();
+  });
+
   it("shows the question, platform, account and timestamp instead of a generic history label", async () => {
     vi.mocked(listMeasurementPlans).mockResolvedValue({
       items: [{ ...plan, title: "联网搜索测量", targets: [target] }],
@@ -331,6 +342,7 @@ describe("standalone arbitrary-topic measurement", () => {
       name: /如何观察流星雨.*Kimi.*测量账号/,
     });
     expect(record).toBeVisible();
+    expectDirectoryEnabled(true);
     expect(record.querySelector("time")).toHaveAttribute(
       "dateTime",
       plan.created_at,
@@ -1126,7 +1138,7 @@ describe("standalone arbitrary-topic measurement", () => {
     const history = screen.getByRole("button", { name: "测量历史" });
     await user.click(history);
     expect(listMeasurementPlans).toHaveBeenCalledOnce();
-    expectDirectoryEnabled(true);
+    expectDirectoryEnabled(false);
     await user.click(history);
     expectDirectoryEnabled(false);
     await user.click(evidence);
