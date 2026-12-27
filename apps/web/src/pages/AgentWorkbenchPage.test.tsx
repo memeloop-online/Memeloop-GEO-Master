@@ -26,6 +26,7 @@ import { AuthProvider } from "../auth/AuthProvider";
 import type { AuthSession } from "../auth/types";
 import i18n from "../i18n";
 import "./AgentWorkbenchPage";
+import "../lab/ExperimentPage";
 
 const originalScrollTo = Object.getOwnPropertyDescriptor(
   HTMLElement.prototype,

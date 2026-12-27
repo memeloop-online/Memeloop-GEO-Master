@@ -20,6 +20,12 @@ const state = vi.hoisted(() => ({
 }));
 const refetch = vi.hoisted(() => vi.fn());
 const loadChat = vi.hoisted(() => vi.fn());
+const loadShell = vi.hoisted(() => vi.fn());
+
+vi.mock("../components/AppShell", () => {
+  loadShell();
+  return { AppShell: () => null };
+});
 
 vi.mock("./AgentWorkbenchPage", () => {
   loadChat();
@@ -51,8 +57,8 @@ function LocationDisplay() {
   );
 }
 
-function renderWorkspace(url = "/workspaces") {
-  return render(
+function workspace(url = "/workspaces") {
+  return (
     <FluentProvider theme={webLightTheme}>
       <MemoryRouter initialEntries={[url]}>
         <Routes>
@@ -62,6 +68,10 @@ function renderWorkspace(url = "/workspaces") {
       </MemoryRouter>
     </FluentProvider>,
   );
+}
+
+function renderWorkspace(url?: string) {
+  return render(workspace(url));
 }
 
 beforeEach(async () => {
@@ -85,6 +95,21 @@ afterEach(async () => {
 });
 
 describe("workspace localization and navigation", () => {
+  it("loads the project shell and chat assets when a project becomes available", async () => {
+    state.projects = [];
+    const view = renderWorkspace();
+    await vi.dynamicImportSettled();
+    expect(loadShell).not.toHaveBeenCalled();
+    expect(loadChat).not.toHaveBeenCalled();
+    state.projects = [{ id: "project-a", display_name: "Example project" }];
+    view.rerender(workspace());
+    await waitFor(() => {
+      expect(loadShell).toHaveBeenCalledOnce();
+      expect(loadChat).toHaveBeenCalledOnce();
+    });
+    expect(screen.queryByTestId("destination")).toBeNull();
+  });
+
   it.each([
     [
       "zh-CN",
@@ -200,7 +225,7 @@ describe("workspace localization and navigation", () => {
     },
   );
 
-  it("starts loading chat when opening an existing project and preserves the setup return path", async () => {
+  it("opens an existing project in chat and preserves the setup return path", () => {
     const first = renderWorkspace(
       "/workspaces?returnTo=%2Fapp%2Ftenant-a%2Fproject-a%2Fmeasurement",
     );
@@ -210,12 +235,10 @@ describe("workspace localization and navigation", () => {
     );
     first.unmount();
     renderWorkspace();
-    expect(loadChat).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Example project" }));
     expect(screen.getByTestId("destination")).toHaveTextContent(
       "/app/tenant-a/project-a/chat",
     );
-    await waitFor(() => expect(loadChat).toHaveBeenCalledOnce());
   });
 
   it("localizes project-load failure and preserves retry", async () => {

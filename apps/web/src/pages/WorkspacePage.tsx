@@ -1,4 +1,5 @@
 import { Button, Card, CardHeader } from "@fluentui/react-components";
+import { useEffect } from "react";
 import {
   AddRegular,
   ArrowRightRegular,
@@ -82,6 +83,15 @@ function WorkspaceCard({
     isError,
     refetch,
   } = useProjectsQuery(membership.tenant_id);
+  const hasProjects = Boolean(projects?.items.length);
+  useEffect(() => {
+    if (hasProjects) {
+      void Promise.all([
+        import("./AgentWorkbenchPage"),
+        import("../components/AppShell"),
+      ]).catch(() => {});
+    }
+  }, [hasProjects]);
 
   return (
     <Card className="workspace-card">
@@ -113,7 +123,7 @@ function WorkspaceCard({
       {!isPending && !isError && projects?.items.length === 0 && (
         <p className="workspace-project-empty">{t("workspace.noProjects")}</p>
       )}
-      {projects && projects.items.length > 0 && (
+      {projects && hasProjects && (
         <div
           className="workspace-project-list"
           aria-label={t("workspace.projectsFor", {
@@ -123,11 +133,9 @@ function WorkspaceCard({
           {projects.items.map((project) => (
             <Button
               key={project.id}
-              onClick={() => {
-                // A router transition can defer effects until the new shell is ready.
-                void import("./AgentWorkbenchPage").catch(() => {});
-                navigate(`/app/${membership.tenant_id}/${project.id}/chat`);
-              }}
+              onClick={() =>
+                navigate(`/app/${membership.tenant_id}/${project.id}/chat`)
+              }
               appearance="secondary"
               icon={<ArrowRightRegular />}
             >
