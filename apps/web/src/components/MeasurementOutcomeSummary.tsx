@@ -21,8 +21,6 @@ import {
   listObservationAnalyses,
 } from "../api/observationAnalysis";
 import { useProjectQuery, type MeasurementTarget } from "../api/projects";
-import { getSourceChannels } from "../api/citationInsights";
-import { channelKeys } from "../api/channels";
 import { decodeVerifiedMentions, type VerifiedMentions } from "../api/mentions";
 import {
   decodeVerifiedRecommendations,
@@ -40,6 +38,11 @@ import {
   type SourcePage,
 } from "./answerSources";
 import { ObservationAnswer } from "./ObservationAnswer";
+import {
+  ChannelStatusLabel,
+  matchSourceChannel,
+  useSourceChannels,
+} from "./SourceChannelStatus";
 import "../i18n/measurementOutcome";
 import "../pages/measurementMessages";
 import "./MeasurementOutcomeSummary.css";
@@ -214,41 +217,13 @@ function ChannelStatus({
   projectId: string;
   url: string;
 }) {
-  const { session } = useAuth();
-  const { t } = useTranslation("measurementOutcome");
-  const catalog = useQuery({
-    queryKey: [
-      ...channelKeys.accounts(
-        session?.user.id ?? "",
-        session?.operator.id ?? "",
-        tenantId,
-        projectId,
-      ),
-      "source-channels",
-    ],
-    queryFn: () => getSourceChannels(tenantId, projectId),
-    enabled: Boolean(session),
-    staleTime: 30_000,
-    retry: false,
-  });
-  if (catalog.isPending) return null;
-  if (catalog.isError) return <span>{t("channelUnknown")}</span>;
-  const page = new URL(url);
-  const status = catalog.data.find(
-    (rule) =>
-      rule.host === page.hostname &&
-      (!rule.path_prefix || page.pathname.startsWith(rule.path_prefix)),
-  )?.publication;
+  const catalog = useSourceChannels(tenantId, projectId);
   return (
-    <span>
-      {t(
-        status?.connector_availability !== "available"
-          ? "channelManual"
-          : status.account_ready
-            ? "channelConnected"
-            : "channelConnect",
-      )}
-    </span>
+    <ChannelStatusLabel
+      channel={catalog.data && matchSourceChannel(url, catalog.data)}
+      pending={catalog.isPending}
+      error={catalog.isError}
+    />
   );
 }
 

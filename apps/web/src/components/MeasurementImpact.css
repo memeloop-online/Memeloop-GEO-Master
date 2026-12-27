@@ -65,6 +65,24 @@
 .measurement-impact details article {
   margin-top: 10px;
 }
+.page-follow-up {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--colorNeutralStroke2);
+  padding-top: 8px;
+}
+.page-follow-up select {
+  font: inherit;
+  max-width: 100%;
+  color: var(--colorBrandForeground1);
+  background: var(--colorNeutralBackground1);
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+  padding: 4px;
+}
+.page-follow-up button {
+  justify-self: start;
+}
 .citation-changes,
 .tracked-comparison,
 .tracked-row {

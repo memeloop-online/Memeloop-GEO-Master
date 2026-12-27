@@ -118,6 +118,24 @@ it.each(["User's own draft", " "])(
   },
 );
 
+it.each(["inspect", "owned", "listing", "editor", "community"] as const)(
+  "prepares a page-specific %s draft for the current business",
+  (action) => {
+    composer.getState.mockReturnValue({ text: "" });
+    render(
+      <MeasurementReportDraftBridge
+        report={measurementReportReference(page)!}
+        focus="甲店"
+        action={action}
+      />,
+    );
+    const draft = composer.setText.mock.calls[0][0];
+    expect(draft).toContain("甲店");
+    expect(draft).toContain(i18n.t(`measurementReportChat:followUp.${action}`));
+    expect(composer.send).not.toHaveBeenCalled();
+  },
+);
+
 it("updates only the untouched suggestion when changing the focus or removing the reference", () => {
   let text = "";
   composer.getState.mockImplementation(() => ({ text }));

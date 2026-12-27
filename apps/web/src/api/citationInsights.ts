@@ -94,6 +94,7 @@ export interface SourceChannelRecommendationsPage {
 export interface SourceChannel {
   host: string;
   path_prefix: string | null;
+  host_relationship: string;
   platform_id: string;
   publication: SourceChannelRecommendation["publication"];
 }

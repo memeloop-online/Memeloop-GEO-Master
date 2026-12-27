@@ -32,7 +32,28 @@ const messages = {
     gaps: "优先跟进的页面",
     gap: "{{answers}} 次回答 · {{questions}} 个问题 · {{providers}} 个平台",
     example: "「{{name}}」获推荐的依据",
-    action: "对照这页，补充与问题相关的产品事实或使用条件。",
+    followUp: "跟进方式",
+    sampleQuestion: "查看追问示例",
+    method: {
+      inspect: "先核对原页",
+      owned: "更新官网",
+      listing: "补充目录资料",
+      editor: "联系编辑",
+      community: "参与讨论",
+    },
+    action: {
+      inspect:
+        "打开原页，找到支持这条推荐的段落。看清作者和更新入口，再选跟进方式。",
+      owned:
+        "对照推荐理由，在官网补上适用条件、具体参数和出处。页面收录后，用原问题复测。",
+      listing:
+        "找到自己的店铺或产品条目，核对关键字段。补齐缺项，附上官网依据申请纠错。",
+      editor:
+        "标出原页中的相关段落，准备一条可核实的补充事实和出处，发给作者或编辑。",
+      community:
+        "从提问者的具体需求写起，说明身份、适用场景和局限，附上可核对的资料。",
+    },
+    edit: { owned: "去改官网内容", listing: "去补目录资料" },
     analyze: "问 AI 如何改进",
     more: "展开其余 {{count}} 个页面",
     compare: "对比早期报告",
@@ -81,7 +102,28 @@ const messages = {
     gaps: "Pages to prioritize",
     gap: "{{answers}} answers · {{questions}} questions · {{providers}} platforms",
     example: "Why AI recommended {{name}}",
-    action: "Check the page against your product facts and conditions of use.",
+    followUp: "Next step",
+    sampleQuestion: "See a sample question",
+    method: {
+      inspect: "Review the page",
+      owned: "Update my site",
+      listing: "Update my listing",
+      editor: "Contact the editor",
+      community: "Join the discussion",
+    },
+    action: {
+      inspect:
+        "Find the passage behind the recommendation. Check who maintains the page and how to request a change.",
+      owned:
+        "Add relevant specifications, conditions and sources to your site. Repeat the question after the update is indexed.",
+      listing:
+        "Check your product or business listing, fill in missing fields and link to your site when requesting corrections.",
+      editor:
+        "Identify the relevant passage and send the author or editor one verifiable fact with its source.",
+      community:
+        "Address the original question, explain your connection and describe where your offer fits and falls short. Link to evidence.",
+    },
+    edit: { owned: "Edit my site", listing: "Edit my listing" },
     analyze: "Ask AI how to improve",
     more: "Show {{count}} more pages",
     compare: "Compare with an earlier report",
