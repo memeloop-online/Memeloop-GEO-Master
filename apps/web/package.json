@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "lab": "pnpm run lab:build && pnpm run lab:serve",
+    "lab:serve": "vite preview --config src/lab/service.ts --outDir dist-lab --host 127.0.0.1 --port 5191 --strictPort",
+    "lab:build": "node build-lab.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"*.{ts,json,html}\"",

@@ -1,0 +1,59 @@
+.measurement-impact {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.measurement-impact :is(p, h4, dl, dd, blockquote) {
+  margin: 0;
+}
+.measurement-impact .impact-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.measurement-impact :is(small, dt, dd span, p) {
+  color: var(--colorNeutralForeground2);
+  font-size: 13px;
+}
+.measurement-impact .impact-change[data-direction="1"] {
+  color: var(--colorPaletteGreenForeground1);
+}
+.measurement-impact .impact-change[data-direction="-1"] {
+  color: var(--colorPaletteRedForeground1);
+}
+.measurement-impact dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 8px;
+}
+.measurement-impact dl div {
+  padding: 12px;
+  background: var(--colorNeutralBackground3);
+  border-radius: 8px;
+}
+.measurement-impact dd {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.measurement-impact article {
+  display: grid;
+  gap: 6px;
+  border-left: 3px solid var(--colorBrandStroke1);
+  background: var(--colorNeutralBackground2);
+  padding: 12px 16px;
+  border-radius: 0 8px 8px 0;
+}
+.measurement-impact :is(summary, a) {
+  color: var(--colorBrandForegroundLink);
+  cursor: pointer;
+  font-weight: 600;
+}
+.measurement-impact details article {
+  margin-top: 10px;
+}

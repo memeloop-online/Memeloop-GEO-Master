@@ -1,0 +1,189 @@
+import { Button } from "@fluentui/react-components";
+import { useTranslation } from "react-i18next";
+import type { MeasurementTarget } from "../api/projects";
+import type {
+  MeasurementPeriodSample,
+  MeasurementPeriodSearchSample,
+} from "../api/measurementReports";
+import {
+  citationGaps,
+  compareMeasurements,
+  visibility,
+  type Opportunity,
+} from "./impactMetrics";
+import "../i18n/measurementImpact";
+import "./MeasurementImpact.css";
+
+export function MeasurementImpact({
+  samples,
+  baseline,
+  target,
+  onAnalyze,
+  organic,
+  simulation = false,
+}: {
+  samples: MeasurementPeriodSample[];
+  baseline?: MeasurementPeriodSample[];
+  target: MeasurementTarget;
+  onAnalyze?: (page: Opportunity) => void;
+  organic?: MeasurementPeriodSearchSample[];
+  simulation?: boolean;
+}) {
+  const { t, i18n } = useTranslation("measurementImpact");
+  const comparison = baseline && compareMeasurements(baseline, samples, target);
+  const current = comparison?.right ?? visibility(samples, target);
+  const previous = comparison?.left;
+  const percent = new Intl.NumberFormat(i18n.language, {
+    style: "percent",
+    maximumFractionDigits: 1,
+  });
+  const points = new Intl.NumberFormat(i18n.language, {
+    maximumFractionDigits: 1,
+    signDisplay: "exceptZero",
+  });
+  const gaps = citationGaps(
+    comparison ? comparison.pairs.map((pair) => pair.current) : samples,
+    target,
+  );
+  const metric = (key: "recommended" | "first" | "cited") => {
+    const display = (score: typeof current) => {
+      const count = key === "first" ? score.ranked : score.valid;
+      return count
+        ? `${percent.format(score[key] / count)} (${score[key]}/${count})`
+        : "—";
+    };
+    return (
+      <div>
+        <dt>{t(key)}</dt>
+        <dd>
+          {previous && <span>{display(previous)} → </span>}
+          {display(current)}
+        </dd>
+      </div>
+    );
+  };
+  const pageCard = (page: Opportunity) => {
+    const { item, url, sample } = page;
+    const hits = organic
+      ?.flatMap(({ cohort, evidence }) => {
+        const { protocol } = cohort;
+        if (
+          !evidence ||
+          cohort.question_binding?.purpose === "frozen_evaluation" ||
+          cohort.query !== sample.conditions.question ||
+          protocol.country !== sample.conditions.market ||
+          protocol.language !== sample.conditions.language
+        )
+          return [];
+        return evidence.observation.results.flatMap((row) =>
+          row.kind === "organic" &&
+          row.normalized_url === url &&
+          row.organic_rank
+            ? [
+                {
+                  protocol,
+                  time: evidence.evidence_time,
+                  rank: row.organic_rank,
+                },
+              ]
+            : [],
+        );
+      })
+      .sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
+    const latest = hits?.[0];
+    return (
+      <article key={url}>
+        <div className="impact-line">
+          {simulation ? (
+            <strong>{new URL(url).hostname}</strong>
+          ) : (
+            <a href={url} target="_blank" rel="noopener noreferrer">
+              {new URL(url).hostname}
+            </a>
+          )}
+          <small>
+            {t("gap", {
+              answers: page.answers,
+              questions: page.questions.size,
+              providers: page.providers.size,
+            })}
+          </small>
+        </div>
+        <strong>{sample.conditions.question}</strong>
+        <p>
+          {t("example", { name: item.name })} ·{" "}
+          {simulation ? sample.conditions.model : sample.conditions.provider}
+        </p>
+        <blockquote>{item.evidence_quote}</blockquote>
+        {latest && (
+          <p>
+            {t("seo", { engine: latest.protocol.engine, rank: latest.rank })} ·{" "}
+            {latest.protocol.device} ·{" "}
+            {latest.protocol.city || latest.protocol.country} ·{" "}
+            {new Date(latest.time).toLocaleString(i18n.language)}
+          </p>
+        )}
+        <div className="impact-line">
+          <p>{t("action")}</p>
+          {onAnalyze && (
+            <Button size="small" onClick={() => onAnalyze(page)}>
+              {t("analyze")}
+            </Button>
+          )}
+        </div>
+      </article>
+    );
+  };
+  return (
+    <section
+      className="measurement-impact"
+      aria-label={t("summary", { name: target.name })}
+    >
+      <div className="impact-line">
+        <strong>{t("summary", { name: target.name })}</strong>
+        <small>
+          {comparison
+            ? t("paired", { count: comparison.pairs.length })
+            : t("coverage", { valid: current.valid, total: samples.length })}
+        </small>
+        {comparison && comparison.change !== null && (
+          <strong
+            className="impact-change"
+            data-direction={Math.sign(comparison.change)}
+          >
+            {t("pp", { value: points.format(comparison.change) })}
+          </strong>
+        )}
+      </div>
+      {comparison && <small>{t("order")}</small>}
+      <dl>
+        {metric("recommended")}
+        {metric("first")}
+        {metric("cited")}
+      </dl>
+      <small>{t("tally")}</small>
+      {comparison &&
+        (comparison.excludedBefore > 0 || comparison.excludedAfter > 0) && (
+          <p>
+            {t("excluded", {
+              left: comparison.excludedBefore,
+              right: comparison.excludedAfter,
+            })}
+          </p>
+        )}
+      {comparison?.change === null && <p>{t("none")}</p>}
+      {gaps.length > 0 && (
+        <>
+          <h4>{t("gaps")}</h4>
+          {pageCard(gaps[0])}
+          {gaps.length > 1 && (
+            <details>
+              <summary>{t("more", { count: gaps.length - 1 })}</summary>
+              {gaps.slice(1).map(pageCard)}
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,150 @@
+.geo-lab .lab-row summary span {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  color: #365266;
+  margin-left: 8px;
+  font-weight: 500;
+}
+
+body {
+  margin: 0;
+}
+.geo-lab {
+  min-height: 100vh;
+  background: #f2f5fa;
+  color: #192a40;
+  line-height: 1.5;
+}
+.geo-lab main {
+  max-width: 1160px;
+  margin: auto;
+  padding: 30px;
+  display: grid;
+  gap: 18px;
+}
+.geo-lab :is(h1, h2, p, fieldset) {
+  margin: 0;
+}
+.geo-lab header {
+  display: grid;
+  gap: 8px;
+}
+.geo-lab h1 {
+  font-size: clamp(23px, 3vw, 32px);
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+}
+.geo-lab h2 {
+  font-size: 18px;
+  line-height: 1.45;
+}
+.geo-lab p {
+  color: #455971;
+  white-space: pre-wrap;
+}
+.geo-lab .lab-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.geo-lab .lab-toolbar :is(h2, label, .lab-badge) {
+  margin-right: auto;
+}
+.geo-lab .lab-badge {
+  color: #174888;
+  background: #dceafa;
+  padding: 4px 10px;
+  border-radius: 16px;
+}
+.geo-lab .lab-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.geo-lab .lab-panel {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  padding: 20px;
+  background: white;
+  border: 1px solid #dce3ee;
+  border-radius: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.geo-lab fieldset {
+  border: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.geo-lab label {
+  font-weight: 600;
+}
+.geo-lab :is(textarea, select) {
+  box-sizing: border-box;
+  max-width: 100%;
+  font: inherit;
+  color: inherit;
+  border: 1px solid #afbdcd;
+  background: white;
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+.geo-lab textarea {
+  resize: vertical;
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+.geo-lab summary {
+  cursor: pointer;
+  color: #105b95;
+  font-weight: 600;
+}
+.geo-lab .lab-row {
+  border-top: 1px solid #e2e8ef;
+  padding-top: 12px;
+}
+.geo-lab .lab-row article {
+  padding: 14px 0 0;
+}
+.geo-lab .lab-row .lab-columns {
+  margin-top: 6px;
+}
+.geo-lab .lab-row .lab-columns div {
+  background: #f3f6f9;
+  padding: 10px;
+  border-radius: 8px;
+}
+.geo-lab small {
+  color: #52627a;
+}
+@media (max-width: 820px) {
+  .geo-lab main {
+    padding: 14px;
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .geo-lab .lab-panel {
+    padding: 14px;
+  }
+  .geo-lab .lab-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .geo-lab .measurement-impact dl {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .geo-lab .measurement-impact dl div {
+    padding: 8px;
+  }
+  .geo-lab .measurement-impact dd {
+    font-size: 14px;
+  }
+  .geo-lab .measurement-impact dd span {
+    display: block;
+  }
+}
