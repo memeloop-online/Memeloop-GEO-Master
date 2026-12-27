@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
+import { PROMPT_VERSION } from "./ai-observation-parser.mjs";
 import { adapters as defaultAdapters } from "./adapters.mjs";
 import { createLinuxDesktopRuntime } from "./interactive-desktop.mjs";
 import { cleanupDiagnostic } from "./provider-conversation-cleanup.mjs";
@@ -814,7 +815,7 @@ export function createRunner(options = {}) {
                   const result = await observationAi.extract(
                     {
                       schema_version: 1,
-                      prompt_version: "geo.observation.extract.v6",
+                      prompt_version: PROMPT_VERSION,
                       capture_ticket: input.source_capture_ticket,
                       source_capture_id: sourceReceipt.capture_id,
                       source_sha256: sourceDigest,

@@ -62,8 +62,8 @@ const saved = (candidate = proposal, source = document) => {
     source_json,
     source_sha256: createHash("sha256").update(source_json).digest("hex"),
     candidate_json: JSON.stringify(candidate),
-    prompt_version: "geo.observation.extract.v6",
-    parser_version: "geo.observation.extract.v8",
+    prompt_version: "geo.observation.extract.v7",
+    parser_version: "geo.observation.extract.v9",
     protocol: { model: "synthetic", search_mode: "official_search" },
   };
 };
@@ -310,7 +310,7 @@ test("same live extraction saves source and extracts mentions once for arbitrary
     assert.equal(calls, 1);
     assert.equal(result.raw_answer, answer);
     assert.deepEqual(result.audit.mentions.items, items);
-    assert.equal(result.audit.prompt_version, "geo.observation.extract.v6");
+    assert.equal(result.audit.prompt_version, "geo.observation.extract.v7");
     assert.equal(
       JSON.parse(evidence[0].source_json).messages[0].answer,
       answer,

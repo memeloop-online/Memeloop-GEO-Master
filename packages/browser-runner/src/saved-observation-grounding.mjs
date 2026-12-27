@@ -3,6 +3,8 @@ import {
   extractionPrompt,
   observationDocument,
   parseExtractionJson,
+  PROMPT_VERSION,
+  PARSER_VERSION,
 } from "./ai-observation-parser.mjs";
 import {
   observationRejectionReason,
@@ -15,8 +17,6 @@ const MAX_CANDIDATE_BYTES = 150_000;
 const MAX_PROTOCOL_BYTES = 8192;
 const MAX_AUDIT_BYTES = 512_000;
 const MAX_PROMPT_BYTES = 1_500_000;
-const PROMPT_VERSION = "geo.observation.extract.v6";
-const PARSER_VERSION = "geo.observation.extract.v8";
 const object = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -173,12 +173,14 @@ export function groundSavedObservation(input) {
         },
       },
     };
-    // Optional mentions must not displace an answer or its recommendations.
-    if (
-      Buffer.byteLength(JSON.stringify(result.outcome.audit), "utf8") >
-      MAX_AUDIT_BYTES
-    )
-      delete result.outcome.audit.mentions;
+    for (const field of ["search_queries", "mentions"]) {
+      if (
+        Buffer.byteLength(JSON.stringify(result.outcome.audit), "utf8") <=
+        MAX_AUDIT_BYTES
+      )
+        return result;
+      delete result.outcome.audit[field];
+    }
     // Optional recommendations must not displace grounded answer provenance.
     // Retain the original proposal above; only the projected analysis is omitted.
     if (

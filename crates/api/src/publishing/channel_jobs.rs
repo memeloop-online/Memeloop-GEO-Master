@@ -781,7 +781,7 @@ impl AiBrowserSearchEvent {
             && self.request_question_sha256 == question_sha256
             && extraction_sha256(&self.request_question_sha256)
             && extraction_label(&self.extraction_model)
-            && self.extraction_prompt_version == "geo.observation.extract.v6"
+            && self.extraction_prompt_version == geo_domain::OBSERVATION_PROMPT_VERSION
             && extraction_sha256(&self.source_sha256))
         .then_some(self.observed_at)
     }

@@ -5,7 +5,12 @@ import {
   groundSavedObservation,
   prepareSavedObservation,
 } from "../src/saved-observation-grounding.mjs";
-import { extractionPrompt } from "../src/ai-observation-parser.mjs";
+import {
+  extractionPrompt,
+  observationDocument,
+} from "../src/ai-observation-parser.mjs";
+import { projectDeepseekSource } from "../src/deepseek-source-projection.mjs";
+import { validateAiObservation } from "../src/ai-observation-grounding.mjs";
 import { createRunnerServer } from "../src/server.mjs";
 
 const source = {
@@ -40,11 +45,103 @@ const request = (overrides = {}) => {
     source_sha256: digest(source_json),
     candidate_json: JSON.stringify(candidate),
     protocol: { model: "synthetic-model", search_mode: "official_search" },
-    prompt_version: "geo.observation.extract.v6",
-    parser_version: "geo.observation.extract.v8",
+    prompt_version: "geo.observation.extract.v7",
+    parser_version: "geo.observation.extract.v9",
     ...overrides,
   };
 };
+
+test("saved analysis retains only observed queries from the selected search evidence", () => {
+  const path = "/messages/0/tool/queries";
+  const source_json = JSON.stringify({
+    messages: [
+      {
+        ...source.messages[0],
+        tool: { queries: ["gauge precision", "rainfall gauge"] },
+      },
+    ],
+  });
+  const result = groundSavedObservation(
+    request({
+      source_json,
+      source_sha256: digest(source_json),
+      candidate_json: JSON.stringify({
+        ...candidate,
+        search_evidence: [...candidate.search_evidence, { path }],
+        search_queries: [
+          { path: `${path}/1` },
+          { path: `${path}/9` },
+          "inferred",
+        ],
+      }),
+    }),
+  );
+  assert.deepEqual(result.outcome.audit.search_queries, ["rainfall gauge"]);
+  assert.equal(
+    groundSavedObservation(request()).outcome.audit.search_queries,
+    undefined,
+  );
+});
+
+test("live and saved evidence agree across keyword blocks, snapshots and query updates", () => {
+  const { exchange, redaction } = projectDeepseekSource({
+    messages: [
+      {
+        data: {
+          v: {
+            response: {
+              fragments: [
+                { type: "REQUEST", queries: ["request only"] },
+                { type: "SEARCH", queries: ["gauge reviews"] },
+                { type: "RESPONSE", content: "Synthetic answer." },
+              ],
+              status: "FINISHED",
+            },
+          },
+        },
+      },
+      { data: { p: "response/fragments/1/queries", v: ["gauge tests"] } },
+      { data: { p: "response/fragments/0/queries", v: ["request update"] } },
+    ],
+  });
+  const document = observationDocument({
+    ...exchange,
+    source_redaction: redaction,
+  });
+  assert.doesNotMatch(JSON.stringify(document), /request only|request update/u);
+  document.messages.push({
+    block: { search: { keywords: ["gauge comparison"] } },
+  });
+  const paths = [
+    "/messages/0/data/v/response/fragments/1/queries",
+    "/messages/1/data/v",
+    "/messages/3/block/search/keywords",
+  ];
+  const selection = {
+    ...candidate,
+    answer_segments: [
+      { path: "/messages/0/data/v/response/fragments/2/content" },
+    ],
+    completion_evidence: [{ path: "/messages/0/data/v/response/status" }],
+    search_evidence: paths.map((path) => ({ path })),
+    search_queries: paths.map((path) => ({ path: `${path}/0` })),
+    citations: [],
+  };
+  const expected = ["gauge reviews", "gauge tests", "gauge comparison"];
+  assert.deepEqual(
+    validateAiObservation(document, selection).audit.search_queries,
+    expected,
+  );
+  const source_json = JSON.stringify(document);
+  const saved = groundSavedObservation(
+    request({
+      source_json,
+      source_sha256: digest(source_json),
+      candidate_json: JSON.stringify(selection),
+    }),
+  );
+  assert.deepEqual(saved.outcome.audit.search_queries, expected);
+});
 
 const recommendationAnswer =
   "First choice: Sample Air 300, because it is quiet. Also consider Example Bistro for dinner.";
@@ -81,8 +178,8 @@ function recommendationRequest(items = recommendationItems) {
       ...candidate,
       ...(items === undefined ? {} : { recommendations: items }),
     }),
-    prompt_version: "geo.observation.extract.v6",
-    parser_version: "geo.observation.extract.v8",
+    prompt_version: "geo.observation.extract.v7",
+    parser_version: "geo.observation.extract.v9",
   });
 }
 
@@ -317,6 +414,7 @@ test("empty and missing recommendation analysis remain distinct; historical vers
     ["geo.observation.extract.v3", "geo.observation.extract.v5"],
     ["geo.observation.extract.v4", "geo.observation.extract.v6"],
     ["geo.observation.extract.v5", "geo.observation.extract.v7"],
+    ["geo.observation.extract.v6", "geo.observation.extract.v8"],
   ]) {
     const historical = request({ prompt_version, parser_version });
     assert.equal(
@@ -365,8 +463,8 @@ test("saved prompt preparation reuses current prompt with exact saved indices an
   assert.deepEqual(result, {
     prompt: extractionPrompt(document),
     source_sha256: digest(source_json),
-    prompt_version: "geo.observation.extract.v6",
-    parser_version: "geo.observation.extract.v8",
+    prompt_version: "geo.observation.extract.v7",
+    parser_version: "geo.observation.extract.v9",
   });
   for (const key of ["rendered_text", "capture_status", "source_redaction"])
     assert.ok(
@@ -448,12 +546,12 @@ test("saved prompt preparation rejects malformed, oversized and unsupported inpu
 test("saved grounding requires both explicit current extraction versions", () => {
   for (const versions of [
     {},
-    { prompt_version: "geo.observation.extract.v6" },
-    { parser_version: "geo.observation.extract.v8" },
+    { prompt_version: "geo.observation.extract.v7" },
+    { parser_version: "geo.observation.extract.v9" },
     { prompt_version: null, parser_version: null },
     {
       prompt_version: "geo.observation.extract.v3",
-      parser_version: "geo.observation.extract.v8",
+      parser_version: "geo.observation.extract.v9",
     },
   ]) {
     const input = request();

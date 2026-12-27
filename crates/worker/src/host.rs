@@ -3064,6 +3064,8 @@ pub struct MeasurementTargetStatus {
     pub analysis_provenance: Option<geo_domain::SavedAnalysisProvenance>,
     pub recommendations: Option<serde_json::Value>,
     pub mentions: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub search_queries: Vec<String>,
     /// Exact saved answer when it fits in the bounded tool response.
     /// Otherwise the target ID points to the full scoped result detail.
     pub answer: Option<String>,
@@ -3101,7 +3103,9 @@ impl MeasurementPlanStatus {
                     || !target.citations.is_empty() && !target.citations_available
                     || target.citations.len() > 50
                     || target.citations.iter().any(|url| url.len() > 2048)
-                    || (target.recommendations.is_some() || target.mentions.is_some())
+                    || (target.recommendations.is_some()
+                        || target.mentions.is_some()
+                        || !target.search_queries.is_empty())
                         && target.analysis_provenance.is_none()
                     || target.analysis_provenance.is_some() && target.outcome_status.is_none()
                     || (target.answer_available
@@ -5174,6 +5178,7 @@ mod tests {
                 }),
             }),
             recommendations: Some(serde_json::json!({"items": [{"name": "Synthetic item"}]})),
+            search_queries: vec!["synthetic comparison".into()],
             mentions: Some(serde_json::json!({
                 "version":"geo.mentions.v1","status":"verified","coverage":"complete","items":[]
             })),
@@ -5185,6 +5190,7 @@ mod tests {
         heldout.conditions.question = "heldout-report-canary".into();
         heldout.recommendations = Some(serde_json::json!({"name": "heldout-report-canary"}));
         heldout.mentions = Some(serde_json::json!({"name": "heldout-report-canary"}));
+        heldout.search_queries = vec!["heldout-report-canary".into()];
         let preview = geo_domain::preview_measurement_period(
             &scope,
             &window,
@@ -5269,6 +5275,10 @@ mod tests {
             assert_eq!(
                 result["samples"][0]["mentions"],
                 serde_json::to_value(&sample.mentions).unwrap()
+            );
+            assert_eq!(
+                result["samples"][0]["search_queries"],
+                serde_json::json!(["synthetic comparison"])
             );
             assert_eq!(result["omitted_sample_details"], 1);
             assert_eq!(result["coverage"]["planned"], 2);
@@ -5488,6 +5498,7 @@ mod tests {
                 analysis_provenance: None,
                 recommendations: None,
                 mentions: None,
+                search_queries: vec![],
                 answer: None,
                 answer_available: false,
                 citations: vec![],
@@ -5554,8 +5565,8 @@ mod tests {
                 analyzed_at: Utc::now(),
                 actual_model: "synthetic-extractor".into(),
                 config_revision: Some(1),
-                prompt_version: "geo.observation.extract.v6".into(),
-                parser_version: "geo.observation.extract.v8".into(),
+                prompt_version: "geo.observation.extract.v7".into(),
+                parser_version: "geo.observation.extract.v9".into(),
             });
         let encoded = serde_json::to_value(&evidence_pointer).unwrap();
         validate_recorded_return(HostOp::MeasurementPlanRead, &scope, &request, &encoded).unwrap();
