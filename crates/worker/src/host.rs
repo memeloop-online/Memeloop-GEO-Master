@@ -2907,6 +2907,8 @@ pub struct QuestionDiscoveryItem {
     /// its version. Only optimization text may be used as model input.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub optimization_text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_entities: Option<Vec<geo_domain::QuestionSubject>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3183,7 +3185,7 @@ impl QuestionDiscoveryPage {
                     || item.reference.question_revision_id.is_nil()
                     || match item.purpose {
                         geo_domain::QuestionPurpose::FrozenEvaluation => {
-                            item.optimization_text.is_some()
+                            item.optimization_text.is_some() || item.named_entities.is_some()
                         }
                         geo_domain::QuestionPurpose::Optimization => {
                             item.optimization_text.as_ref().is_none_or(|text| {
@@ -5926,6 +5928,7 @@ mod tests {
                 },
                 purpose: geo_domain::QuestionPurpose::FrozenEvaluation,
                 optimization_text: None,
+                named_entities: None,
             }],
             next_cursor: None,
         };
@@ -5935,6 +5938,9 @@ mod tests {
                 .unwrap()
                 .contains("optimization_text")
         );
+        page.questions[0].named_entities = Some(vec![]);
+        assert!(page.validate_for(&request).is_err());
+        page.questions[0].named_entities = None;
         page.questions[0].optimization_text = Some("HELDOUT_CANARY".into());
         assert!(page.validate_for(&request).is_err());
     }

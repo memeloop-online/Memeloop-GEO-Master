@@ -29,6 +29,7 @@ import {
   type QuestionSetVersion,
 } from "../api/questions";
 import { EmptyState, ErrorState, LoadingState } from "../components/AsyncState";
+import { QuestionSubjects, subjectKinds } from "../components/QuestionSubjects";
 import { CitationInsightsPanel } from "./CitationInsightsPanel";
 import { StandaloneMeasurementPanel } from "./StandaloneMeasurementPanel";
 import { SerpMeasurementPanel } from "./SerpMeasurementPanel";
@@ -62,6 +63,14 @@ const isEditableQuestion = (value: unknown): value is EditableQuestion =>
   (value.question_id === undefined || typeof value.question_id === "string") &&
   typeof value.text === "string" &&
   typeof value.intent === "string" &&
+  (value.named_entities === undefined ||
+    (Array.isArray(value.named_entities) &&
+      value.named_entities.every(
+        (subject) =>
+          isRecord(subject) &&
+          typeof subject.name === "string" &&
+          subjectKinds.some((kind) => kind === subject.kind),
+      ))) &&
   typeof value.market === "string" &&
   typeof value.language === "string" &&
   Array.isArray(value.product_refs) &&
@@ -120,6 +129,7 @@ const editableFrom = (version: QuestionSetVersion): EditableQuestion[] =>
     localId: question.question_id,
     text: question.text,
     intent: question.intent,
+    named_entities: question.named_entities,
     product_refs: question.product_refs,
     market: question.market,
     language: question.language,
@@ -641,6 +651,10 @@ export function QuestionSetsPage() {
                         })}{" "}
                         · {t("questionWeight", { value: item.weight })}
                       </p>
+                      <QuestionSubjects
+                        text={item.text}
+                        value={item.named_entities}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -673,7 +687,10 @@ export function QuestionSetsPage() {
                           <Textarea
                             value={item.text}
                             onChange={(_, data) =>
-                              patchDraft(item.localId, { text: data.value })
+                              patchDraft(item.localId, {
+                                text: data.value,
+                                named_entities: undefined,
+                              })
                             }
                           />
                         </Field>
@@ -683,6 +700,13 @@ export function QuestionSetsPage() {
                           >
                             {t("moreSettings")}
                           </summary>
+                          <QuestionSubjects
+                            text={item.text}
+                            value={item.named_entities}
+                            onChange={(named_entities) =>
+                              patchDraft(item.localId, { named_entities })
+                            }
+                          />
                           <div className="question-sets-secondary-fields">
                             <Field
                               label={t("editIntent", { number: index + 1 })}

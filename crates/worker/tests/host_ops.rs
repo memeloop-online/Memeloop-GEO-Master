@@ -158,6 +158,7 @@ impl HostOps for FakeHostOps {
                 },
                 purpose: geo_domain::QuestionPurpose::FrozenEvaluation,
                 optimization_text: None,
+                named_entities: None,
             }],
             next_cursor: None,
         };

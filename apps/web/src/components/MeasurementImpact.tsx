@@ -11,6 +11,7 @@ import {
   visibility,
   type Opportunity,
   type PageEvidence,
+  type SubjectsOf,
 } from "./impactMetrics";
 import "../i18n/measurementImpact";
 import { TrackedComparison } from "./TrackedComparison";
@@ -31,6 +32,7 @@ export function MeasurementImpact({
   followUp,
   questionSource,
   intentOf,
+  subjectsOf,
   organic,
   baselineOrganic,
   simulation = false,
@@ -42,14 +44,19 @@ export function MeasurementImpact({
   followUp?: (evidence: PageEvidence) => ReactNode;
   questionSource?: (sample: MeasurementPeriodSample) => ReactNode;
   intentOf?: (sample: MeasurementPeriodSample) => string | undefined;
+  subjectsOf?: SubjectsOf;
   organic?: MeasurementPeriodSearchSample[];
   baselineOrganic?: MeasurementPeriodSearchSample[];
   simulation?: boolean;
 }) {
   const { t, i18n } = useTranslation("measurementImpact");
   const nextPage = useRef<HTMLElement>(null);
-  const comparison = baseline && compareMeasurements(baseline, samples, target);
-  const current = comparison?.right ?? visibility(samples, target);
+  const comparison =
+    baseline && compareMeasurements(baseline, samples, target, subjectsOf);
+  const current = comparison?.right ?? visibility(samples, target, subjectsOf);
+  const showGroups =
+    current.hasNamedQuestions ||
+    (current.withoutName.valid > 0 && current.unclassified > 0);
   const previous = comparison?.left;
   const percent = new Intl.NumberFormat(i18n.language, {
     style: "percent",
@@ -68,8 +75,7 @@ export function MeasurementImpact({
   const metric = (
     key: "recommended" | "first" | "cited" | "withoutName" | "withName",
   ) => {
-    const label =
-      key === "recommended" && current.hasNamedQuestions ? "overall" : key;
+    const label = key === "recommended" && showGroups ? "overall" : key;
     const display = (score: typeof current) => {
       if (key === "withoutName" || key === "withName")
         return rate(score[key].recommended, score[key].valid);
@@ -112,13 +118,13 @@ export function MeasurementImpact({
             className="impact-change"
             data-direction={Math.sign(comparison.change)}
           >
-            {current.hasNamedQuestions && `${t("overall")} `}
+            {showGroups && `${t("overall")} `}
             {t("pp", { value: points.format(comparison.change) })}
           </strong>
         )}
       </div>
       {comparison && <small>{t("order")}</small>}
-      {current.hasNamedQuestions && (
+      {showGroups && (
         <>
           <dl className="impact-question-rates">
             {metric("withoutName")}
@@ -126,6 +132,9 @@ export function MeasurementImpact({
           </dl>
           <small>{t("questionGrouping")}</small>
         </>
+      )}
+      {subjectsOf && current.unclassified > 0 && (
+        <small>{t("unclassified", { count: current.unclassified })}</small>
       )}
       <dl>
         {metric("recommended")}

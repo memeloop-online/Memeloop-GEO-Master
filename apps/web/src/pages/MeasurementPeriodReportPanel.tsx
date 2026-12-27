@@ -867,6 +867,9 @@ export function MeasurementPeriodReportPanel({
                   intentOf={(sample) =>
                     measuredQuestion(sample.question_binding)?.intent
                   }
+                  subjectsOf={(sample) =>
+                    measuredQuestion(sample.question_binding)?.named_entities
+                  }
                   followUp={(page) => (
                     <ReportPageAction
                       tenantId={tenantId}

@@ -1,6 +1,7 @@
 import type { MeasurementPeriodSample as Sample } from "../api/measurementReports";
 import { isMeasurementFocus } from "../api/measurementFocus";
 import type { MeasurementTarget } from "../api/projects";
+import type { QuestionSubject } from "../api/questions";
 import {
   decodeVerifiedRecommendations,
   type RecommendationItem,
@@ -31,24 +32,28 @@ export function recommendationEvidence(sample: Sample) {
   }));
 }
 
-export function visibility(samples: Sample[], target: MeasurementTarget) {
-  const normalize = (text: string) =>
-    text.normalize("NFKC").toLowerCase().trim();
-  const names = [target.name, ...target.aliases].map(normalize).filter(Boolean);
-  const answers = samples.map((sample) => {
-    const question = normalize(sample.conditions.question);
-    return {
-      items: recommendationEvidence(sample),
-      named: names.some((name) => question.includes(name)),
-    };
-  });
+export type SubjectsOf = (sample: Sample) => QuestionSubject[] | undefined;
+
+export function visibility(
+  samples: Sample[],
+  target: MeasurementTarget,
+  subjectsOf?: SubjectsOf,
+) {
+  const answers = samples.map((sample) => ({
+    items: recommendationEvidence(sample),
+    named: subjectsOf?.(sample)?.some((subject) =>
+      isMeasurementFocus(subject, [target]),
+    ),
+  }));
   const frequency = recommendationFrequency(answers, target);
-  const named = answers.filter((answer) => answer.named);
-  const withName = recommendationFrequency(named, target);
-  const withoutName = {
-    valid: frequency.valid - withName.valid,
-    recommended: frequency.recommended - withName.recommended,
-  };
+  const withName = recommendationFrequency(
+    answers.filter((a) => a.named),
+    target,
+  );
+  const withoutName = recommendationFrequency(
+    answers.filter((a) => a.named === false),
+    target,
+  );
   const cited = answers.filter(({ items }) =>
     items?.some(
       (item) => isMeasurementFocus(item, [target]) && item.citation_urls.length,
@@ -58,7 +63,8 @@ export function visibility(samples: Sample[], target: MeasurementTarget) {
     ...frequency,
     cited,
     first: frequency.ranks.get(1) ?? 0,
-    hasNamedQuestions: named.length > 0,
+    unclassified: frequency.valid - withName.valid - withoutName.valid,
+    hasNamedQuestions: withName.valid > 0,
     withName,
     withoutName,
   };
@@ -145,6 +151,7 @@ export function compareMeasurements(
   before: Sample[],
   after: Sample[],
   target: MeasurementTarget,
+  subjectsOf?: SubjectsOf,
 ) {
   const original = index(before);
   const matched = [];
@@ -194,10 +201,12 @@ export function compareMeasurements(
   const left = visibility(
     pairs.map((row) => row.previous),
     target,
+    subjectsOf,
   );
   const right = visibility(
     pairs.map((row) => row.current),
     target,
+    subjectsOf,
   );
   return {
     matched,

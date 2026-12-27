@@ -46,6 +46,7 @@ fn draft(number: u32) -> QuestionDraft {
         question_id: None,
         text: format!("What does example feature {number} do?"),
         intent: "informational".into(),
+        named_entities: None,
         product_refs: vec![],
         market: "global".into(),
         language: "en".into(),
@@ -149,6 +150,10 @@ async fn question_versions_registry_aliases_and_restart_are_scoped() {
     let edit = QuestionDraft {
         question_id: Some(original.question_id),
         text: "What does the revised example feature do?".into(),
+        named_entities: Some(vec![geo_domain::QuestionSubject {
+            name: "example".into(),
+            kind: geo_domain::MeasurementTargetKind::Service,
+        }]),
         ..draft(0)
     };
     let revise = ReviseQuestionSet {
@@ -160,6 +165,7 @@ async fn question_versions_registry_aliases_and_restart_are_scoped() {
                 question_id: Some(question.question_id),
                 text: question.text.clone(),
                 intent: question.intent.clone(),
+                named_entities: question.named_entities.clone(),
                 product_refs: question.product_refs.clone(),
                 market: question.market.clone(),
                 language: question.language.clone(),
@@ -178,6 +184,11 @@ async fn question_versions_registry_aliases_and_restart_are_scoped() {
     assert_eq!(revised.questions[0].purpose, original.purpose);
     assert_ne!(revised.questions[0].id, original.id);
     let restarted = PgQuestionRepository::from_database(&database);
+    let reread = restarted
+        .get_version(&scope, first.question_set_id, revised.id)
+        .await
+        .unwrap();
+    assert_eq!(reread.questions[0].named_entities, edit.named_entities);
     assert_eq!(
         restarted
             .revise_set(&scope, first.question_set_id, revise.clone())

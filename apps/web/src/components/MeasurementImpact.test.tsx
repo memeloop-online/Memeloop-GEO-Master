@@ -330,8 +330,15 @@ it("leads with questions without the name only when the report includes named qu
   expect(screen.queryByText("主动推荐率")).toBeNull();
 
   const mixed = [named, second];
+  const subjectsOf = (sample: typeof first) =>
+    sample === named ? [target] : [];
   view.rerender(
-    <MeasurementImpact target={target} samples={mixed} baseline={mixed} />,
+    <MeasurementImpact
+      target={target}
+      samples={mixed}
+      baseline={mixed}
+      subjectsOf={subjectsOf}
+    />,
   );
   expect(screen.getAllByRole("term")[0]).toHaveTextContent("主动推荐率");
   expect(screen.getByText("点名后的推荐率")).toBeInTheDocument();
@@ -339,9 +346,29 @@ it("leads with questions without the name only when the report includes named qu
   expect(screen.getByText("总推荐率").nextElementSibling).toHaveTextContent(
     "100% (2/2) → 100% (2/2)",
   );
-  view.rerender(<MeasurementImpact target={target} samples={[named]} />);
+  view.rerender(
+    <MeasurementImpact
+      target={target}
+      samples={[named]}
+      subjectsOf={subjectsOf}
+    />,
+  );
   expect(screen.getByText("主动推荐率").nextElementSibling).toHaveTextContent(
     "—",
+  );
+  view.rerender(
+    <MeasurementImpact
+      target={target}
+      samples={mixed}
+      subjectsOf={(sample) => (sample === second ? [] : undefined)}
+    />,
+  );
+  expect(screen.getByText(/1 份回答的提问对象待判断/)).toBeVisible();
+  expect(screen.getByText("主动推荐率").nextElementSibling).toHaveTextContent(
+    "100% (1/1)",
+  );
+  expect(screen.getByText("总推荐率").nextElementSibling).toHaveTextContent(
+    "100% (2/2)",
   );
 });
 

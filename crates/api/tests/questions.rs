@@ -85,6 +85,7 @@ fn draft(text: &str) -> QuestionDraft {
         question_id: None,
         text: text.into(),
         intent: "research".into(),
+        named_entities: None,
         product_refs: vec![],
         market: "CN".into(),
         language: "en".into(),

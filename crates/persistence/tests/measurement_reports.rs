@@ -299,6 +299,7 @@ async fn cycle_free_reports_freeze_concurrent_create_correction_and_restart() {
             question_id: None,
             text: "Synthetic question".into(),
             intent: "learn".into(),
+            named_entities: None,
             product_refs: vec![],
             market: "generic".into(),
             language: "en".into(),

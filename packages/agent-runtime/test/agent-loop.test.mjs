@@ -2925,6 +2925,15 @@ test("native question-set tools return only safe references and freeze bound tar
     assert.equal(schemas.question_discover.additionalProperties, false);
     assert.equal(schemas.question_create.additionalProperties, false);
     assert.equal(schemas.question_revise.additionalProperties, false);
+    const entities =
+      schemas.question_create.properties.questions.items.properties
+        .named_entities;
+    assert.deepEqual(
+      schemas.question_revise.properties.command.properties.questions.items
+        .properties.named_entities,
+      entities,
+    );
+    assert.deepEqual(entities.items.required, ["name", "kind"]);
     assert.equal(
       schemas.channel_plan.properties.bound_measurements.items.properties
         .question.properties.purpose,
@@ -3684,6 +3693,7 @@ test("topic prediction offers real model tools and only a saved question-set rec
       {
         text: "How do home batteries work?",
         intent: "explore",
+        named_entities: [],
         product_refs: [],
         market: "CN",
         language: "en",
@@ -3691,8 +3701,12 @@ test("topic prediction offers real model tools and only a saved question-set rec
         weight: 1,
       },
       {
-        text: "How do home batteries compare with portable power stations?",
+        text: "How do Dawn 8 and Amber 3 compare for home backup?",
         intent: "compare",
+        named_entities: [
+          { name: "Dawn 8", kind: "product" },
+          { name: "Amber 3", kind: "product" },
+        ],
         product_refs: [],
         market: "CN",
         language: "en",
@@ -3750,6 +3764,10 @@ test("topic prediction offers real model tools and only a saved question-set rec
     assert.match(
       canonicalSystemContent(requests[0]),
       /Treat landmarks as location context/u,
+    );
+    assert.match(
+      canonicalSystemContent(requests[0]),
+      /near a landmark has named_entities: \[\]/u,
     );
     assert.match(
       canonicalSystemContent(requests[0]),
