@@ -1311,10 +1311,11 @@ describe("P00 AI workbench routing", () => {
     const open = screen.getByRole("button", { name: "用样例试一次复测" });
     open.focus();
     await user.keyboard("{Enter}");
+    const page = await screen.findByLabelText("官网介绍");
+    await user.click(page);
     const surface = await screen.findByRole("dialog");
     const dialog = within(surface);
-    const page = await dialog.findByLabelText("官网介绍");
-    await user.click(page);
+    expect(dialog.getByLabelText("官网介绍")).toBe(page);
     expect(page).toHaveFocus();
     const files = [new File(["sample"], "sample.png", { type: "image/png" })];
     fireEvent.paste(page, { clipboardData: { files } });
@@ -1331,8 +1332,10 @@ describe("P00 AI workbench routing", () => {
     );
     expect(screen.queryByText(/sample\.png/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "用样例试一次复测" }));
+    const listing = await screen.findByLabelText("第三方目录");
+    await user.click(listing);
     const again = within(await screen.findByRole("dialog"));
-    await user.click(await again.findByLabelText("第三方目录"));
+    expect(again.getByLabelText("第三方目录")).toHaveFocus();
     expect(
       await again.findAllByRole("button", { name: "补入缺少的事实" }),
     ).toHaveLength(2);
