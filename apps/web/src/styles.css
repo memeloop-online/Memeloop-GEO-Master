@@ -161,12 +161,15 @@ input {
 }
 .project-switcher > span:not([class]) {
   display: grid;
+  min-width: 0;
   line-height: 1.2;
 }
-.project-switcher b {
+.project-switcher :is(b, small) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.project-switcher b {
   font-weight: 600;
 }
 .project-switcher small {
@@ -1045,9 +1048,14 @@ input {
     box-shadow: 4px 0 16px rgb(0 0 0 / 15%);
   }
   .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
     padding: 0 12px;
   }
-  .project-switcher {
+  .topbar .project-switcher {
+    width: 100%;
+    min-width: 0;
     max-width: 220px;
   }
   .topbar-actions > button {
