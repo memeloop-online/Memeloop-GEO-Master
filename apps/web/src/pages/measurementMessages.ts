@@ -348,7 +348,8 @@ const en = {
   versionDetails: "Question set version details",
   versionSummary:
     "Optimization: {{optimization}} · Evaluation: {{evaluation}} · Created {{createdAt}}",
-  evaluationOnly: "All questions in this version are for independent evaluation.",
+  evaluationOnly:
+    "All questions in this version are for independent evaluation.",
   historicalVersion:
     "Viewing a previous version. Select the current version to edit.",
   questionIntent: "Intent: {{value}}",
