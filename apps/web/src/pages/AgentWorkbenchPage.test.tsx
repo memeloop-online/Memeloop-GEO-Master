@@ -1311,7 +1311,8 @@ describe("P00 AI workbench routing", () => {
     const open = screen.getByRole("button", { name: "用样例试一次复测" });
     open.focus();
     await user.keyboard("{Enter}");
-    const dialog = within(await screen.findByRole("dialog"));
+    const surface = await screen.findByRole("dialog");
+    const dialog = within(surface);
     const page = await dialog.findByLabelText("官网介绍");
     await user.click(page);
     expect(page).toHaveFocus();
@@ -1324,12 +1325,12 @@ describe("P00 AI workbench routing", () => {
     expect(await dialog.findByText("+66.7 个百分点")).toBeVisible();
     expect(dialog.getByRole("heading", { name: "演练结果" })).toHaveFocus();
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(surface).not.toBeInTheDocument());
     expect(screen.getByLabelText("输入任务")).toHaveValue(
       "顾客能搜到我的店吗？",
     );
     expect(screen.queryByText(/sample\.png/)).toBeNull();
-    await user.click(open);
+    await user.click(screen.getByRole("button", { name: "用样例试一次复测" }));
     const again = within(await screen.findByRole("dialog"));
     await user.click(await again.findByLabelText("第三方目录"));
     expect(
