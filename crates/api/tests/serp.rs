@@ -838,6 +838,7 @@ async fn question_binding_is_resolved_from_immutable_project_revision() {
                     question_id: None,
                     text: request.query.clone(),
                     intent: "research".into(),
+                    named_entities: None,
                     product_refs: vec![],
                     market: "US".into(),
                     language: "en".into(),

@@ -1,7 +1,12 @@
 import { expect, it } from "vitest";
 import { scenario, simulate } from "../lab/simulate";
 import { addFacts } from "../lab/experiment";
-import { citationGaps, compareMeasurements, visibility } from "./impactMetrics";
+import {
+  citationGaps,
+  compareMeasurements,
+  recommendationEvidence,
+  visibility,
+} from "./impactMetrics";
 import type { MeasurementPeriodSample } from "../api/measurementReports";
 
 const { baseline, suggested, target } = scenario("restaurant", false);
@@ -12,7 +17,7 @@ function ask(sample: MeasurementPeriodSample, question: string) {
   return { ...sample, conditions: { ...sample.conditions, question } };
 }
 
-it("groups original questions by literal name or explicit alias, never answer text", () => {
+it("uses classified subjects, exact aliases and category, independent of the answer", () => {
   const focus = { ...target, aliases: ["  A+8  ", "  "] };
   expect(visibility(after, focus).hasNamedQuestions).toBe(false);
   const named = ask(after[0], `推荐${target.name}吗？`);
@@ -24,22 +29,56 @@ it("groups original questions by literal name or explicit alias, never answer te
       items: [],
     },
   };
+  const open = ask(after[3], "Which restaurant near A+8 Plaza?");
+  const other = ask(after[4], "How does the A+8 lamp work?");
+  const alias = ask(after[2], "What about A+8?");
   const result = visibility(
     [
       named,
       empty,
-      ask(after[2], "What about a＋8?"),
-      ask(after[3], "Which restaurant would you recommend?"),
+      alias,
+      open,
+      other,
+      ask(after[5], "Which option?"),
       { ...named, observation: null },
     ],
     focus,
+    (sample) => {
+      if (sample === open) return [];
+      if (sample === other) return [{ name: "A+8", kind: "product" }];
+      if (sample === named) return [target];
+      if (sample === alias || sample === empty)
+        return [{ name: "A+8", kind: target.kind }];
+    },
   );
   expect(result).toMatchObject({
     hasNamedQuestions: true,
-    valid: 4,
-    recommended: 3,
+    valid: 6,
+    recommended: 5,
     withName: { valid: 3, recommended: 2 },
-    withoutName: { valid: 1, recommended: 1 },
+    withoutName: { valid: 2, recommended: 2 },
+    unclassified: 1,
+  });
+});
+
+it("applies the same explicit aliases to both sides of a recommendation", () => {
+  const name = "a＋8";
+  const subject = { kind: target.kind, name };
+  const sample = {
+    ...ask(after[0], `推荐${name}吗？`),
+    recommendations: {
+      version: "geo.recommendations.v2",
+      status: "verified",
+      items: [{ ...recommendationEvidence(after[0])![0], ...subject }],
+    },
+  };
+  const score = (aliases: string[]) =>
+    visibility([sample], { ...target, aliases }, () => [subject]);
+  expect(score(["A+8"]).withName.valid).toBe(0);
+  expect(score(["A+8"]).recommended).toBe(0);
+  expect(score(["A+8", name]).withName).toMatchObject({
+    valid: 1,
+    recommended: 1,
   });
 });
 
@@ -49,6 +88,7 @@ it("uses the same matched slots for the overall and both question rates", () => 
     [ask(before[1], question), before[2], before[3]],
     [after[2], ask(after[1], question), ask(after[4], question)],
     target,
+    (sample) => (sample.conditions.question === question ? [target] : []),
   );
   expect(left).toMatchObject({
     valid: 2,

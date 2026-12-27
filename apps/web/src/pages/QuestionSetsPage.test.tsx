@@ -1021,6 +1021,29 @@ describe("P13 versioned question sets", () => {
     );
   });
 
+  it("recovers the saved version when a draft contains invalid subjects", async () => {
+    sessionStorage.setItem(
+      "measurement-drafts:user-1:operator-1:tenant-1:project-1",
+      JSON.stringify({
+        drafts: {
+          "set-1": {
+            baseVersionId: version.id,
+            key: crypto.randomUUID(),
+            name: version.name,
+            questions: [
+              { ...version.questions[0], localId: "q", named_entities: [null] },
+            ],
+          },
+        },
+      }),
+    );
+    mockApi({ existing: true });
+    renderPage("/app/tenant-1/project-1/measurement?tab=sets&set=set-1");
+    expect(
+      await screen.findByRole("button", { name: "基于当前版本修订" }),
+    ).toBeVisible();
+  });
+
   it("discards malformed stored drafts without breaking measurement or editing", async () => {
     sessionStorage.setItem(
       "measurement-drafts:user-1:operator-1:tenant-1:project-1",

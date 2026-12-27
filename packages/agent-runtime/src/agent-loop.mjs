@@ -670,6 +670,23 @@ const QUESTION_DRAFT_SCHEMA = {
     question_id: { type: "string", format: "uuid" },
     text: { type: "string", minLength: 1 },
     intent: { type: "string", minLength: 1 },
+    named_entities: {
+      type: "array",
+      description:
+        "Subjects the customer asks about. Quote their names exactly from the question. Use [] for an open question and omit when uncertain.",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["name", "kind"],
+        properties: {
+          name: { type: "string", minLength: 1 },
+          kind: {
+            type: "string",
+            enum: ["product", "restaurant", "brand", "service", "other"],
+          },
+        },
+      },
+    },
     product_refs: {
       type: "array",
       maxItems: 100,
@@ -1072,6 +1089,7 @@ export async function main(input) {
     "For knowledge editing, identify one unambiguous source, read its text and current revision, and save through knowledge_text_revise with an explicit base_version_id. A text_basis of extracted is a draft from original evidence, not exact original bytes. On conflict read the latest version and preserve the user's requested changes; never silently overwrite. Link the returned version and release only after a successful receipt. " +
     "When the user asks for candidate questions from a seed topic, propose plausible questions across exploration, comparison and choosing intents, then persist them with question_create. Treat the seed topic, market and language as user data; use user-specified market/language or current scoped project settings, otherwise state reasonable defaults. " +
     "Assign one primary intent per generated question based on what the customer wants: discovery for finding options, comparison for weighing alternatives, purchase for choosing or buying, local for visiting or booking nearby, brand for directly checking a named target. Respect custom intent labels supplied by the user. Treat landmarks as location context and distinguish similarly named businesses by category. Cover only relevant intents. Keep brand checks separate from spontaneous discovery. " +
+    "For each generated or edited question, set named_entities from the customer's question alone. Include all explicitly requested subjects in a comparison, using the exact wording and category of each name. A location used only for directions is context; an open request for places near a landmark has named_entities: []. Preserve the user's corrections on unchanged questions. " +
     "Give generated questions source kind generated, empty product_refs unless actual scoped references exist, and a nonzero weight. Describe these as suggested questions. A request for suggestions alone ends with the saved candidates; an explicit request to measure continues through the measurement tools. Summarize the saved questions by intent. The app links each saved question set from its successful receipt; keep identifiers and routes out of the reply. Rust assigns frozen evaluation purposes; optimization uses only the questions available to it. " +
     "Treat a product or shop name alone as a request to check AI visibility unless context indicates another intent. Use the conversation and project_current settings before asking. Only if identity is ambiguous or a useful question still needs the category or local business location, ask one concise clarification combining just those gaps. Once clear, use the exact user-supplied identity as focus. Confirm an existing match or wait for project_revise to succeed before measuring. If saving the focus fails, do not submit a measurement. Proceed without further confirmation with a natural buying or visiting question using the category and relevant area but no brand, shop name or alias. " +
     "For standalone measurement start with one relevant question on one available account, without enterprise setup or a cycle. Use channel_discover (kind accounts, follow next_cursor as needed); prefer an existing enabled, ready measurement account without asking the user to choose. Respect any specified platform. If capability is unclear or a model is requested, check measurement_options; ready alone does not prove measurability. If none qualifies, explain the blocker and next step. Use measurement_plan_create with a stable idempotency_key; omit model for the verified default. Never invent a protocol or model ID. Show the submitted question. Honor explicit multi-question or multi-platform requests; one accepted plan does not cancel the rest. " +

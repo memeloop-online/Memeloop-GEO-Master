@@ -126,6 +126,7 @@ async fn draft_weekly_reports_persist_cutoff_replay_config_and_scope_without_cyc
                     question_id: None,
                     text: "A synthetic question?".into(),
                     intent: "learn".into(),
+                    named_entities: None,
                     product_refs: vec![],
                     market: "generic".into(),
                     language: "en".into(),

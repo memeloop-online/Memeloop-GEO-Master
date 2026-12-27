@@ -1,4 +1,7 @@
 import { createIdempotencyKey, apiFetch } from "./client";
+import type { MeasurementTarget } from "./projects";
+
+export type QuestionSubject = Pick<MeasurementTarget, "name" | "kind">;
 
 export type QuestionPurpose = "optimization" | "frozen_evaluation";
 export type QuestionSourceKind =
@@ -8,6 +11,7 @@ export interface QuestionDraft {
   question_id?: string;
   text: string;
   intent: string;
+  named_entities?: QuestionSubject[];
   product_refs: string[];
   market: string;
   language: string;

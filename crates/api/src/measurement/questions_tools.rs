@@ -82,16 +82,23 @@ impl QuestionToolService for AppState {
                 .min(version.questions.len());
             result.questions = version.questions[after..end]
                 .iter()
-                .map(|revision| QuestionDiscoveryItem {
-                    reference: QuestionReference {
-                        question_set_id: set_id,
-                        question_set_version_id: version_id,
-                        question_id: revision.question_id,
-                        question_revision_id: revision.id,
-                    },
-                    purpose: revision.purpose,
-                    optimization_text: (revision.purpose == QuestionPurpose::Optimization)
-                        .then(|| revision.text.clone()),
+                .map(|revision| {
+                    let visible = revision.purpose == QuestionPurpose::Optimization;
+                    QuestionDiscoveryItem {
+                        reference: QuestionReference {
+                            question_set_id: set_id,
+                            question_set_version_id: version_id,
+                            question_id: revision.question_id,
+                            question_revision_id: revision.id,
+                        },
+                        purpose: revision.purpose,
+                        optimization_text: visible.then(|| revision.text.clone()),
+                        named_entities: revision
+                            .named_entities
+                            .as_ref()
+                            .filter(|_| visible)
+                            .cloned(),
+                    }
                 })
                 .collect();
             result.next_cursor = (end < version.questions.len()).then(|| end.to_string());

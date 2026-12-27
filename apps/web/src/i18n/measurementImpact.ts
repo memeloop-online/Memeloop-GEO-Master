@@ -46,7 +46,9 @@ const messages = {
       "提及率和态度按完整识别提及对象的回答统计，每份回答对每个对象计一次。",
     withoutName: "主动推荐率",
     withName: "点名后的推荐率",
-    questionGrouping: "提问中出现名称或别名算点名，其余问题用来衡量主动推荐。",
+    questionGrouping:
+      "点名指顾客直接询问或比较该对象。仅用作地标的名称按开放提问统计。",
+    unclassified: "{{count}} 份回答的提问对象待判断，已计入总推荐率。",
     first: "明确排名中居首",
     cited: "推荐附带引用",
     citationChanges: "哪些页面的引用变了？",
@@ -165,7 +167,9 @@ const messages = {
     withoutName: "Unprompted recommendation rate",
     withName: "Recommendation rate when named",
     questionGrouping:
-      "Questions that mention the name or an alias count as named. The rest measure unprompted recommendations.",
+      "Named questions ask about or compare this option. A name used only as a landmark counts as an open question.",
+    unclassified:
+      "Answers awaiting question classification: {{count}}. Included in the overall rate.",
     first: "First among ranked answers",
     cited: "Cited recommendations",
     citationChanges: "Which pages gained or lost citations?",

@@ -50,6 +50,14 @@ pub struct QuestionSource {
     pub reference_id: Option<Uuid>,
 }
 
+/// A subject the customer asks about, quoted directly from their question.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct QuestionSubject {
+    pub name: String,
+    pub kind: crate::MeasurementTargetKind,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct QuestionDraft {
@@ -57,6 +65,9 @@ pub struct QuestionDraft {
     pub question_id: Option<Uuid>,
     pub text: String,
     pub intent: String,
+    /// Absent while unclassified; an empty list means an open question.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_entities: Option<Vec<QuestionSubject>>,
     #[serde(default)]
     pub product_refs: Vec<Uuid>,
     pub market: String,
@@ -89,6 +100,8 @@ pub struct QuestionRevision {
     pub question_id: Uuid,
     pub text: String,
     pub intent: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_entities: Option<Vec<QuestionSubject>>,
     pub product_refs: Vec<Uuid>,
     pub market: String,
     pub language: String,
@@ -550,6 +563,7 @@ impl QuestionProjectState {
                     old.question_id == id
                         && old.text == draft.text
                         && old.intent == draft.intent
+                        && old.named_entities == draft.named_entities
                         && old.product_refs == draft.product_refs
                         && old.market == draft.market
                         && old.language == draft.language
@@ -562,6 +576,7 @@ impl QuestionProjectState {
                 question_id: id,
                 text: draft.text,
                 intent: draft.intent,
+                named_entities: draft.named_entities,
                 product_refs: draft.product_refs,
                 market: draft.market,
                 language: draft.language,
@@ -585,6 +600,7 @@ impl QuestionProjectState {
                         revision.question_id,
                         &revision.text,
                         &revision.intent,
+                        &revision.named_entities,
                         &revision.product_refs,
                         &revision.market,
                         &revision.language,
@@ -664,6 +680,13 @@ fn validate_command(key: &str, name: &str, drafts: &[QuestionDraft]) -> Result<(
         ));
     }
     for draft in drafts {
+        for subject in draft.named_entities.iter().flatten() {
+            if subject.name.trim().is_empty() || !draft.text.contains(&subject.name) {
+                return Err(AppError::invalid_request(
+                    "quote each named subject directly from the question",
+                ));
+            }
+        }
         if normalize_question_text(&draft.text).is_empty()
             || draft.text.chars().count() > 2000
             || draft.intent.trim().is_empty()

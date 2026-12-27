@@ -447,6 +447,10 @@ async fn questions_are_scoped_and_heldout_discovery_is_reference_only() {
         question_id: None,
         text: text.to_owned(),
         intent: "purchase".to_owned(),
+        named_entities: Some(vec![geo_domain::QuestionSubject {
+            name: text.to_owned(),
+            kind: geo_domain::MeasurementTargetKind::Product,
+        }]),
         product_refs: vec![],
         market: "global".to_owned(),
         language: "en".to_owned(),
@@ -484,7 +488,8 @@ async fn questions_are_scoped_and_heldout_discovery_is_reference_only() {
     for item in &discovered.questions {
         match item.purpose {
             geo_domain::QuestionPurpose::FrozenEvaluation => {
-                assert!(item.optimization_text.is_none())
+                assert!(item.optimization_text.is_none());
+                assert!(item.named_entities.is_none());
             }
             geo_domain::QuestionPurpose::Optimization => assert!(item.optimization_text.is_some()),
         }

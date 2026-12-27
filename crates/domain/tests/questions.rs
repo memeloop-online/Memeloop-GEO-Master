@@ -23,6 +23,7 @@ fn draft(text: &str) -> QuestionDraft {
         question_id: None,
         text: text.to_owned(),
         intent: "selection".to_owned(),
+        named_entities: None,
         product_refs: vec![],
         market: "global".to_owned(),
         language: "en".to_owned(),
@@ -40,6 +41,40 @@ fn create(key: &str, name: &str, texts: &[&str]) -> CreateQuestionSet {
         name: name.to_owned(),
         questions: texts.iter().map(|text| draft(text)).collect(),
     }
+}
+
+#[test]
+fn subject_corrections_version_the_annotation_and_keep_the_question() {
+    let mut state = QuestionProjectState::new(Uuid::new_v4());
+    let mut input = create("start", "set", &["Where to eat near Dawn Square?"]);
+    let subject = |name: &str| geo_domain::QuestionSubject {
+        name: name.into(),
+        kind: geo_domain::MeasurementTargetKind::Restaurant,
+    };
+    input.questions[0].named_entities = Some(vec![subject("Dusk")]);
+    assert!(state.create_set(input.clone(), Utc::now()).is_err());
+    input.questions[0].named_entities = Some(vec![subject("Dawn")]);
+    let first = state.create_set(input.clone(), Utc::now()).unwrap();
+    input.questions[0].named_entities = Some(vec![]);
+    let second = state
+        .revise_set(
+            first.question_set_id,
+            ReviseQuestionSet {
+                idempotency_key: "correct".into(),
+                base_version_id: first.id,
+                name: input.name,
+                questions: input.questions,
+            },
+            Utc::now(),
+        )
+        .unwrap();
+    let old = &first.questions[0];
+    let new = &second.questions[0];
+    assert_eq!(old.question_id, new.question_id);
+    assert_ne!(old.id, new.id);
+    assert_ne!(first.content_hash, second.content_hash);
+    assert_eq!(old.named_entities, Some(vec![subject("Dawn")]));
+    assert_eq!(new.named_entities, Some(vec![]));
 }
 
 #[test]
