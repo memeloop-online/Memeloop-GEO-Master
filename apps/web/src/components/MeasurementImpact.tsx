@@ -12,12 +12,14 @@ import {
   type Opportunity,
 } from "./impactMetrics";
 import "../i18n/measurementImpact";
+import { TrackedComparison } from "./TrackedComparison";
 import "./MeasurementImpact.css";
 
 export function MeasurementImpact({
   samples,
   baseline,
   target,
+  tracked = [target],
   onAnalyze,
   organic,
   simulation = false,
@@ -25,6 +27,7 @@ export function MeasurementImpact({
   samples: MeasurementPeriodSample[];
   baseline?: MeasurementPeriodSample[];
   target: MeasurementTarget;
+  tracked?: readonly MeasurementTarget[];
   onAnalyze?: (page: Opportunity) => void;
   organic?: MeasurementPeriodSearchSample[];
   simulation?: boolean;
@@ -41,10 +44,10 @@ export function MeasurementImpact({
     maximumFractionDigits: 1,
     signDisplay: "exceptZero",
   });
-  const gaps = citationGaps(
-    comparison ? comparison.pairs.map((pair) => pair.current) : samples,
-    target,
-  );
+  const currentSamples = comparison
+    ? comparison.pairs.map((pair) => pair.current)
+    : samples;
+  const gaps = citationGaps(currentSamples, target);
   const rate = (value: number, count: number) =>
     count ? `${percent.format(value / count)} (${value}/${count})` : "—";
   const metric = (
@@ -186,7 +189,17 @@ export function MeasurementImpact({
             })}
           </p>
         )}
-      {comparison?.change === null && <p>{t("none")}</p>}
+      {comparison?.change === null && (
+        <p>{t(comparison.matched.length ? "noPicks" : "none")}</p>
+      )}
+      {(comparison?.matched.length ?? samples.length) > 0 && (
+        <TrackedComparison
+          targets={tracked.filter((item) => item.kind === target.kind)}
+          samples={comparison?.matched.map((pair) => pair.current) ?? samples}
+          baseline={comparison?.matched.map((pair) => pair.previous)}
+          active={target}
+        />
+      )}
       {gaps.length > 0 && (
         <>
           <h4>{t("gaps")}</h4>

@@ -5174,6 +5174,9 @@ mod tests {
                 }),
             }),
             recommendations: Some(serde_json::json!({"items": [{"name": "Synthetic item"}]})),
+            mentions: Some(serde_json::json!({
+                "version":"geo.mentions.v1","status":"verified","coverage":"complete","items":[]
+            })),
         };
         let mut heldout = sample.clone();
         heldout.target_id = Uuid::new_v4();
@@ -5181,6 +5184,7 @@ mod tests {
             geo_domain::QuestionPurpose::FrozenEvaluation;
         heldout.conditions.question = "heldout-report-canary".into();
         heldout.recommendations = Some(serde_json::json!({"name": "heldout-report-canary"}));
+        heldout.mentions = Some(serde_json::json!({"name": "heldout-report-canary"}));
         let preview = geo_domain::preview_measurement_period(
             &scope,
             &window,
@@ -5261,6 +5265,10 @@ mod tests {
             assert_eq!(
                 result["samples"][0]["recommendations"],
                 serde_json::to_value(&sample.recommendations).unwrap()
+            );
+            assert_eq!(
+                result["samples"][0]["mentions"],
+                serde_json::to_value(&sample.mentions).unwrap()
             );
             assert_eq!(result["omitted_sample_details"], 1);
             assert_eq!(result["coverage"]["planned"], 2);

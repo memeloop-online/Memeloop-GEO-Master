@@ -84,6 +84,9 @@ pub struct MeasurementPeriodSample {
     /// Grounded recommendation payload from the effective observation revision.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recommendations: Option<serde_json::Value>,
+    /// Grounded mention payload, including coverage, from that same revision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mentions: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -288,6 +291,7 @@ pub fn preview_measurement_period_at_cutoff(
             .is_none_or(|observation| observation.provenance.is_none())
         {
             sample.recommendations = None;
+            sample.mentions = None;
         }
         coverage.planned += 1;
         *coverage
@@ -514,6 +518,7 @@ mod tests {
                 sample_ordinal: 0,
             },
             recommendations: None,
+            mentions: None,
             question_binding: None,
             scheduled_at: observed,
             original_status: "unknown".into(),

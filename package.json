@@ -1,6 +1,6 @@
 {
   "name": "memeloop-geo",
-  "version": "0.2.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "private": true,
   "description": "Memeloop GEO monorepo",
   "license": "Apache-2.0",

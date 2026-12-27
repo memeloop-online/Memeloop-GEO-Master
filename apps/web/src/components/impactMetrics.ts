@@ -142,13 +142,18 @@ export function compareMeasurements(
   target: MeasurementTarget,
 ) {
   const original = index(before);
-  const pairs = [];
+  const matched = [];
   for (const [key, current] of index(after)) {
     const previous = original.get(key);
-    if (!previous || !current || !evidence(previous) || !evidence(current))
-      continue;
-    pairs.push({ previous, current });
+    if (
+      previous?.observation?.raw_answer.trim() &&
+      current?.observation?.raw_answer.trim()
+    )
+      matched.push({ previous, current });
   }
+  const pairs = matched.filter(
+    ({ previous, current }) => evidence(previous) && evidence(current),
+  );
   const left = visibility(
     pairs.map((row) => row.previous),
     target,
@@ -158,6 +163,7 @@ export function compareMeasurements(
     target,
   );
   return {
+    matched,
     pairs,
     left,
     right,

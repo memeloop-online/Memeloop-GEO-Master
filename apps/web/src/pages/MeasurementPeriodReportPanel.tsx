@@ -231,7 +231,7 @@ export function MeasurementPeriodReportPanel({
   };
   const recommendations: RecommendationTrendSample[] = visibleSamples.map(
     (sample) => ({
-      sampleId: sample.target_id,
+      sampleId: `${sample.target_id}/${sample.attempt_id ?? ""}`,
       recordHref: recordHref(sample),
       observedAt: sample.observation?.observed_at ?? sample.scheduled_at,
       measurement: {
@@ -793,6 +793,7 @@ export function MeasurementPeriodReportPanel({
                 <MeasurementImpact
                   samples={visibleSamples}
                   target={selectedTarget}
+                  tracked={focusTargets}
                   baseline={
                     baseline.isEnabled &&
                     baseline.data &&

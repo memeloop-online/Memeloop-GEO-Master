@@ -170,6 +170,9 @@ fn fixture() -> (
             recommendations: Some(
                 serde_json::json!({"version":"geo.recommendations.v2","status":"verified","items":[{"name":"Synthetic product","brand_attribution":null,"rank":1}]}),
             ),
+            mentions: Some(serde_json::json!({
+                "version":"geo.mentions.v1","status":"verified","coverage":"partial","items":[]
+            })),
             question_binding: None,
             scheduled_at: observed_at,
             original_status: "unknown".into(),
@@ -237,12 +240,38 @@ fn delayed_generation_uses_cutoff_without_mutating_evidence_or_frozen_reports() 
         .unwrap();
         assert!(projection.samples[0].observation.is_none());
         assert!(projection.samples[0].recommendations.is_none());
+        assert!(projection.samples[0].mentions.is_none());
         assert_eq!(projection.samples[0].original_status, "unknown");
         assert_eq!(projection.coverage.planned, 1);
         assert_eq!(projection.coverage.grounded_saved_analysis, 0);
         assert_eq!(serde_json::to_vec(&late).unwrap(), late_bytes);
     }
     assert_eq!(serde_json::to_vec(&first).unwrap(), frozen_bytes);
+}
+
+#[test]
+fn mentions_are_hashed_independently_and_require_analysis_provenance() {
+    let (scope, window, mut sample) = fixture();
+    let preview =
+        |row| preview_measurement_period(&scope, &window, None, vec![row], window.end_at).unwrap();
+    sample.recommendations = None;
+    let grounded = preview(sample.clone());
+    assert_eq!(grounded.samples[0].mentions, sample.mentions);
+
+    let mut absent = sample.clone();
+    absent.mentions = None;
+    let encoded = serde_json::to_value(&absent).unwrap();
+    assert!(encoded.get("mentions").is_none());
+    let restored: MeasurementPeriodSample = serde_json::from_value(encoded).unwrap();
+    assert_eq!(restored, absent);
+    assert_ne!(preview(restored).input_hash, grounded.input_hash);
+
+    sample.original_status = "observed".into();
+    sample.observed_live = true;
+    sample.observation.as_mut().unwrap().provenance = None;
+    let live = preview(sample);
+    assert!(live.samples[0].observation.is_some());
+    assert!(live.samples[0].mentions.is_none());
 }
 
 #[test]

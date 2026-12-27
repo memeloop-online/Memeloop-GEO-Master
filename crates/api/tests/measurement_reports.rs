@@ -838,7 +838,8 @@ async fn no_cycle_preview_save_and_correction_preserve_unknown_and_frozen_sample
     jobs.claim(&scope, target.target_id, attempt_id, at)
         .await
         .unwrap();
-    let source = json!({"messages":[{"role":"assistant","text":"A saved answer."}]}).to_string();
+    let answer = "Synthetic product is my first choice.";
+    let source = json!({"messages":[{"role":"assistant","text":answer}]}).to_string();
     let digest = sha256_hex(source.as_bytes());
     jobs.finish(
         &scope,
@@ -942,20 +943,25 @@ async fn no_cycle_preview_save_and_correction_preserve_unknown_and_frozen_sample
     let recommendations = json!({
         "version":"geo.recommendations.v2","status":"verified",
         "items":[{"name":"Synthetic product","brand_attribution":null,"kind":"product","mention_order":1,"rank":1,
-            "reason":"A saved recommendation","evidence_quote":"A saved answer.","citation_urls":["https://example.org/source"]}]
+            "reason":"A saved recommendation","evidence_quote":answer,"citation_urls":["https://example.org/source"]}]
+    });
+    let mentions = json!({
+        "version":"geo.mentions.v1","status":"verified","coverage":"partial",
+        "items":[{"name":"Synthetic product","kind":"product","description_quote":answer,
+            "stance":"positive","citation_urls":["https://example.org/source"]}]
     });
     extraction.complete(&scope, intent_id, claim.claim_token, ObservationAnalysisResult {
         config_revision: Some(1), actual_model: Some("parser-model".into()),
         candidate_json: Some(json!({"completion":"complete","search_used":"yes"}).to_string()),
         outcome: ObservationAnalysisOutcome::Grounded {
-            raw_answer: "A saved answer.".into(), citations: vec!["https://example.org/source".into()],
+            raw_answer: answer.into(), citations: vec!["https://example.org/source".into()],
             audit: json!({
                 "kind":"observation_extraction","method":"llm_grounded","prompt_version":"prompt.v1",
                 "source_sha256":digest,"protocol":{
                     "provider":"provider-a","model":"model-a","surface":"consumer_web",
                     "search_mode":"web_search","protocol_version":"v1","market":"generic","language":"en"
                 },"refs":[{"role":"answer_segment"},{"role":"completion"},{"role":"search_activity"}],
-                "recommendations":recommendations
+                "recommendations":recommendations,"mentions":mentions
             }),
         }, prompt_tokens: 1, completion_tokens: 1,
     }, analyzed).await.unwrap();
@@ -980,6 +986,7 @@ async fn no_cycle_preview_save_and_correction_preserve_unknown_and_frozen_sample
     assert_eq!(delayed.coverage.counts["unknown"], 1);
     assert!(delayed.samples[0].observation.is_none());
     assert!(delayed.samples[0].recommendations.is_none());
+    assert!(delayed.samples[0].mentions.is_none());
     // A newly persisted historical plan may enter a fresh preview, never
     // inflate the first saved report's frozen sample denominator.
     plan(&state, &scope, at + Duration::minutes(1), None).await;
@@ -1019,7 +1026,9 @@ async fn no_cycle_preview_save_and_correction_preserve_unknown_and_frozen_sample
         correction.samples[0].recommendations.as_ref(),
         Some(&recommendations)
     );
+    assert_eq!(correction.samples[0].mentions.as_ref(), Some(&mentions));
     assert!(first.samples[0].recommendations.is_none());
+    assert!(first.samples[0].mentions.is_none());
     assert_eq!(
         correction.samples[0].conditions.question,
         "What is a rain gauge?"
@@ -1046,8 +1055,7 @@ async fn no_cycle_preview_save_and_correction_preserve_unknown_and_frozen_sample
         .unwrap(),
         correction
     );
-    // A newer effective interpretation without recommendations must not inherit
-    // the preceding revision's recommendations, even for the same raw source.
+    // The same raw source does not justify inheriting either payload from an older revision.
     let newer_at = analyzed + Duration::seconds(3);
     let newer_revision_id = Uuid::new_v4();
     let admitted = extraction
@@ -1116,6 +1124,7 @@ async fn no_cycle_preview_save_and_correction_preserve_unknown_and_frozen_sample
     .await
     .unwrap();
     assert!(updated.samples[0].recommendations.is_none());
+    assert!(updated.samples[0].mentions.is_none());
     assert_eq!(
         updated.samples[0].observation.as_ref().unwrap().raw_answer,
         "A newer saved answer."

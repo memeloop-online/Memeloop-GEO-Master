@@ -59,6 +59,7 @@ async fn cycle_free_reports_freeze_concurrent_create_correction_and_restart() {
             sample_ordinal: 0,
         },
         recommendations: None,
+        mentions: None,
         question_binding: None,
         scheduled_at: now - Duration::hours(1),
         original_status: "unknown".into(),
@@ -116,6 +117,9 @@ async fn cycle_free_reports_freeze_concurrent_create_correction_and_restart() {
         "version":"geo.recommendations.v2","status":"verified",
         "items":[{"name":"Synthetic product","brand_attribution":null,"mention_order":1,"rank":1,"citation_urls":["https://example.test/source"]}]
     }));
+    interpreted.mentions = Some(serde_json::json!({
+        "version":"geo.mentions.v1","status":"verified","coverage":"partial","items":[]
+    }));
     let proposed = freeze_measurement_period(
         &scope,
         preview_measurement_period(&scope, &window, None, vec![interpreted.clone()], analyzed)
@@ -137,6 +141,7 @@ async fn cycle_free_reports_freeze_concurrent_create_correction_and_restart() {
         correction.samples[0].recommendations,
         interpreted.recommendations
     );
+    assert_eq!(correction.samples[0].mentions, interpreted.mentions);
     let restarted = PgReportRepository::from_database(&database);
     assert_eq!(
         restarted
@@ -193,6 +198,7 @@ async fn cycle_free_reports_freeze_concurrent_create_correction_and_restart() {
     assert_eq!(delayed.coverage.grounded_saved_analysis, 0);
     assert!(delayed.samples[0].observation.is_none());
     assert!(delayed.samples[0].recommendations.is_none());
+    assert!(delayed.samples[0].mentions.is_none());
     let corrected = freeze_measurement_period(
         &scope,
         preview_measurement_period_at_cutoff(
