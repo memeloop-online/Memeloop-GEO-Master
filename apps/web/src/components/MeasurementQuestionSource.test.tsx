@@ -83,7 +83,7 @@ it("labels identical wording by the measured revision and shares the version loo
   );
   const view = render(show("v1"));
   expect(await screen.findByText("AI 预测问题")).toBeVisible();
-  expect(screen.getByText("用户原问")).toBeVisible();
+  expect(await screen.findByText("用户原问")).toBeVisible();
   expect(load).toHaveBeenCalledExactlyOnceWith(
     "tenant",
     "project",
@@ -92,7 +92,7 @@ it("labels identical wording by the measured revision and shares the version loo
   );
   view.rerender(show("v2"));
   expect(screen.queryByText("AI 预测问题")).toBeNull();
-  expect(await screen.findAllByText("常见问题")).toHaveLength(2);
+  await waitFor(() => expect(screen.getAllByText("常见问题")).toHaveLength(2));
   view.rerender(show("v1"));
   expect(screen.getByText("用户原问")).toBeVisible();
   expect(load).toHaveBeenCalledTimes(2);
