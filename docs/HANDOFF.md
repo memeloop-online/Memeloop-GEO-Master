@@ -13,7 +13,9 @@
 
 产品版本、[交付里程碑](releases.md)和 [GitHub 进度](https://github.com/memeloop-online/Memeloop-GEO-Master/milestones)按全量交付范围维护。根目录 `pnpm version:check` 核对工作区清单与锁；`pnpm version:set <版本>` 在版本 PR 中统一升版。`1.0.0` 对应完整计划及稳定性验收。
 
-`0.2.0-alpha.8` 候选包含推荐新增与流失、窄屏布局、同一引用页的多条回答和逐回答检索词。工作台空白对话 → 用样例试一次复测 → 产品或店铺 → 优先引用页。切换回答核对检索词、推荐原句和同题自然排名，补齐两页后复测。真实平台验收与模拟回归分别记录，详见[测量对照](measurement-impact.md)。
+[0.2.0-alpha.8](https://github.com/memeloop-online/Memeloop-GEO-Master/releases/tag/v0.2.0-alpha.8) 已发布，包含推荐新增与流失、窄屏布局、同一引用页的多条回答和逐回答检索词。工作台空白对话 → 用样例试一次复测 → 产品或店铺 → 优先引用页。切换回答核对检索词、推荐原句和同题自然排名，补齐两页后复测。真实平台验收与模拟回归分别记录，详见[测量对照](measurement-impact.md)。
+
+`0.2.0-alpha.9` 候选：报告按意图和市场展开推荐率，查看对应的提问、推荐原句和前后变化。`useMeasuredQuestions.ts` 读取测量时的问题修订，`impactSegments.ts` 复用同题配对结果，`RecommendationSegments.tsx` 负责报告与演练展示。预测问法、问题集来源及检索词导出见[分组复测](measurement-impact.md#分组复测)。
 
 本版执行器与 API 共同使用 `geo.observation.extract.v7` 提示词、`geo.observation.extract.v9` 解析版本。部署时同步更新两者。`search_queries` 来自搜索工具或片段中的显式数组、关键词块和指明查询路径的增量帧。由模型选定位置、执行器取原词，报告与项目对话工具读取相同的已存解析。验收时分别核对有词、只有搜索状态和多次修订的记录。
 
