@@ -1,6 +1,6 @@
 # Memeloop GEO 工程交接
 
-更新时间：2026-12-27。本文提供当前状态、运行入口及必要边界；无需聊天历史即可接手。
+更新时间：2026-12-28。本文提供当前状态、运行入口及必要边界；无需聊天历史即可接手。
 
 ## 文档职责
 
@@ -12,6 +12,8 @@
 ## 当前检查点
 
 产品版本、[交付里程碑](releases.md)和 [GitHub 进度](https://github.com/memeloop-online/Memeloop-GEO-Master/milestones)按全量交付范围维护。根目录 `pnpm version:check` 核对工作区清单与锁；`pnpm version:set <版本>` 在版本 PR 中统一升版。`1.0.0` 对应完整计划及稳定性验收。
+
+[0.2.0-alpha.7](https://github.com/memeloop-online/Memeloop-GEO-Master/releases/tag/v0.2.0-alpha.7) 已提供关注对象摘要、回答原句、优先引用页和同题搜索对照。打开工作台空白对话中的“用样例试一次复测”，可选产品或店铺，检查优先页后补齐示例资料。主分支 #203、#204 另含按题展开的推荐新增与流失、窄屏指标布局。真实平台验收与模拟回归分别记录。
 
 无账号体验见[模拟复测与真实验收](measurement-impact.md)。AI 工作台空白对话按需打开 `ExperimentPage`，与独立网页、离线包共用演练界面。`pnpm --dir apps/web lab` 启动独立演练页面及 Mock HTTP 服务，`pnpm --dir apps/web lab:build` 生成离线单文件。修改模拟回答后重启 `lab:serve`。报告和演练共用 `impactMetrics.ts`（同题配对与机会页）、`trackedShare.ts`（竞品对比）和 `citationCoverage.ts`（页面引用变化）。提及字段由 #191 API 同步提供，Web 按已保存的原文和解析结果计算。
 
