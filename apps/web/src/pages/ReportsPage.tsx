@@ -21,6 +21,8 @@ import {
   type ReportSnapshot,
 } from "../api/reports";
 import { ApiError } from "../api/client";
+import { useAuth } from "../auth/AuthProvider";
+import { membershipForTenant } from "../auth/types";
 import { EmptyState, ErrorState, LoadingState } from "../components/AsyncState";
 import { downloadReportCsv } from "./reportsCsv";
 import { ReportSupplementaryMeasurements } from "./ReportSupplementaryMeasurements";
@@ -29,6 +31,7 @@ import { reportMeasurementTitle } from "./reportMeasurementTitle";
 import { reportAnalysisText } from "../i18n/reportAnalysis";
 import i18n, { formatUiNumber } from "../i18n";
 import { cycleReportsText } from "../i18n/cycleReports";
+import "./measurementMessages";
 import "./ReportsPage.css";
 
 const coverageKeys = new Set([
@@ -600,6 +603,8 @@ function ReportListPage({
 }) {
   const { t } = useTranslation("measurementReports");
   const { t: ct } = useTranslation("cycleReports");
+  const { session } = useAuth();
+  const role = membershipForTenant(session, tenantId)?.role;
   const query = useReportsQuery(tenantId, projectId);
   const cycle = useCurrentReportCycleQuery(tenantId, projectId);
   const preview = useReportPreviewQuery(
@@ -614,6 +619,11 @@ function ReportListPage({
           <h1>{t("pageTitle")}</h1>
           <p>{t("pageDescription")}</p>
         </div>
+        {(role === "tenant_admin" || role === "member") && (
+          <Link to="../measurement?tab=measure">
+            {t("measure", { ns: "measurement" })}
+          </Link>
+        )}
       </section>
       <MeasurementPeriodReportPanel
         key={`${tenantId}/${projectId}`}

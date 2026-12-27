@@ -414,17 +414,15 @@ describe("platform recommendation comparison", () => {
     setup([sample("a")], []);
     expect(
       screen.getByText(
-        "Explore each answer below, or add a tracked item to compare platform performance.",
+        "Set a target to compare its recommendation rate across platforms.",
       ),
     ).toBeVisible();
     expect(screen.queryByRole("table")).toBeNull();
   });
 
-  it("shows no fabricated results when the report has no samples", () => {
+  it("leaves the empty state to the report when there are no samples", () => {
     setup([]);
-    expect(
-      screen.getByText("No measurement samples in this range yet."),
-    ).toBeVisible();
-    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("region")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 });

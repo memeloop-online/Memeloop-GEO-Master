@@ -4,7 +4,7 @@ const translations = {
   "zh-CN": {
     title: "关注对象",
     empty: "想了解哪些产品、餐馆或服务的推荐表现？",
-    emptyCompact: "未设置",
+    emptyCompact: "未设置（可选）",
     optional: "也可以不设置，直接测量任何问题。",
     edit: "修改",
     add: "设置关注对象",
@@ -16,8 +16,6 @@ const translations = {
     targetNumber: "关注对象 {{number}}",
     addTarget: "添加关注对象",
     removeTarget: "移除关注对象 {{number}}",
-    viewingScope:
-      "使用当前关注对象查看已保存的测量结果；不会更改原始回答或报告快照。",
     kind_product: "产品",
     kind_restaurant: "餐馆",
     kind_brand: "品牌",
@@ -53,7 +51,7 @@ const translations = {
   en: {
     title: "Tracked targets",
     empty: "Which products, restaurants or services do you want to track?",
-    emptyCompact: "Not set",
+    emptyCompact: "Not set (optional)",
     optional: "You can also measure any question without setting a target.",
     edit: "Edit",
     add: "Set a target",
@@ -65,8 +63,6 @@ const translations = {
     targetNumber: "Target {{number}}",
     addTarget: "Add target",
     removeTarget: "Remove target {{number}}",
-    viewingScope:
-      "View saved measurements using your current targets. Original answers and report snapshots stay unchanged.",
     kind_product: "Product",
     kind_restaurant: "Restaurant",
     kind_brand: "Brand",

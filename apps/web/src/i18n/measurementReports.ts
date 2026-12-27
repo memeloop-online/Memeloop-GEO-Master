@@ -4,8 +4,7 @@ const translations = {
   "zh-CN": {
     analysisScopeError:
       "已保存的报告中未找到所选问题。请刷新报告后重新选择问题。",
-    analysisPurposeLimitation:
-      "当前范围暂无可用于优化建议的样本；仍可查看完整回答与引用。",
+    analysisPurposeLimitation: "优化建议仅使用问题集中的优化题。",
     analyzeReport: "用 AI 分析这份报告",
     reportDetails: "报告详情",
     allRecommendedEntities: "全部推荐对象（{{count}}）",
@@ -93,7 +92,7 @@ const translations = {
     answerAvailable: "回答可查看",
     originalResults: "原始测量结果",
     originalReceipt: "原始回执",
-    empty: "这个时间范围还没有测量记录。",
+    empty: "这段时间没有 AI 测量记录。",
     record: "查看测量记录",
     original: "原测量结果：{{status}}",
     scheduled: "计划时间：{{time}}",
@@ -116,7 +115,7 @@ const translations = {
     analysisScopeError:
       "The selected question was not found in the saved report. Refresh the report and select the question again.",
     analysisPurposeLimitation:
-      "No samples in this scope are available for optimization advice. You can still inspect full answers and sources.",
+      "Advice uses only questions marked for optimization in a question set.",
     analyzeReport: "Analyze this report with AI",
     reportDetails: "Report details",
     allRecommendedEntities: "All recommended entities ({{count}})",
@@ -217,7 +216,7 @@ const translations = {
     answerAvailable: "Answer available",
     originalResults: "Original measurement results",
     originalReceipt: "Original receipt",
-    empty: "No measurement records in this period.",
+    empty: "No AI measurements in this period.",
     record: "View measurement record",
     original: "Original measurement: {{status}}",
     scheduled: "Scheduled: {{time}}",

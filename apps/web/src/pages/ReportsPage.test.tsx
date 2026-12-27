@@ -130,6 +130,7 @@ function response(body: unknown, status = 200) {
 }
 
 function mockApi({
+  role = "viewer",
   reports = [snapshot],
   detail = snapshot,
   listStatus = 200,
@@ -140,6 +141,7 @@ function mockApi({
   preview = reportPreview,
   previewWait,
 }: {
+  role?: string;
   reports?: ReportSnapshot[];
   detail?: ReportSnapshot;
   listStatus?: number;
@@ -153,7 +155,12 @@ function mockApi({
   const fetchMock = vi.fn((request: RequestInfo | URL) => {
     const url = new URL(String(request), "http://localhost");
     if (url.pathname.endsWith("/auth/session"))
-      return Promise.resolve(response(session));
+      return Promise.resolve(
+        response({
+          ...session,
+          memberships: [{ ...session.memberships[0], role }],
+        }),
+      );
     if (url.pathname.endsWith("/projects"))
       return Promise.resolve(response({ items: [], next_cursor: null }));
     if (url.pathname.endsWith("/projects/project-1"))
@@ -266,6 +273,21 @@ afterEach(() => {
 });
 
 describe("P14 immutable reports", () => {
+  it.each([
+    ["zh-CN", "member", "开始测量"],
+    ["en", "tenant_admin", "Start measurement"],
+  ])(
+    "links to the current project's measurement entry in %s",
+    async (language, role, name) => {
+      await i18n.changeLanguage(language);
+      mockApi({ role });
+      renderPage();
+      expect(await screen.findByRole("link", { name })).toHaveAttribute(
+        "href",
+        "/app/tenant-1/project-1/measurement?tab=measure",
+      );
+    },
+  );
   it("renders a read-only preview alongside an empty saved list with distinct times, full denominator and inline evidence", async () => {
     const fetchMock = mockApi({
       reports: [],
@@ -297,6 +319,7 @@ describe("P14 immutable reports", () => {
     const previewSection = await screen.findByRole("region", {
       name: "临时报告预览",
     });
+    expect(screen.queryByRole("link", { name: "开始测量" })).toBeNull();
     expect(
       within(previewSection).getByText(/此预览尚未保存/),
     ).toBeInTheDocument();

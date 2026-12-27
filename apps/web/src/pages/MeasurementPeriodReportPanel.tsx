@@ -502,8 +502,12 @@ export function MeasurementPeriodReportPanel({
       );
     else void save(true, scope);
   }
+  const hasResults = Boolean(
+    scopedReport?.samples.length || scopedReport?.search?.samples.length,
+  );
+  const canSave = hasResults && !selected && canWrite;
   const savedChatHref =
-    scopedReport?.kind === "measurement_period"
+    hasResults && scopedReport?.kind === "measurement_period"
       ? reportChatHref(scopedReport.report_id, questionTargetId)
       : "";
   const openSavedChat = useLinkClickHandler(savedChatHref, {
@@ -511,7 +515,7 @@ export function MeasurementPeriodReportPanel({
   });
   const reportActions = (
     <div className="measurement-report-actions">
-      {scopedReport && !selected && canWrite && (
+      {canSave && (
         <Button
           appearance="primary"
           disabled={saving}
@@ -540,7 +544,7 @@ export function MeasurementPeriodReportPanel({
       >
         {t("refresh")}
       </Button>
-      {scopedReport && !current.isPending && !current.isError && (
+      {hasResults && scopedReport && !current.isError && (
         <Button
           onClick={() => {
             try {
@@ -566,7 +570,7 @@ export function MeasurementPeriodReportPanel({
         </Button>
       )}
       {exportFailed && <p role="alert">{exportText("downloadFailed")}</p>}
-      {scopedReport && !current.isPending && !current.isError && (
+      {hasResults && !current.isError && (
         <Button disabled={pdfExporting} onClick={() => void exportPdf()}>
           {pdfText(pdfExporting ? "generatingPdf" : "downloadPdf")}
         </Button>
@@ -577,12 +581,10 @@ export function MeasurementPeriodReportPanel({
           {t(questionSet ? "questionSetBack" : "back")}
         </Button>
       )}
-      {scopedReport && !selected && canWrite && (
-        <>
-          <Button disabled={saving} onClick={() => void save()}>
-            {t(saving ? "saving" : "save")}
-          </Button>
-        </>
+      {canSave && (
+        <Button disabled={saving} onClick={() => void save()}>
+          {t(saving ? "saving" : "save")}
+        </Button>
       )}
       {saveState && (
         <p role={saveState === "saved" ? "status" : "alert"}>
@@ -591,7 +593,7 @@ export function MeasurementPeriodReportPanel({
             : t(saveState)}
         </p>
       )}
-      {scopedReport && !hasOptimizationSamples && (
+      {scopedReport && visibleSamples.length > 0 && !hasOptimizationSamples && (
         <p>{t("analysisPurposeLimitation")}</p>
       )}
       {scopedReport && activeQuestion && !questionTargetId && (
