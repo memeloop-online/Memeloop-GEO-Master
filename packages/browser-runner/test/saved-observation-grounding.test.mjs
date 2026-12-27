@@ -83,8 +83,39 @@ test("saved analysis retains only observed queries from the selected search evid
   );
 });
 
-test("live and saved evidence agree across keyword blocks, snapshots and query updates", () => {
-  const { exchange, redaction } = projectDeepseekSource({
+test("keyword blocks bind to search evidence in live and saved answers", () => {
+  const document = observationDocument({
+    messages: [
+      ...source.messages,
+      { block: { search: { keywords: ["gauge comparison"] } } },
+    ],
+  });
+  const path = "/messages/1/block/search/keywords";
+  const selected = {
+    ...candidate,
+    search_evidence: [{ path }],
+    search_queries: [{ path: `${path}/0` }],
+  };
+  assert.deepEqual(
+    validateAiObservation(document, selected).audit.search_queries,
+    ["gauge comparison"],
+  );
+  assert.deepEqual(replayQueries(document, selected), ["gauge comparison"]);
+});
+
+function replayQueries(document, selection) {
+  const source_json = JSON.stringify(document);
+  return groundSavedObservation(
+    request({
+      source_json,
+      source_sha256: digest(source_json),
+      candidate_json: JSON.stringify(selection),
+    }),
+  ).outcome.audit.search_queries;
+}
+
+test("live and saved evidence bind query updates to the fragment type at the time", () => {
+  const raw = {
     messages: [
       {
         data: {
@@ -100,22 +131,26 @@ test("live and saved evidence agree across keyword blocks, snapshots and query u
           },
         },
       },
-      { data: { p: "response/fragments/1/queries", v: ["gauge tests"] } },
       { data: { p: "response/fragments/0/queries", v: ["request update"] } },
+      { data: { p: "response/fragments/1/queries", v: ["gauge tests"] } },
+      { data: { p: "response/fragments/1", v: { type: "REQUEST" } } },
+      {
+        data: { p: "response/fragments/1/queries", v: ["request replacement"] },
+      },
     ],
-  });
+  };
+  const { exchange, redaction } = projectDeepseekSource(raw);
   const document = observationDocument({
     ...exchange,
     source_redaction: redaction,
   });
-  assert.doesNotMatch(JSON.stringify(document), /request only|request update/u);
-  document.messages.push({
-    block: { search: { keywords: ["gauge comparison"] } },
-  });
+  assert.doesNotMatch(
+    JSON.stringify(document),
+    /request only|request update|request replacement/u,
+  );
   const paths = [
     "/messages/0/data/v/response/fragments/1/queries",
-    "/messages/1/data/v",
-    "/messages/3/block/search/keywords",
+    "/messages/2/data/v",
   ];
   const selection = {
     ...candidate,
@@ -127,20 +162,21 @@ test("live and saved evidence agree across keyword blocks, snapshots and query u
     search_queries: paths.map((path) => ({ path: `${path}/0` })),
     citations: [],
   };
-  const expected = ["gauge reviews", "gauge tests", "gauge comparison"];
+  const expected = ["gauge reviews", "gauge tests"];
   assert.deepEqual(
     validateAiObservation(document, selection).audit.search_queries,
     expected,
   );
-  const source_json = JSON.stringify(document);
-  const saved = groundSavedObservation(
-    request({
-      source_json,
-      source_sha256: digest(source_json),
-      candidate_json: JSON.stringify(selection),
-    }),
-  );
-  assert.deepEqual(saved.outcome.audit.search_queries, expected);
+  assert.deepEqual(replayQueries(document, selection), expected);
+  for (const path of [
+    "/messages/0/data/v/response/fragments/0/queries",
+    "/messages/1/data/v",
+    "/messages/4/data/v",
+  ]) {
+    selection.search_evidence.push({ path });
+    selection.search_queries.push({ path: `${path}/0` });
+  }
+  assert.deepEqual(replayQueries(raw, selection), expected);
 });
 
 const recommendationAnswer =

@@ -82,7 +82,7 @@ const pointer = (path, key) =>
  * such paths fail closed, including nested discriminator changes.
  * No accumulated response text or semantic measurement result is constructed.
  */
-export function projectDeepseekSource(exchange, onDiagnostic) {
+export function projectDeepseekSource(exchange, onDiagnostic, searchUpdates) {
   // Only locally selected codes escape this boundary, never exception details.
   // Structural categories identify the rejected layer, not its keys or values.
   let rejectionCode = "shape_rejected";
@@ -306,6 +306,7 @@ export function projectDeepseekSource(exchange, onDiagnostic) {
         omit(at);
         return { keep: false };
       }
+      if (parts[3] === "queries") searchUpdates?.add(at);
       const cleaned = clean(value, at, depth);
       if (operation === "SET") types[index].taintedFields.delete(parts[3]);
       return { keep: true, value: cleaned };
@@ -315,7 +316,7 @@ export function projectDeepseekSource(exchange, onDiagnostic) {
       if (
         !object(data) ||
         Object.keys(data).some((key) => !["p", "o", "v"].includes(key)) ||
-        !Object.hasOwn(data, "v")
+        (!searchUpdates && !Object.hasOwn(data, "v"))
       )
         reject("source_delta_rejected");
       const path = data.p ?? scope.path;
@@ -326,6 +327,8 @@ export function projectDeepseekSource(exchange, onDiagnostic) {
         reject("source_delta_rejected");
       scope.path = path;
       scope.operation = operation;
+      // Replaying a projected stream preserves delta inheritance across omissions.
+      if (!Object.hasOwn(data, "v")) return data;
       const absolute = prefix ? `${prefix}/${path}` : path;
       const result = { ...data };
       if (operation === "BATCH") {
@@ -374,6 +377,7 @@ export function projectDeepseekSource(exchange, onDiagnostic) {
         omit(pointer(at, "id"));
       }
       if (omittedAuxiliaryEvents.has(event)) {
+        if (searchUpdates) return result;
         if (
           !Object.hasOwn(message, "data") ||
           Object.hasOwn(message, "raw_data")
