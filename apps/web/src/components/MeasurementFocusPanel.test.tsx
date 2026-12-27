@@ -63,12 +63,13 @@ beforeEach(async () => {
 });
 afterEach(cleanup);
 
-function renderPanel(canWrite = true) {
+function renderPanel(canWrite = true, compact = false) {
   return render(
     <MeasurementFocusPanel
       tenantId="tenant"
       projectId="project"
       canWrite={canWrite}
+      compact={compact}
     />,
   );
 }
@@ -93,7 +94,7 @@ describe("measurement focus panel", () => {
           status === "loading" ? "正在读取关注对象…" : "暂时无法读取关注对象",
         ),
       ).toBeVisible();
-      expect(screen.queryByText("未设置")).not.toBeInTheDocument();
+      expect(screen.queryByText(/未设置/)).not.toBeInTheDocument();
       expect(
         screen.queryByText("也可以不设置，直接测量任何问题。"),
       ).not.toBeInTheDocument();
@@ -104,6 +105,18 @@ describe("measurement focus panel", () => {
         expect(screen.getByRole("button", { name: "重试" })).toBeVisible();
     },
   );
+  it.each([
+    ["zh-CN", "未设置（可选）", "设置关注对象"],
+    ["en", "Not set (optional)", "Set a target"],
+  ])("keeps report focus optional in %s", async (language, status, action) => {
+    await i18n.changeLanguage(language);
+    state.data.settings.measurement_targets = [];
+    renderPanel(true, true);
+    expect(screen.getByText(status)).toBeVisible();
+    expect(screen.getByRole("button", { name: action })).toBeVisible();
+    expect(screen.queryByText(/报告快照|report snapshots/)).toBeNull();
+  });
+
   it("shows the saved product and competitors without an initial form", () => {
     renderPanel();
     expect(screen.getByText(/Example X · 产品/)).toBeVisible();

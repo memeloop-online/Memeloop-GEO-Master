@@ -123,10 +123,9 @@ export function MeasurementFocusPanel({
           </MessageBarBody>
         </MessageBar>
       )}
-      {project.data && !targets.length && !draft && (
+      {project.data && !compact && canWrite && !targets.length && !draft && (
         <Text>{t("optional")}</Text>
       )}
-      {project.data && <Text size={200}>{t("viewingScope")}</Text>}
       {!!project.data?.settings.competitors.length && (
         <Text size={200}>
           {t("comparison", {

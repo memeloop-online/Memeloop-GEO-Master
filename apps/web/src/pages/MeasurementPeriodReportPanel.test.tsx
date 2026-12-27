@@ -1256,6 +1256,53 @@ describe("cycle-free measurement report", () => {
   });
 
   it.each(["zh-CN", "en"])(
+    "shows one AI empty state without promising answers or hiding search in %s",
+    async (language) => {
+      await i18n.changeLanguage(language);
+      const en = language === "en";
+      if (en) focus.name = "Example lamp";
+      setup({
+        ...preview,
+        coverage: {
+          planned: 0,
+          counts: {},
+          observed_live: 0,
+          grounded_saved_analysis: 0,
+        },
+        samples: [],
+        search: en ? searchFixture : undefined,
+      });
+      expect(
+        await screen.findByText(
+          en
+            ? "No AI measurements in this period."
+            : "这段时间没有 AI 测量记录。",
+        ),
+      ).toBeVisible();
+      expect(
+        screen.queryByRole("region", {
+          name: en ? "Platform recommendation comparison" : "平台推荐对比",
+        }),
+      ).toBeNull();
+      expect(
+        screen.queryByText(/优化建议仅使用|Advice uses only questions/),
+      ).toBeNull();
+      if (!en) {
+        expect(
+          screen.queryByRole("button", {
+            name: /分析这份报告|保存此范围|下载测量 CSV|下载 PDF/,
+          }),
+        ).toBeNull();
+      } else {
+        expect(screen.getByText("Save report for this period")).toBeVisible();
+      }
+      if (en)
+        expect(
+          screen.getByRole("heading", { name: "rain gauge" }),
+        ).toBeVisible();
+    },
+  );
+  it.each(["zh-CN", "en"])(
     "keeps raw evidence available and explains a scope with no optimization samples in %s",
     async (language) => {
       await i18n.changeLanguage(language);
@@ -1278,8 +1325,8 @@ describe("cycle-free measurement report", () => {
       expect(
         screen.getByText(
           language === "en"
-            ? /No samples in this scope are available for optimization advice/
-            : /当前范围暂无可用于优化建议的样本/,
+            ? /Advice uses only questions marked for optimization/
+            : /优化建议仅使用问题集中的优化题/,
         ),
       ).toBeVisible();
       expect(

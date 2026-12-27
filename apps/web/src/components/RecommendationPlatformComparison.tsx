@@ -31,6 +31,7 @@ export function RecommendationPlatformComparison({
 }) {
   const { t, i18n } = useTranslation("recommendationPlatformComparison");
   const { t: focusT } = useTranslation("measurementFocus");
+  if (!samples.length) return null;
   const targetKey = (target: MeasurementTarget) =>
     JSON.stringify([target.kind, target.name.trim()]);
   const locale = i18n.resolvedLanguage || i18n.language;
@@ -93,8 +94,7 @@ export function RecommendationPlatformComparison({
       ) : (
         <p>{t("noTarget")}</p>
       )}
-      {target && !samples.length && <p>{t("empty")}</p>}
-      {target && samples.length > 0 && (
+      {target && (
         <>
           {[...questions].map(([questionKey, groups], questionIndex) => {
             const first = groups.values().next().value?.[0];

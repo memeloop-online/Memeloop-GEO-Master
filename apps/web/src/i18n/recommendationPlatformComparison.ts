@@ -7,9 +7,8 @@ const translations = {
     planWindow:
       "计划采样窗口：{{start}} 至 {{end}}（{{timezone}}，含开始、不含结束）",
     target: "查看关注对象",
-    noTarget: "查看下方各次回答的推荐结果，也可添加关注对象比较平台表现。",
+    noTarget: "设置关注对象后，可比较它在各平台的推荐率。",
     history: "排名变化与历史",
-    empty: "此范围内还没有测量样本。",
     currentTarget:
       "按当前关注对象的名称、别名及类型匹配；保存的报告证据保持原样。",
     firstPlaceBasis:
@@ -56,9 +55,8 @@ const translations = {
       "Plan sampling window: {{start}} to {{end}} ({{timezone}}, start included, end excluded)",
     target: "View tracked item",
     noTarget:
-      "Explore each answer below, or add a tracked item to compare platform performance.",
+      "Set a target to compare its recommendation rate across platforms.",
     history: "Rank changes and history",
-    empty: "No measurement samples in this range yet.",
     currentTarget:
       "Matches your current names, aliases and item types. Saved report evidence stays as recorded.",
     firstPlaceBasis:
