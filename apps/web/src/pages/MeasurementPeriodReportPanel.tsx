@@ -764,6 +764,7 @@ export function MeasurementPeriodReportPanel({
                 {earlier.length > 0 && (
                   <Field label={impactT("compare")}>
                     <select
+                      aria-label={impactT("compare")}
                       className="measurement-report-select"
                       value={baseline.isEnabled ? baselineId : ""}
                       onChange={(event) => setBaselineId(event.target.value)}
