@@ -3,6 +3,7 @@ import i18n from "../i18n";
 const messages = {
   "zh-CN": {
     label: "模拟演练",
+    sampleHint: "补充示例资料，比较模拟推荐变化。",
     title: "哪些改动能让 AI 更容易推荐你？",
     description:
       "在示例页面上补充事实，用相同的提问复测。这里的结果来自模拟检索，真实效果以平台采样为准。",
@@ -56,6 +57,7 @@ const messages = {
     facts: "Verified facts",
     add: "Add missing facts",
     completeAndRun: "Complete both pages and retest",
+    sampleHint: "Edit the sample pages to compare simulated recommendations.",
     ready: "Both facts included",
     run: "Run simulation",
     busy: "Running…",

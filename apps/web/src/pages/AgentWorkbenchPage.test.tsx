@@ -1273,6 +1273,8 @@ describe("P00 AI workbench routing", () => {
     await user.keyboard("{Enter}");
     const dialog = within(await screen.findByRole("dialog"));
     const page = await dialog.findByLabelText("官网介绍");
+    await user.click(page);
+    expect(page).toHaveFocus();
     const files = [new File(["sample"], "sample.png", { type: "image/png" })];
     fireEvent.paste(page, { clipboardData: { files } });
     fireEvent.drop(page, { dataTransfer: { files } });
@@ -1280,7 +1282,8 @@ describe("P00 AI workbench routing", () => {
       await dialog.findByRole("button", { name: "补齐两页并复测" }),
     );
     expect(await dialog.findByText("+66.7 个百分点")).toBeVisible();
-    await user.click(dialog.getByRole("button", { name: "返回对话" }));
+    expect(dialog.getByRole("heading", { name: "演练结果" })).toHaveFocus();
+    await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByLabelText("输入任务")).toHaveValue(
       "顾客能搜到我的店吗？",
@@ -1288,10 +1291,11 @@ describe("P00 AI workbench routing", () => {
     expect(screen.queryByText(/sample\.png/)).toBeNull();
     await user.click(open);
     const again = within(await screen.findByRole("dialog"));
+    await user.click(await again.findByLabelText("第三方目录"));
     expect(
       await again.findAllByRole("button", { name: "补入缺少的事实" }),
     ).toHaveLength(2);
-    await user.keyboard("{Escape}");
+    await user.click(again.getByRole("button", { name: "返回对话" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     const composer = screen.getByLabelText("输入任务");
     expect(composer).toHaveValue("顾客能搜到我的店吗？");

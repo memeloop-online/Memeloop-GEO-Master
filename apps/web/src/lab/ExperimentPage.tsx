@@ -49,6 +49,7 @@ function Scenario({
   const id = useId();
   const owned = useRef<HTMLTextAreaElement>(null);
   const listing = useRef<HTMLTextAreaElement>(null);
+  const resultTitle = useRef<HTMLHeadingElement>(null);
   const started = useRef(false);
   const key = `${kind}/${en}`;
   const session = sessions.get(key);
@@ -67,6 +68,7 @@ function Scenario({
     const request = { kind, en, mode, draft: input };
     try {
       const result = await run(request);
+      if (input) resultTitle.current?.focus();
       setDraft(input ?? result.baseline);
       setHistory((current) => [...current, { request, result }]);
     } catch {
@@ -115,7 +117,9 @@ function Scenario({
       <div className="lab-columns">
         <section className="lab-panel">
           <div className="lab-toolbar">
-            <h2>{t("result")}</h2>
+            <h2 ref={resultTitle} tabIndex={-1}>
+              {t("result")}
+            </h2>
             {(completed.owned !== draft.owned ||
               completed.listing !== draft.listing) && (
               <Button
@@ -301,7 +305,11 @@ export default function ExperimentPage({
     <section className="geo-lab">
       <header>
         <div className="lab-toolbar">
-          <strong className="lab-badge">{t("label")}</strong>
+          {languageControl ? (
+            <strong className="lab-badge">{t("label")}</strong>
+          ) : (
+            <p className="lab-summary">{t("sampleHint")}</p>
+          )}
           <select
             value={kind}
             aria-label={t("scenario")}
@@ -312,8 +320,12 @@ export default function ExperimentPage({
           </select>
           {languageControl}
         </div>
-        <h1>{t("title")}</h1>
-        <p>{t("description")}</p>
+        {languageControl && (
+          <>
+            <h1>{t("title")}</h1>
+            <p>{t("description")}</p>
+          </>
+        )}
       </header>
       <Scenario
         key={`${kind}/${en}`}

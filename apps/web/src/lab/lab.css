@@ -44,6 +44,9 @@
 .geo-lab .lab-toolbar :is(h2, label, .lab-badge) {
   margin-right: auto;
 }
+.geo-lab .lab-summary {
+  flex: 1 1 135px;
+}
 .geo-lab .lab-badge {
   color: #174888;
   background: #dceafa;

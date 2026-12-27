@@ -62,6 +62,7 @@ it("keeps manual edits when completing both pages for a retest", async () => {
   fireEvent.change(page, { target: { value: edited } });
   fireEvent.click(screen.getByRole("button", { name: "补齐两页并复测" }));
   expect(await screen.findByText("+66.7 个百分点")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "演练结果" })).toHaveFocus();
   expect(page.value).toContain(edited);
   expect(screen.queryByRole("button", { name: "补齐两页并复测" })).toBeNull();
 });
