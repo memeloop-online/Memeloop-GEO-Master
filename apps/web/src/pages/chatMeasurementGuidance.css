@@ -56,6 +56,7 @@
 
 .agent-measurement-examples button {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
@@ -71,9 +72,15 @@
   line-height: 1.5;
 }
 
+.agent-measurement-examples button[aria-pressed="true"] {
+  border-color: var(--colorBrandStroke1);
+  background: var(--colorBrandBackground2);
+  color: var(--colorBrandForeground1);
+}
+
 @media (max-width: 600px) {
   .agent-measurement-welcome {
-    padding: 16px;
+    padding: 12px;
   }
 
   .agent-measurement-welcome h2 {
@@ -82,14 +89,27 @@
 
   .agent-measurement-examples {
     gap: 8px;
+    margin: 10px 0;
   }
 
   .agent-measurement-examples button {
-    min-height: 60px;
-    padding: 10px;
+    min-height: 48px;
+    padding: 6px;
   }
 
-  .agent-measurement-examples button span {
+  .agent-measurement-examples button span,
+  .agent-example-line p {
     display: none;
+  }
+}
+
+@media (max-width: 600px) and (max-height: 720px) {
+  .agent-measurement-welcome > h2 + p {
+    display: none;
+  }
+
+  .agent-measurement-welcome p {
+    font-size: 13px;
+    line-height: 1.4;
   }
 }

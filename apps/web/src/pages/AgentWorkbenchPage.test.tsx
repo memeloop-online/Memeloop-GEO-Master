@@ -103,6 +103,17 @@ describe("P00 AI workbench routing", () => {
   const targetId = "22222222-2222-4222-8222-222222222222";
   const reference = { plan_id: planId, target_id: targetId };
   const date = "2026-11-01T00:00:00Z";
+  const guidance = (key: string) =>
+    i18n.t(key, { ns: "chatMeasurementGuidance" });
+  const intents = ["product", "shop", "perception", "sources"];
+  const intentButton = (kind: string) =>
+    screen.getByRole("button", {
+      name: `${guidance(`examples.${kind}.title`)} ${guidance(`examples.${kind}.detail`)}`,
+    });
+  function expectNoIntents() {
+    for (const kind of intents)
+      expect(screen.queryByText(guidance(`examples.${kind}.title`))).toBeNull();
+  }
   const target = {
     target_id: targetId,
     input: {
@@ -492,6 +503,7 @@ describe("P00 AI workbench routing", () => {
     expect(measurementLink).not.toHaveAttribute("target");
     expect(within(chat).getByText("unsafe")).not.toHaveAttribute("href");
     expect(within(chat).getByText(draft)).toBeInTheDocument();
+    expectNoIntents();
     const input = screen.getByLabelText("输入任务");
     await userEvent.setup().type(input, "## Editable draft");
     expect(input).toHaveValue("## Editable draft");
@@ -503,52 +515,112 @@ describe("P00 AI workbench routing", () => {
     ).toHaveLength(0);
   });
 
-  it.each(["zh-CN", "en"])(
-    "offers editable measurement examples without overwriting or sending drafts (%s)",
-    async (language) => {
-      await i18n.changeLanguage(language);
-      const requests: Array<{ path: string; init?: RequestInit }> = [];
-      vi.stubGlobal(
-        "fetch",
-        vi.fn((request: RequestInfo | URL, init?: RequestInit) => {
-          const path = new URL(String(request), "http://localhost").pathname;
-          requests.push({ path, init });
-          return Promise.resolve(
-            response(
-              path.endsWith("/auth/session")
-                ? session
-                : { items: [], next_cursor: null },
-            ),
+  function mockNewChat() {
+    const posts: string[] = [];
+    const messages: unknown[] = [];
+    const conversation = {
+      id: "source-chat",
+      status: "active",
+      revision: 1,
+      created_at: date,
+      updated_at: date,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: RequestInfo | URL, init?: RequestInit) => {
+        const path = new URL(String(request), "http://localhost").pathname;
+        if (path.endsWith("/auth/session")) return response(session);
+        if (init?.method === "POST") {
+          posts.push(path);
+          if (path.endsWith("/agent/conversations"))
+            return response(conversation, 201);
+          messages.push(JSON.parse(String(init.body)));
+          return response(
+            {
+              conversation_id: conversation.id,
+              turn_id: "turn",
+              run_status: "succeeded",
+            },
+            201,
           );
-        }),
-      );
+        }
+        if (path.endsWith("/source-chat"))
+          return response({ conversation, messages: [], turns: [], runs: [] });
+        return response({ items: [], next_cursor: null });
+      }),
+    );
+    return { posts, messages };
+  }
+
+  it.each([
+    { language: "zh-CN", draft: "  露营灯  ", intentFirst: false },
+    { language: "en", draft: "  Camping lanterns  ", intentFirst: true },
+  ])(
+    "keeps the draft separate from the visible task until first send ($language)",
+    async ({ language, draft, intentFirst }) => {
+      await i18n.changeLanguage(language);
+      const { posts, messages } = mockNewChat();
       renderApp("/app/tenant-a/project-a/chat");
       const input = await screen.findByLabelText(i18n.t("chatWorkbench.input"));
       const user = userEvent.setup();
-      const guidance = (key: string) =>
-        i18n.t(key, { ns: "chatMeasurementGuidance" });
-      expect(
-        screen.getByRole("heading", { name: guidance("title") }),
-      ).toBeInTheDocument();
-      for (const kind of ["product", "shop", "perception", "sources"]) {
-        const example = screen.getByRole("button", {
-          name: `${guidance(`examples.${kind}.title`)} ${guidance(`examples.${kind}.detail`)}`,
-        });
-        fireEvent.change(input, { target: { value: "" } });
-        await user.click(example);
-        expect(input).toHaveValue(guidance(`examples.${kind}.draft`));
+      const enterDraft = () =>
+        fireEvent.change(input, { target: { value: draft } });
+      if (!intentFirst) enterDraft();
+      for (const kind of intents) {
+        const button = intentButton(kind);
+        expect(button).toHaveAttribute("aria-pressed", "false");
+        await user.click(button);
+        expect(button).toHaveAttribute("aria-pressed", "true");
+        const task = screen.getByText(guidance(`examples.${kind}.task`));
+        expect(task).toHaveAttribute("role", "status");
+        expect(task).toBeVisible();
+        expect(input).toHaveValue(intentFirst ? "" : draft);
         expect(input).toHaveFocus();
-        fireEvent.change(input, { target: { value: "My edited draft" } });
-        await user.click(example);
-        expect(input).toHaveValue("My edited draft");
-        expect(input).toHaveFocus();
-        expect(screen.getByText(guidance("preserved"))).toBeInTheDocument();
       }
+      if (intentFirst) enterDraft();
+      expect(intentButton("perception")).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
       expect(
-        requests.filter(({ init }) => init?.method === "POST"),
-      ).toHaveLength(0);
+        screen.queryByText(guidance("examples.perception.task")),
+      ).toBeNull();
+      const task = guidance("examples.sources.task");
+      expect(screen.getByText(task)).toBeVisible();
+      expect(posts).toEqual([]);
+      await user.click(
+        screen.getByRole("button", { name: i18n.t("chatWorkbench.send") }),
+      );
+      await waitFor(() => expect(messages).toHaveLength(1));
+      expect(posts).toEqual([
+        expect.stringMatching(/\/agent\/conversations$/),
+        expect.stringMatching(/\/source-chat\/messages$/),
+      ]);
+      expect(messages).toEqual([
+        { content: `${draft.trim()}\n${task}`, attachments: [] },
+      ]);
     },
   );
+
+  it("cancels the selected intent and sends only the handwritten draft", async () => {
+    const { posts, messages } = mockNewChat();
+    renderApp("/app/tenant-a/project-a/chat");
+    const input = await screen.findByLabelText("输入任务");
+    const user = userEvent.setup();
+    const draft = "先整理我的店铺资料";
+    await user.click(intentButton("shop"));
+    fireEvent.change(input, { target: { value: draft } });
+    await user.click(intentButton("shop"));
+    expect(intentButton("shop")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByText(guidance("examples.shop.task"))).toBeNull();
+    expect(input).toHaveValue(draft);
+    expect(input).toHaveFocus();
+    expect(posts).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "发送" }));
+    await waitFor(() =>
+      expect(messages).toEqual([{ content: draft, attachments: [] }]),
+    );
+  });
 
   it.each(["citation", "remove", "new", "plan"])(
     "sends only the current measurement selection with the edited question (%s)",
@@ -558,42 +630,7 @@ describe("P00 AI workbench routing", () => {
         revision_id: "33333333-3333-4333-8333-333333333333",
         citation_index: 2,
       };
-      const messages: unknown[] = [];
-      const conversation = {
-        id: "source-chat",
-        status: "active",
-        revision: 1,
-        created_at: date,
-        updated_at: date,
-      };
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async (request: RequestInfo | URL, init?: RequestInit) => {
-          const path = new URL(String(request), "http://localhost").pathname;
-          if (path.endsWith("/auth/session")) return response(session);
-          if (init?.method === "POST") {
-            if (path.endsWith("/agent/conversations"))
-              return response(conversation, 201);
-            messages.push(JSON.parse(String(init.body)));
-            return response(
-              {
-                conversation_id: conversation.id,
-                turn_id: "turn",
-                run_status: "succeeded",
-              },
-              201,
-            );
-          }
-          if (path.endsWith("/source-chat"))
-            return response({
-              conversation,
-              messages: [],
-              turns: [],
-              runs: [],
-            });
-          return response({ items: [], next_cursor: null });
-        }),
-      );
+      const { messages } = mockNewChat();
       function NewChat() {
         const navigate = useNavigate();
         return (
@@ -633,6 +670,7 @@ describe("P00 AI workbench routing", () => {
           action === "plan" ? "本次测量" : "引用来源：example.test",
         ),
       ).toBeVisible();
+      expectNoIntents();
       const user = userEvent.setup();
       await user.clear(input);
       await user.type(input, "我该补充哪些信息？");
@@ -777,6 +815,7 @@ describe("P00 AI workbench routing", () => {
         requests.some(({ path }) => path.includes("measurement-reports")),
       ).toBe(false);
       if (!valid) return;
+      expectNoIntents();
 
       const user = userEvent.setup();
       await user.clear(input);
@@ -1234,8 +1273,8 @@ describe("P00 AI workbench routing", () => {
       screen.queryByRole("button", { name: /^新建$/ }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText("告诉 AI 你想完成的工作，也可以添加资料。"),
-    ).toBeInTheDocument();
+      screen.queryByRole("complementary", { name: "AI 对话列表" }),
+    ).not.toBeInTheDocument();
     expect(
       fetchMock.mock.calls.filter(
         ([, options]) =>
@@ -1391,9 +1430,7 @@ describe("P00 AI workbench routing", () => {
       screen.getByRole("button", { name: "添加文件" }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("输入任务")).toBeInTheDocument();
-    expect(
-      screen.getByText("选择示例，修改后发送；也可以直接提问。"),
-    ).toBeInTheDocument();
+    expect(screen.getByText(guidance("hint"))).toBeInTheDocument();
     await act(async () => {
       await i18n.changeLanguage("en");
     });
