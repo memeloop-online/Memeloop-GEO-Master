@@ -1808,10 +1808,9 @@ input {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.agent-conversation-list-empty {
-  margin: 8px;
-  color: #707070;
-  font-size: 13px;
+.agent-workbench-content:only-child {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
 }
 .agent-workbench-content {
   display: flex;
@@ -1905,6 +1904,7 @@ input {
   }
   .agent-workbench-layout {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
   .agent-conversation-list {
     max-height: 155px;
@@ -1914,15 +1914,11 @@ input {
   .agent-conversation-list-heading {
     padding: 6px 12px;
   }
-  .agent-conversation-list-description,
-  .agent-chat-titlebar .eyebrow {
+  .agent-conversation-list-description {
     display: none;
   }
   .agent-chat-titlebar {
     padding: 6px 12px;
-  }
-  .agent-chat-titlebar > div {
-    min-width: 0;
   }
   .agent-conversation-items {
     flex-direction: row;

@@ -20,7 +20,6 @@ import {
   DismissRegular,
 } from "@fluentui/react-icons";
 import { AgentChatView } from "@memeloop/react-ui/agent";
-import { useAui } from "@memeloop/react-ui/chat";
 import type { WebMemeLoopChatAdapter } from "@memeloop/react-ui/chat";
 import { createTheme, ThemeProvider } from "@mui/material/styles";
 import type { ConversationMessageListProjection } from "memeloop";
@@ -44,7 +43,7 @@ import {
   useAgentConversationsQuery,
 } from "../api/agent";
 import { createIdempotencyKey } from "../api/client";
-import { ErrorState, LoadingState } from "../components/AsyncState";
+import { ErrorState } from "../components/AsyncState";
 import { AgentMessageContent } from "../components/AgentMessageContent";
 import {
   AgentMeasurementResults,
@@ -67,10 +66,19 @@ import "../i18n/chatMeasurementGuidance";
 import { MeasurementExampleDialog } from "../components/MeasurementExampleDialog";
 import "./chatMeasurementGuidance.css";
 
-function MeasurementWelcome({ onFocus }: { onFocus: () => void }) {
-  const aui = useAui();
+const intents = ["product", "shop", "perception", "sources"] as const;
+type MeasurementIntent = (typeof intents)[number];
+
+function MeasurementWelcome({
+  intent,
+  task,
+  onSelect,
+}: {
+  intent?: MeasurementIntent;
+  task?: string;
+  onSelect: (intent?: MeasurementIntent) => void;
+}) {
   const { t } = useTranslation("chatMeasurementGuidance");
-  const [preserved, setPreserved] = useState(false);
 
   return (
     <div className="agent-measurement-welcome">
@@ -81,23 +89,19 @@ function MeasurementWelcome({ onFocus }: { onFocus: () => void }) {
         <MeasurementExampleDialog />
       </div>
       <div className="agent-measurement-examples">
-        {(["product", "shop", "perception", "sources"] as const).map((kind) => (
+        {intents.map((kind) => (
           <Button
             key={kind}
             appearance="outline"
-            onClick={() => {
-              const hasDraft = aui.composer.getState().text !== "";
-              if (!hasDraft) aui.composer.setText(t(`examples.${kind}.draft`));
-              setPreserved(hasDraft);
-              onFocus();
-            }}
+            aria-pressed={intent === kind}
+            onClick={() => onSelect(intent === kind ? undefined : kind)}
           >
             <strong>{t(`examples.${kind}.title`)}</strong>
             <span>{t(`examples.${kind}.detail`)}</span>
           </Button>
         ))}
       </div>
-      {preserved && <p role="status">{t("preserved")}</p>}
+      {task && <p role="status">{task}</p>}
     </div>
   );
 }
@@ -189,23 +193,20 @@ interface PendingAttachment {
 function ConversationList({
   activeConversationId,
   items,
-  pending,
   error,
-  creating,
   onCreate,
   onSelect,
   onRetry,
 }: {
   activeConversationId?: string;
   items: Array<Pick<AgentConversationSummary, "id" | "title" | "created_at">>;
-  pending: boolean;
   error: boolean;
-  creating: boolean;
   onCreate: () => void;
   onSelect: (conversationId: string) => void;
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
+  if (!activeConversationId && !items.length && !error) return null;
   return (
     <aside
       className="agent-conversation-list"
@@ -213,17 +214,16 @@ function ConversationList({
     >
       <div className="agent-conversation-list-heading">
         <div>
-          <h2>{t("chatWorkbench.title")}</h2>
+          <h2>{t("chatWorkbench.conversationList")}</h2>
         </div>
         {(activeConversationId || items.length > 0) && (
           <Button
             appearance="primary"
             size="small"
             icon={<AddRegular />}
-            disabled={creating}
             onClick={onCreate}
           >
-            {creating ? t("chatWorkbench.creating") : t("chatWorkbench.create")}
+            {t("chatWorkbench.create")}
           </Button>
         )}
       </div>
@@ -231,7 +231,6 @@ function ConversationList({
         {t("chatWorkbench.description")}
       </p>
       <div className="agent-conversation-items">
-        {pending && <LoadingState compact label={t("chatWorkbench.loading")} />}
         {error && (
           <Button
             appearance="subtle"
@@ -240,11 +239,6 @@ function ConversationList({
           >
             {t("chatWorkbench.reload")}
           </Button>
-        )}
-        {!pending && !error && items.length === 0 && (
-          <p className="agent-conversation-list-empty">
-            {t("chatWorkbench.noConversations")}
-          </p>
         )}
         {items.map((conversation) => (
           <Button
@@ -290,12 +284,15 @@ function AgentChat({
   const [choice, setChoice] = useState<{
     key: string;
     selection?: DiscussionSelection;
+    intent?: MeasurementIntent;
   }>();
   const selectSource = useCallback(
     (selection?: DiscussionSelection) => setChoice({ key, selection }),
     [key],
   );
   const report = choice?.key === key ? undefined : measurementReport;
+  const intent = choice?.key === key ? choice.intent : undefined;
+  const task = intent && t(`chatMeasurementGuidance:examples.${intent}.task`);
   const source = useMemo<DiscussionSelection | undefined>(() => {
     if (choice?.key === key) return choice.selection;
     if (!measurementPlanId) return;
@@ -468,7 +465,8 @@ function AgentChat({
           : null,
       sendMessage: async ({ text, file }) => {
         if (submissionInFlight.current) return;
-        const content = text.trim();
+        const draft = text.trim();
+        const content = draft && task ? `${draft}\n${task}` : draft;
         const batch = attachments.length
           ? attachments
           : file
@@ -587,6 +585,7 @@ function AgentChat({
       onFirstMessage,
       report,
       source,
+      task,
       selectSource,
       projectId,
       attachments,
@@ -616,9 +615,8 @@ function AgentChat({
       onDropCapture={captureFiles}
       onPasteCapture={captureFiles}
     >
-      <div className="agent-chat-titlebar">
-        <div>
-          <p className="eyebrow">{t("chatWorkbench.title")}</p>
+      {!onFirstMessage && (
+        <div className="agent-chat-titlebar">
           <h1>
             {conversationName(
               conversation.conversation,
@@ -626,17 +624,17 @@ function AgentChat({
               t("chatWorkbench.newConversation"),
             )}
           </h1>
+          {activeTurnId && (
+            <span className="agent-run-state" aria-live="polite">
+              {t(
+                activeRun?.status === "queued"
+                  ? "chatWorkbench.queued"
+                  : "chatWorkbench.running",
+              )}
+            </span>
+          )}
         </div>
-        {activeTurnId && (
-          <span className="agent-run-state" aria-live="polite">
-            {t(
-              activeRun?.status === "queued"
-                ? "chatWorkbench.queued"
-                : "chatWorkbench.running",
-            )}
-          </span>
-        )}
-      </div>
+      )}
       {attachmentNotice && (
         <MessageBar intent="warning" className="agent-file-reference-notice">
           <MessageBarBody>{t(attachmentNotice)}</MessageBarBody>
@@ -801,13 +799,19 @@ function AgentChat({
               ) : undefined
             }
             empty={
-              <MeasurementWelcome
-                onFocus={() =>
-                  chatColumn.current
-                    ?.querySelector<HTMLTextAreaElement>("textarea")
-                    ?.focus()
-                }
-              />
+              !source &&
+              !report && (
+                <MeasurementWelcome
+                  intent={intent}
+                  task={task}
+                  onSelect={(intent) => {
+                    setChoice({ key, intent });
+                    chatColumn.current
+                      ?.querySelector<HTMLTextAreaElement>("textarea")
+                      ?.focus();
+                  }}
+                />
+              )
             }
             selectedFile={selectedFile}
             onFileSelect={(file) => addFiles([file])}
@@ -922,9 +926,7 @@ export function AgentWorkbenchPage() {
         <ConversationList
           activeConversationId={conversationId}
           items={conversations.data?.items ?? []}
-          pending={conversations.isPending}
           error={conversations.isError}
-          creating={false}
           onCreate={handleCreate}
           onSelect={selectConversation}
           onRetry={() => void conversations.refetch()}
