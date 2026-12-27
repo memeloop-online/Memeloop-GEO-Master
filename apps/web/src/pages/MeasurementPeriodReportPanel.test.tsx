@@ -257,11 +257,17 @@ it.each([false, true])(
         items: [{ ...pick, citation_urls: urls }],
       },
     });
-    const { save } = setup({ ...preview, samples: [sample([a, b])] });
+    const first = {
+      ...sample([a, b]),
+      target_id: otherTargetId,
+      attempt_id: "bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      conditions: { ...row.conditions, question: "另一道问题" },
+    };
+    const { save } = setup({ ...preview, samples: [first, sample([a, b])] });
     save.mockResolvedValue({
       ...saved,
       report_id: "11111111-2222-4333-8444-555555555555",
-      samples: [sample(reorder ? [b, a] : [a, b])],
+      samples: [sample(reorder ? [b, a] : [a, b]), first],
     });
     const page = await screen.findByText("b.example.org", {
       selector: ".measurement-impact a",
@@ -269,6 +275,17 @@ it.each([false, true])(
     const card = page.closest("article")!;
     await userEvent.click(card.closest("details")!.querySelector("summary")!);
     expect(await within(card).findByText("发布账号已连接")).toBeVisible();
+    await userEvent.click(within(card).getByText("切换推荐依据 · 1/2"));
+    const options = within(
+      await within(card).findByRole("group", {
+        name: "引用 b.example.org 的推荐依据",
+      }),
+    ).getAllByRole("button");
+    expect(options).toHaveLength(2);
+    await userEvent.click(options[1]);
+    expect(
+      within(card).getByText(row.conditions.question, { selector: "strong" }),
+    ).toBeVisible();
     const picker = within(card).getByLabelText("跟进方式");
     expect(picker).toHaveValue("community");
     await userEvent.selectOptions(picker, "listing");
@@ -284,6 +301,9 @@ it.each([false, true])(
     );
     expect(screen.getByTestId("report-location")).not.toHaveTextContent(
       "example.org",
+    );
+    expect(screen.getByTestId("report-location")).toHaveTextContent(
+      `measurementQuestionTarget=${selectedTargetId}`,
     );
     expect(screen.getByTestId("report-location")).toHaveAttribute(
       "data-focus",

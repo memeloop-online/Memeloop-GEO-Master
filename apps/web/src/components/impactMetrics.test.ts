@@ -208,16 +208,22 @@ it("ranks pages by distinct answers and keeps only bound citations from eligible
       target,
     ),
   ).toEqual([]);
-  const item = pages[0].item;
+  expect(pages[0].evidence.map(({ sample }) => sample)).toEqual(before);
+  const { item } = pages[0].evidence[0];
   const repeated = {
     ...sample,
     recommendations: {
       version: "geo.recommendations.v2",
       status: "verified",
-      items: [item, item],
+      items: [item, { ...item, name: "Other", mention_order: 2 }],
     },
   };
-  expect(citationGaps([repeated], target)[0].answers).toBe(1);
+  const page = citationGaps([repeated], target)[0];
+  expect(page.answers).toBe(1);
+  expect(page.evidence.map(({ item }) => item.name)).toEqual([
+    item.name,
+    "Other",
+  ]);
 });
 
 it("appends only missing facts and keeps the edited page intact", () => {
