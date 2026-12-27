@@ -1,7 +1,8 @@
 import { Button } from "@fluentui/react-components";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { PageCoverage } from "./citationCoverage";
+import { citationSites, type PageCoverage } from "./citationCoverage";
+import "../i18n/citationSites";
 
 const changes = ["lost", "gained", "retained"] as const;
 
@@ -13,51 +14,97 @@ export function CitationChanges({
   simulation: boolean;
 }) {
   const { t } = useTranslation("measurementImpact");
+  const { t: siteText } = useTranslation("citationSites");
   const [limit, setLimit] = useState(3);
   if (!pages.length) return null;
+  const sites = citationSites(pages);
   return (
     <section className="citation-changes">
       <h4>{t("citationChanges")}</h4>
       <small>{t("citationBasis")}</small>
-      {pages.slice(0, limit).map((page) => {
-        const { host, pathname, search, hash } = new URL(page.url);
-        const label = `${host}${pathname}${search}${hash}`;
-        return (
-          <article key={page.url}>
+      {sites.slice(0, limit).map((site) =>
+        site.pages.length === 1 ? (
+          <PageCard
+            key={site.pages[0].url}
+            page={site.pages[0]}
+            simulation={simulation}
+          />
+        ) : (
+          <article key={site.host}>
             <div className="impact-line">
-              {simulation ? (
-                <strong>{label}</strong>
-              ) : (
-                <a href={page.url} target="_blank" rel="noopener noreferrer">
-                  {label}
-                </a>
-              )}
+              <strong>{site.host}</strong>
               <small>
                 {t("questionReach", {
-                  before: page.previous.size,
-                  after: page.current.size,
+                  before: site.previous,
+                  after: site.current,
                 })}
               </small>
             </div>
-            {changes.map((change) =>
-              page[change].length ? (
-                <CitationExamples
-                  key={change}
-                  label={t(change, { count: page[change].length })}
-                  examples={page[change]}
-                  simulation={simulation}
-                />
-              ) : null,
-            )}
+            <p>
+              {siteText("answers", {
+                gained: site.gained,
+                retained: site.retained,
+                lost: site.lost,
+              })}
+            </p>
+            <details>
+              <summary>
+                {siteText("pages", { count: site.pages.length })}
+              </summary>
+              {site.pages.map((page) => (
+                <PageCard key={page.url} page={page} simulation={simulation} />
+              ))}
+            </details>
           </article>
-        );
-      })}
-      {pages.length > limit && (
+        ),
+      )}
+      {sites.length > limit && (
         <Button size="small" onClick={() => setLimit(limit + 5)}>
-          {t("morePages")}
+          {siteText("more")}
         </Button>
       )}
     </section>
+  );
+}
+
+function PageCard({
+  page,
+  simulation,
+}: {
+  page: PageCoverage;
+  simulation: boolean;
+}) {
+  const { t } = useTranslation("measurementImpact");
+  const { host, pathname, search, hash } = new URL(page.url);
+  const label = `${host}${pathname}${search}${hash}`;
+  return (
+    <article>
+      <div className="impact-line">
+        {simulation ? (
+          <strong>{label}</strong>
+        ) : (
+          <a href={page.url} target="_blank" rel="noopener noreferrer">
+            {label}
+          </a>
+        )}
+        <small>
+          {t("questionReach", {
+            before: page.previous.size,
+            after: page.current.size,
+          })}
+        </small>
+      </div>
+      {changes.map((change) =>
+        page[change].length ? (
+          <CitationExamples
+            key={change}
+            label={t(change, { count: page[change].length })}
+            examples={page[change]}
+            simulation={simulation}
+          />
+        ) : null,
+      )}
+    </article>
   );
 }
 

@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { scenario, simulate } from "../lab/simulate";
 import i18n from "../i18n";
-import { citationCoverage } from "./citationCoverage";
-import { compareMeasurements } from "./impactMetrics";
+import { citationCoverage, citationSites } from "./citationCoverage";
+import { CitationChanges } from "./CitationChanges";
+import { compareMeasurements, recommendationEvidence } from "./impactMetrics";
 import { MeasurementImpact } from "./MeasurementImpact";
 
 const { target, baseline, suggested } = scenario("restaurant", false);
@@ -59,6 +60,86 @@ it("keeps missing and ambiguous slots out of losses", () => {
   expect(changes(original, partial).every((p) => !p.lost.length)).toBe(true);
   expect(changes([original[0], original[0]], [empty[0]])).toEqual([]);
   expect(changes(original, [])).toEqual([]);
+});
+
+function citing(index: number, ...paths: string[]) {
+  const sample = revised[index];
+  const urls = paths.map((path) => `https://${path}`);
+  const item = recommendationEvidence(sample)![0];
+  return {
+    ...sample,
+    observation: { ...sample.observation!, citations: urls },
+    recommendations: {
+      version: "geo.recommendations.v2",
+      status: "verified",
+      items: [{ ...item, citation_urls: urls }],
+    },
+  };
+}
+
+it("counts a changed article as a retained site and deduplicates pages within a slot", () => {
+  const a = "guide.example.org/a",
+    b = "guide.example.org/b",
+    c = "guide.example.org/c";
+  const pages = changes(
+    [citing(0, a, b), citing(1, a), citing(2, a), empty[3]],
+    [
+      citing(0, c),
+      citing(1, b, c),
+      empty[2],
+      citing(3, b, "local.guide.example.org/b"),
+    ],
+  );
+  expect(citationSites(pages)).toMatchObject([
+    {
+      host: "guide.example.org",
+      previous: 2,
+      current: 2,
+      gained: 1,
+      retained: 2,
+      lost: 1,
+    },
+    {
+      host: "local.guide.example.org",
+      previous: 0,
+      current: 1,
+      gained: 1,
+      retained: 0,
+      lost: 0,
+    },
+  ]);
+});
+
+it("opens individual source pages and both sides of a site link change", async () => {
+  await i18n.changeLanguage("zh-CN");
+  const pages = changes(
+    [citing(0, "guide.example.org/first")],
+    [citing(0, "guide.example.org/next")],
+  );
+  const view = render(<CitationChanges pages={pages} simulation={false} />);
+  expect(
+    screen.getByText("引用本站的回答：新增 0 · 持续 1 · 流失 0"),
+  ).toBeVisible();
+  fireEvent.click(screen.getByText("查看本站 2 个页面的引用变化"));
+  for (const key of ["first", "next"]) {
+    const name = `guide.example.org/${key}`;
+    expect(screen.getByRole("link", { name })).toHaveAttribute(
+      "href",
+      `https://${name}`,
+    );
+  }
+  fireEvent.click(screen.getByText("流失 1 次 · 查看基线原文"));
+  expect(await screen.findByText(revised[0].conditions.question)).toBeVisible();
+  await act(async () => {
+    await i18n.changeLanguage("en");
+  });
+  view.rerender(<CitationChanges pages={pages} simulation />);
+  expect(
+    screen.getByText(
+      "Answers citing this site: 0 gained · 1 retained · 0 lost",
+    ),
+  ).toBeVisible();
+  expect(screen.queryByRole("link")).toBeNull();
 });
 
 it("links the lost page to the baseline wording and keeps simulation offline", async () => {
