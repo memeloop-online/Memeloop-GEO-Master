@@ -20,7 +20,8 @@ import {
 } from "../components/RecommendationTrend";
 import { RecommendationPlatformComparison } from "../components/RecommendationPlatformComparison";
 import { MeasurementImpact } from "../components/MeasurementImpact";
-import { MeasurementQuestionSource } from "../components/MeasurementQuestionSource";
+import { useMeasuredQuestions } from "../components/useMeasuredQuestions";
+import { sourceLabelKey } from "./measurementMessages";
 import { ObservedQueries } from "../components/ObservedQueries";
 import { ReportPageAction } from "../components/ReportPageAction";
 import type { PageAction } from "../components/PageFollowUp";
@@ -124,6 +125,7 @@ export function MeasurementPeriodReportPanel({
   const focusTargets = measurementFocusTargets(project.data?.settings);
   const { t, i18n } = useTranslation("measurementReports");
   const { t: impactT } = useTranslation("measurementImpact");
+  const { t: measurementT } = useTranslation("measurement");
   const [baselineId, setBaselineId] = useState("");
   const { t: exportText } = useTranslation("measurementReportExport");
   const { t: pdfText } = useTranslation("measurementReportPdf");
@@ -234,14 +236,21 @@ export function MeasurementPeriodReportPanel({
   const hasOptimizationSamples = visibleSamples.some(
     (sample) => sample.question_binding?.purpose === "optimization",
   );
-  const questionSource = (sample: MeasurementPeriodSample) =>
-    sample.question_binding?.purpose === "optimization" && (
-      <MeasurementQuestionSource
-        tenantId={tenantId}
-        projectId={projectId}
-        binding={sample.question_binding}
-      />
+  const measuredQuestion = useMeasuredQuestions(
+    tenantId,
+    projectId,
+    report && matchesScope(report)
+      ? visibleSamples.map((sample) => sample.question_binding)
+      : [],
+  );
+  const questionSource = (sample: MeasurementPeriodSample) => {
+    const question = measuredQuestion(sample.question_binding);
+    return (
+      question && (
+        <span>{measurementT(sourceLabelKey(question.source.kind))}</span>
+      )
     );
+  };
   const recordHref = (sample: MeasurementPeriodSample) => {
     const query = new URLSearchParams({
       tab: "records",
@@ -855,6 +864,9 @@ export function MeasurementPeriodReportPanel({
                   baselineOrganic={scopedBaseline?.search?.samples}
                   organic={report.search?.samples}
                   questionSource={questionSource}
+                  intentOf={(sample) =>
+                    measuredQuestion(sample.question_binding)?.intent
+                  }
                   followUp={(page) => (
                     <ReportPageAction
                       tenantId={tenantId}

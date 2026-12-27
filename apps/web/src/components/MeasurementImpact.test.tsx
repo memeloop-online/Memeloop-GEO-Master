@@ -11,6 +11,63 @@ import { scenario, simulate } from "../lab/simulate";
 import { simulateSearch } from "../lab/search";
 import { MeasurementImpact } from "./MeasurementImpact";
 
+it("separates missing evidence from answers recommending other options", async () => {
+  await i18n.changeLanguage("zh-CN");
+  const { target, baseline } = scenario("product", false);
+  const [hit, miss] = simulate("product", false, baseline, "normal");
+  render(
+    <MeasurementImpact
+      target={target}
+      samples={[hit, miss, { ...miss, observation: null }]}
+      intentOf={(sample) => (sample === hit ? "purchase" : undefined)}
+    />,
+  );
+  const unknown = screen.getByText(/意图未知 · 0%/);
+  expect(unknown).toHaveTextContent("0% (0/1)");
+  fireEvent.click(unknown);
+  const evidence = within(unknown.closest("details")!);
+  expect(await evidence.findByText(/本次推荐了其他对象/)).toBeVisible();
+  expect(evidence.getByText(/推荐结果待确认/)).toBeVisible();
+});
+
+it("puts a lost market first when the overall change is zero", async () => {
+  await i18n.changeLanguage("en");
+  const { target, baseline } = scenario("restaurant", true);
+  const [hit, miss] = simulate("restaurant", true, baseline, "normal");
+  const other = { ...miss, conditions: { ...miss.conditions, market: "US" } };
+  const samples = [
+    { ...other, recommendations: hit.recommendations },
+    { ...hit, recommendations: miss.recommendations },
+  ];
+  render(
+    <MeasurementImpact
+      samples={samples}
+      baseline={[hit, other]}
+      target={target}
+      intentOf={(sample) =>
+        sample.conditions.market === "US" ? "purchase" : "comparison"
+      }
+    />,
+  );
+  const market = screen.getByRole("region", {
+    name: "Recommendation rate by market",
+  });
+  const [loss, gain] = market.querySelectorAll("summary");
+  expect(loss).toHaveTextContent("GB · 100% (1/1) → 0% (0/1) · -100 pp");
+  expect(gain).toHaveTextContent("US · 0% (0/1) → 100% (1/1) · +100 pp");
+  fireEvent.click(loss);
+  expect(
+    await within(market).findByText(hit.conditions.question),
+  ).toBeVisible();
+  expect(market.querySelector("blockquote")).toBeVisible();
+  const intent = screen.getByRole("region", {
+    name: "Recommendation rate by intent",
+  });
+  expect(intent.querySelector("summary")).toHaveTextContent(
+    "Comparison · 100% (1/1)",
+  );
+});
+
 it("keeps matched complete mentions when recommendation evidence is unavailable", async () => {
   await i18n.changeLanguage("zh-CN");
   const { target, tracked, baseline, suggested } = scenario("product", false);

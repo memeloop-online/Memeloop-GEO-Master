@@ -18,6 +18,7 @@ import { citationCoverage } from "./citationCoverage";
 import { CitationChanges } from "./CitationChanges";
 import { OpportunityCard } from "./OpportunityCard";
 import { RecommendationChanges } from "./RecommendationChanges";
+import { RecommendationSegments } from "./RecommendationSegments";
 import { SearchEvidence } from "./SearchEvidence";
 import { searchComparison } from "./searchComparison";
 import "./MeasurementImpact.css";
@@ -29,6 +30,7 @@ export function MeasurementImpact({
   tracked = [target],
   followUp,
   questionSource,
+  intentOf,
   organic,
   baselineOrganic,
   simulation = false,
@@ -39,6 +41,7 @@ export function MeasurementImpact({
   tracked?: readonly MeasurementTarget[];
   followUp?: (evidence: PageEvidence) => ReactNode;
   questionSource?: (sample: MeasurementPeriodSample) => ReactNode;
+  intentOf?: (sample: MeasurementPeriodSample) => string | undefined;
   organic?: MeasurementPeriodSearchSample[];
   baselineOrganic?: MeasurementPeriodSearchSample[];
   simulation?: boolean;
@@ -189,6 +192,12 @@ export function MeasurementImpact({
         </div>
       )}
       <small>{t("tally")}</small>
+      <RecommendationSegments
+        target={target}
+        samples={samples}
+        comparison={comparison}
+        intentOf={intentOf}
+      />
       {comparison && (
         <CitationChanges
           pages={citationCoverage(comparison.pairs, target)}

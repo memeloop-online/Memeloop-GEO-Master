@@ -65,6 +65,16 @@
 .measurement-impact details article {
   margin-top: 10px;
 }
+.impact-segments {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.impact-segment {
+  border-top: 1px solid var(--colorNeutralStroke2);
+  padding-block: 6px;
+  font-variant-numeric: tabular-nums;
+}
 .impact-priorities {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
