@@ -60,6 +60,7 @@ async fn cycle_free_reports_freeze_concurrent_create_correction_and_restart() {
         },
         recommendations: None,
         mentions: None,
+        search_queries: vec![],
         question_binding: None,
         scheduled_at: now - Duration::hours(1),
         original_status: "unknown".into(),

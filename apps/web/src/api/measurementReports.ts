@@ -61,6 +61,7 @@ export interface MeasurementPeriodSample {
   conditions: MeasurementReportConditions;
   recommendations?: unknown;
   mentions?: unknown;
+  search_queries?: string[];
   scheduled_at: string;
   original_status: string;
   observed_live: boolean;

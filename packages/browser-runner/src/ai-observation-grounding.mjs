@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { projectDeepseekSource } from "./deepseek-source-projection.mjs";
 import { groundMentions } from "./observation-mentions.mjs";
 
 const MAX_ANSWER_BYTES = 100_000;
@@ -208,6 +209,53 @@ export function validateAiObservation(document, extracted) {
   return validateObservation(document, extracted, () => null);
 }
 
+function queryArray(document, path, updates) {
+  if (!Array.isArray(pointer(document, path)?.value)) return false;
+  const container = pointer(
+    document,
+    path.slice(0, path.lastIndexOf("/")),
+  )?.value;
+  if (path.endsWith("/v")) return updates.has(path);
+  if (path.endsWith("/search/keywords")) return true;
+  return (
+    path.endsWith("/queries") &&
+    (container?.type === "SEARCH" ||
+      container?.type === "TOOL_SEARCH" ||
+      path.endsWith("/tool/queries") ||
+      path.endsWith("/search/queries"))
+  );
+}
+
+// The model selects terms; only copy strings from its cited search arrays.
+function groundSearchQueries(document, extracted, answerSegments) {
+  if (!Array.isArray(extracted.search_queries)) return [];
+  const arrays = new Set(extracted.search_evidence.map(({ path }) => path));
+  const updates = new Set();
+  if (extracted.search_evidence.some(({ path }) => path.endsWith("/v")))
+    projectDeepseekSource(document, undefined, updates);
+  const terms = new Set();
+  for (const selection of extracted.search_queries.slice(0, 20)) {
+    if (!object(selection) || Object.keys(selection).length !== 1) continue;
+    const path = selection.path;
+    if (typeof path !== "string" || !path.startsWith("/messages/")) continue;
+    const parent = path.slice(0, path.lastIndexOf("/"));
+    if (!arrays.has(parent) || !queryArray(document, parent, updates)) continue;
+    if (answerSegments.some((segment) => segment.path === path)) continue;
+    const term = pointer(document, path)?.value;
+    if (
+      typeof term !== "string" ||
+      !term.trim() ||
+      Buffer.byteLength(term, "utf8") > 512 ||
+      /\p{Cc}|https?:\/\/|[\w.+-]+@[\w.-]+\.|\bbearer\s+\S+|(?:password|token|api[_-]?key)\s*[=:]|\bsk-[\w-]{16,}/iu.test(
+        term,
+      )
+    )
+      continue;
+    terms.add(term);
+  }
+  return [...terms];
+}
+
 // Acceptance and diagnostics share the exact checks; the callback receives
 // fixed vocabulary only, never source values, paths, quotes or identifiers.
 function validateObservation(document, extracted, reject) {
@@ -226,6 +274,7 @@ function validateObservation(document, extracted, reject) {
     "completion_evidence",
     "search_used",
     "search_evidence",
+    "search_queries",
     "answer_segments",
     "citations",
     "recommendations",
@@ -420,6 +469,7 @@ function validateObservation(document, extracted, reject) {
     rawAnswer,
     citations,
   );
+  const queries = groundSearchQueries(document, extracted, expanded);
   return {
     raw_answer: rawAnswer,
     citations,
@@ -428,6 +478,7 @@ function validateObservation(document, extracted, reject) {
     audit: {
       method: "llm_grounded",
       refs,
+      ...(queries.length && { search_queries: queries }),
       mentions: groundMentions(
         extracted.mentions,
         rawAnswer,

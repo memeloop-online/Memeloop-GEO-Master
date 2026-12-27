@@ -32,8 +32,9 @@ use crate::{
     RequestContext, api_error,
 };
 
-const PROMPT_VERSION: &str = "geo.observation.extract.v6";
-const PARSER_VERSION: &str = "geo.observation.extract.v8";
+use geo_domain::{
+    OBSERVATION_PARSER_VERSION as PARSER_VERSION, OBSERVATION_PROMPT_VERSION as PROMPT_VERSION,
+};
 const AUTOMATIC_KEY_PREFIX: &str = "automatic:observation-extraction:";
 
 #[derive(Debug, Deserialize)]
@@ -788,10 +789,7 @@ impl ObservationAnalysisService {
 }
 
 fn supported_versions(prompt: &str, parser: &str) -> bool {
-    matches!(
-        (prompt, parser),
-        ("geo.observation.extract.v6", "geo.observation.extract.v8")
-    )
+    (prompt, parser) == (PROMPT_VERSION, PARSER_VERSION)
 }
 
 pub(crate) fn model_failure_code(error: &HostOpError) -> &'static str {
@@ -1333,7 +1331,7 @@ mod tests {
             assert_eq!(protocol["model"], "measured-model");
             assert!(matches!(
                 (prompt_version, parser_version),
-                ("geo.observation.extract.v6", "geo.observation.extract.v8")
+                ("geo.observation.extract.v7", "geo.observation.extract.v9")
             ));
             if self.unavailable {
                 return Err(AppError::capability_missing("unavailable"));

@@ -4,10 +4,10 @@ use std::{sync::Arc, time::Duration};
 
 use chrono::Utc;
 use geo_domain::{
-    AppError, AutomaticExtractionAdmission, ObservationAnalysisResult,
-    ObservationCaptureRepository, ObservationExtractionClaim, ObservationExtractionIntent,
-    ObservationExtractionInterruption, ObservationExtractionRepository,
-    ObservationExtractionRequest, ObservationExtractionResponse,
+    AppError, AutomaticExtractionAdmission, OBSERVATION_PARSER_VERSION, OBSERVATION_PROMPT_VERSION,
+    ObservationAnalysisResult, ObservationCaptureRepository, ObservationExtractionClaim,
+    ObservationExtractionIntent, ObservationExtractionInterruption,
+    ObservationExtractionRepository, ObservationExtractionRequest, ObservationExtractionResponse,
     ObservationExtractionResponseDisposition, ObservationExtractionState, ProjectAiUsage,
     TenantScope,
 };
@@ -22,13 +22,8 @@ const WORKERS: usize = 4;
 
 fn validate_versions(request: &ObservationExtractionRequest) -> Result<(), AppError> {
     if request.policy_version != EXTRACTION_POLICY_VERSION
-        || !matches!(
-            (
-                request.prompt_version.as_str(),
-                request.parser_version.as_str()
-            ),
-            ("geo.observation.extract.v6", "geo.observation.extract.v8")
-        )
+        || request.prompt_version != OBSERVATION_PROMPT_VERSION
+        || request.parser_version != OBSERVATION_PARSER_VERSION
     {
         return Err(AppError::invalid_request("extraction version unsupported"));
     }
@@ -151,7 +146,7 @@ impl ObservationExtractionService {
         source_sha256: &str,
         prompt_version: &str,
     ) -> Result<AutomaticExtractionAdmission, AppError> {
-        if prompt_version != "geo.observation.extract.v6" {
+        if prompt_version != OBSERVATION_PROMPT_VERSION {
             return Err(AppError::invalid_request("extraction version unsupported"));
         }
         let capture = self
@@ -167,7 +162,7 @@ impl ObservationExtractionService {
             manual_revision_id: None,
             source_sha256: source_sha256.into(),
             prompt_version: prompt_version.into(),
-            parser_version: "geo.observation.extract.v8".into(),
+            parser_version: OBSERVATION_PARSER_VERSION.into(),
             policy_version: EXTRACTION_POLICY_VERSION.into(),
         };
         let admission = self
@@ -483,7 +478,7 @@ impl SourceAdmissionScan {
                         &item.scope,
                         item.capture_id,
                         &capture.source_sha256,
-                        "geo.observation.extract.v6",
+                        OBSERVATION_PROMPT_VERSION,
                     )
                     .await?;
                 Ok(())
@@ -592,8 +587,8 @@ mod tests {
             self.calls.fetch_add(1, Ordering::SeqCst);
             assert_eq!(geo_domain::sha256_hex(source.as_bytes()), digest);
             assert_eq!(source, r#"{"messages":[{"text":"synthetic answer"}]}"#);
-            assert_eq!(prompt_version, "geo.observation.extract.v6");
-            assert_eq!(parser_version, "geo.observation.extract.v8");
+            assert_eq!(prompt_version, "geo.observation.extract.v7");
+            assert_eq!(parser_version, "geo.observation.extract.v9");
             if self.invalid == Some("unavailable") {
                 return Err(AppError::capability_missing(
                     "synthetic preparation unavailable",
@@ -919,7 +914,7 @@ mod tests {
                 scope,
                 captures.capture.input.capture_id,
                 source_sha256,
-                "geo.observation.extract.v6",
+                "geo.observation.extract.v7",
             )
             .await
             .unwrap()
@@ -979,11 +974,11 @@ mod tests {
                 &scope,
                 captures.capture.input.capture_id,
                 source_sha256,
-                "geo.observation.extract.v6",
+                "geo.observation.extract.v7",
             )
             .await
             .unwrap();
-        assert_eq!(intent.request.parser_version, "geo.observation.extract.v8");
+        assert_eq!(intent.request.parser_version, "geo.observation.extract.v9");
         assert!(validate_versions(&intent.request).is_ok());
         let mut mismatched = intent.request;
         for parser in [
@@ -991,16 +986,17 @@ mod tests {
             "geo.observation.extract.v5",
             "geo.observation.extract.v6",
             "geo.observation.extract.v7",
+            "geo.observation.extract.v8",
         ] {
             mismatched.parser_version = parser.into();
             assert!(validate_versions(&mismatched).is_err());
         }
-        mismatched.parser_version = "geo.observation.extract.v8".into();
+        mismatched.parser_version = "geo.observation.extract.v9".into();
         for prompt in ["geo.observation.extract.v5", "geo.observation.extract.v999"] {
             mismatched.prompt_version = prompt.into();
             assert!(validate_versions(&mismatched).is_err());
         }
-        mismatched.prompt_version = "geo.observation.extract.v6".into();
+        mismatched.prompt_version = "geo.observation.extract.v7".into();
         mismatched.policy_version = "geo.observation.automatic.future".into();
         assert!(validate_versions(&mismatched).is_err());
     }
@@ -1162,7 +1158,7 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(legacy.message, "extraction version unsupported");
-        assert_eq!(current.request.parser_version, "geo.observation.extract.v8");
+        assert_eq!(current.request.parser_version, "geo.observation.extract.v9");
         assert_eq!(model.calls.load(Ordering::SeqCst), 1);
         assert!(
             repository
@@ -1184,7 +1180,7 @@ mod tests {
                     &foreign,
                     captures.capture.input.capture_id,
                     &current.request.source_sha256,
-                    "geo.observation.extract.v6"
+                    "geo.observation.extract.v7"
                 )
                 .await
                 .is_err()

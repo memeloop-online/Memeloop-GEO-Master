@@ -170,6 +170,7 @@ fn fixture() -> (
             recommendations: Some(
                 serde_json::json!({"version":"geo.recommendations.v2","status":"verified","items":[{"name":"Synthetic product","brand_attribution":null,"rank":1}]}),
             ),
+            search_queries: vec!["synthetic product details".into()],
             mentions: Some(serde_json::json!({
                 "version":"geo.mentions.v1","status":"verified","coverage":"partial","items":[]
             })),
@@ -241,6 +242,7 @@ fn delayed_generation_uses_cutoff_without_mutating_evidence_or_frozen_reports() 
         assert!(projection.samples[0].observation.is_none());
         assert!(projection.samples[0].recommendations.is_none());
         assert!(projection.samples[0].mentions.is_none());
+        assert!(projection.samples[0].search_queries.is_empty());
         assert_eq!(projection.samples[0].original_status, "unknown");
         assert_eq!(projection.coverage.planned, 1);
         assert_eq!(projection.coverage.grounded_saved_analysis, 0);
@@ -250,13 +252,17 @@ fn delayed_generation_uses_cutoff_without_mutating_evidence_or_frozen_reports() 
 }
 
 #[test]
-fn mentions_are_hashed_independently_and_require_analysis_provenance() {
+fn mentions_and_search_queries_are_hashed_independently_and_require_provenance() {
     let (scope, window, mut sample) = fixture();
     let preview =
         |row| preview_measurement_period(&scope, &window, None, vec![row], window.end_at).unwrap();
     sample.recommendations = None;
     let grounded = preview(sample.clone());
     assert_eq!(grounded.samples[0].mentions, sample.mentions);
+    assert_eq!(grounded.samples[0].search_queries, sample.search_queries);
+    let mut no_queries = sample.clone();
+    no_queries.search_queries.clear();
+    assert_ne!(preview(no_queries).input_hash, grounded.input_hash);
 
     let mut absent = sample.clone();
     absent.mentions = None;
@@ -272,6 +278,7 @@ fn mentions_are_hashed_independently_and_require_analysis_provenance() {
     let live = preview(sample);
     assert!(live.samples[0].observation.is_some());
     assert!(live.samples[0].mentions.is_none());
+    assert!(live.samples[0].search_queries.is_empty());
 }
 
 #[test]

@@ -57,8 +57,6 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY migrations migrations
 COPY packages/browser-runner/src/observation-extraction-prompt.txt packages/browser-runner/src/observation-extraction-prompt.txt
-COPY packages/browser-runner/src/observation-extraction-prompt-v2.txt packages/browser-runner/src/observation-extraction-prompt-v2.txt
-COPY packages/browser-runner/src/observation-extraction-prompt-v3.txt packages/browser-runner/src/observation-extraction-prompt-v3.txt
 
 RUN cargo build --locked --release -p geo-app
 
@@ -90,7 +88,7 @@ COPY --chown=10001:10001 crates/api/THIRD_PARTY_NOTICES.md /usr/share/doc/memelo
 COPY --chown=10001:10001 LICENSE /usr/share/doc/memeloop-geo/LICENSE
 
 USER 10001:10001
-LABEL org.opencontainers.image.version="0.2.0-alpha.7"
+LABEL org.opencontainers.image.version="0.2.0-alpha.8"
 EXPOSE 8080
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/usr/local/bin/geo-app"]

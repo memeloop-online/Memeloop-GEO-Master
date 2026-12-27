@@ -16,6 +16,19 @@ use crate::{
     sha256_hex,
 };
 
+pub const OBSERVATION_PROMPT_VERSION: &str = "geo.observation.extract.v7";
+pub const OBSERVATION_PARSER_VERSION: &str = "geo.observation.extract.v9";
+
+pub fn observed_search_queries(audit: &Value) -> Vec<String> {
+    audit["search_queries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
+}
+
 pub const MAX_ANALYSIS_CANDIDATE_BYTES: usize = 150_000;
 pub const MAX_ANALYSIS_ANSWER_BYTES: usize = 100_000;
 pub const MAX_ANALYSIS_AUDIT_BYTES: usize = 512_000;
@@ -2267,7 +2280,7 @@ mod tests {
             citations: vec!["https://example.org/product".into()],
             audit: json!({
                 "refs": [{"path": "/messages/0/content", "role": "answer_source"}],
-                "prompt_version": "geo.observation.extract.v6",
+                "prompt_version": "geo.observation.extract.v7",
                 "recommendations": recommendations,
                 "mentions": mentions
             }),

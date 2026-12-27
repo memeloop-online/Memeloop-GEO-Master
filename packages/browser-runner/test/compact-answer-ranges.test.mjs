@@ -29,8 +29,8 @@ const saved = (
   document,
   proposal,
   versions = {
-    prompt_version: "geo.observation.extract.v6",
-    parser_version: "geo.observation.extract.v8",
+    prompt_version: "geo.observation.extract.v7",
+    parser_version: "geo.observation.extract.v9",
   },
 ) => {
   const source_json = JSON.stringify(document);
@@ -71,7 +71,7 @@ test("800 AI-selected fragments around interruptions retain every concrete audit
   assert.equal(result.candidate_json, JSON.stringify(proposal));
   assert.equal(
     result.outcome.audit.prompt_version,
-    "geo.observation.extract.v6",
+    "geo.observation.extract.v7",
   );
   assert.deepEqual(result.outcome.audit.refs, grounded.audit.refs);
   assert.equal(

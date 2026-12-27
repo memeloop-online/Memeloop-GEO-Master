@@ -65,6 +65,46 @@ const modernExtracted = {
 const validate = (overrides = {}, document = modern) =>
   validateAiObservation(document, { ...modernExtracted, ...overrides });
 
+test("query evidence binds to individual terms in the cited search array", () => {
+  const document = structuredClone(modern);
+  const path = "/messages/2/block/tool/queries";
+  document.messages[2].block.tool.queries = [
+    "产品对比",
+    "产品对比",
+    "password manager reviews",
+    "token=example",
+    "https://example.org/",
+    "a@example.org",
+    "x".repeat(513),
+    4,
+    "unused",
+  ];
+  document.messages[0].queries = ["unrelated"];
+  const selected = {
+    search_evidence: [...modernExtracted.search_evidence, { path }],
+    search_queries: [
+      ...Array.from({ length: 8 }, (_, i) => ({ path: `${path}/${i}` })),
+      { path: `${path}/8`, quote: "unused" },
+      { path: "/messages/0/queries/0" },
+      { path: "/messages/3/block/text/content" },
+      { path: "/rendered_text" },
+    ],
+  };
+  assert.deepEqual(validate(selected, document).audit.search_queries, [
+    "产品对比",
+    "password manager reviews",
+  ]);
+  const broader = {
+    ...selected,
+    search_evidence: [{ path: "/messages/2/block/tool" }],
+  };
+  assert.equal(validate(broader, document).audit.search_queries, undefined);
+  const shared = { ...selected, answer_segments: [{ path: `${path}/2` }] };
+  assert.deepEqual(validate(shared, document).audit.search_queries, [
+    "产品对比",
+  ]);
+});
+
 const semanticSource = {
   messages: [
     {

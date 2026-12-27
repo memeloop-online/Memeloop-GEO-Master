@@ -450,6 +450,9 @@ async fn collect_samples(
                 observation,
                 recommendations: payload("recommendations"),
                 mentions: payload("mentions"),
+                search_queries: audit
+                    .map(geo_domain::observed_search_queries)
+                    .unwrap_or_default(),
             });
         }
     }

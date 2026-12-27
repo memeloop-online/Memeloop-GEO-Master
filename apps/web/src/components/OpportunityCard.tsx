@@ -117,6 +117,13 @@ export function OpportunityCard({
         </details>
       )}
       <strong>{sample.conditions.question}</strong>
+      {!!sample.search_queries?.length && (
+        <p>
+          {t(simulation ? "simulatedQueries" : "searchQueries", {
+            queries: sample.search_queries.join(" · "),
+          })}
+        </p>
+      )}
       <p>
         {t("example", { name: item.name })} ·{" "}
         {simulation ? sample.conditions.model : sample.conditions.provider}
