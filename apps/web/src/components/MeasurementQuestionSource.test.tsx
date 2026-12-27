@@ -1,8 +1,15 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as questions from "../api/questions";
 import { MeasurementQuestionSource } from "./MeasurementQuestionSource";
+import { useMeasuredQuestions } from "./useMeasuredQuestions";
 import { ObservedQueries } from "./ObservedQueries";
 import i18n from "../i18n";
 
@@ -76,7 +83,7 @@ it("labels identical wording by the measured revision and shares the version loo
   );
   const view = render(show("v1"));
   expect(await screen.findByText("AI 预测问题")).toBeVisible();
-  expect(screen.getByText("用户原问")).toBeVisible();
+  expect(await screen.findByText("用户原问")).toBeVisible();
   expect(load).toHaveBeenCalledExactlyOnceWith(
     "tenant",
     "project",
@@ -85,10 +92,47 @@ it("labels identical wording by the measured revision and shares the version loo
   );
   view.rerender(show("v2"));
   expect(screen.queryByText("AI 预测问题")).toBeNull();
-  expect(await screen.findAllByText("常见问题")).toHaveLength(2);
+  await waitFor(() => expect(screen.getAllByText("常见问题")).toHaveLength(2));
   view.rerender(show("v1"));
   expect(screen.getByText("用户原问")).toBeVisible();
   expect(load).toHaveBeenCalledTimes(2);
+  const refs = [binding("0"), binding("1"), binding("0", "v2")];
+  const { result } = renderHook(
+    () => useMeasuredQuestions("tenant", "project", refs),
+    {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    },
+  );
+  expect(refs.map((ref) => result.current(ref)?.source.kind)).toEqual([
+    "generated",
+    "user_provided",
+    "faq",
+  ]);
+  const unrelated = binding("0");
+  unrelated.reference.question_id = "other";
+  expect(result.current(unrelated)).toBeUndefined();
+  expect(load).toHaveBeenCalledTimes(2);
+});
+
+it("loads each version once and keeps failed lookups separate", async () => {
+  const load = vi
+    .spyOn(questions, "getQuestionSetVersion")
+    .mockRejectedValue(new Error("offline"));
+  const client = new QueryClient();
+  const refs = [binding("0"), binding("1"), binding("0", "v2")];
+  const { result } = renderHook(
+    () => useMeasuredQuestions("tenant", "project", refs),
+    {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    },
+  );
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(result.current(refs[0])).toBeUndefined();
 });
 
 it("keeps inactive, evaluation and ad-hoc rows independent of question set reads", () => {

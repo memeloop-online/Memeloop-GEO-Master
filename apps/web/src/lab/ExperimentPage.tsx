@@ -146,6 +146,11 @@ function Scenario({
               baselineOrganic={result.baselineSearch}
               target={result.target}
               tracked={result.tracked}
+              intentOf={(sample) =>
+                result.intents[
+                  result.questions.indexOf(sample.conditions.question)
+                ]
+              }
               simulation
               followUp={(page) => (
                 <PageFollowUp

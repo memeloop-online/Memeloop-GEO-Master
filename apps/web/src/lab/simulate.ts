@@ -15,6 +15,11 @@ function example(kind: LabCase, en: boolean) {
   return kind === "restaurant"
     ? {
         name: t("云汀小馆", "Mist Quay Kitchen"),
+        intents: [
+          t("包间预订", "Private dining"),
+          t("夜间到店", "Late dining"),
+          t("包间预订", "Private dining"),
+        ],
         other: t("芦湾食堂", "Reed Cove Bistro"),
         facts: [
           t("有8人包间", "private room for 8"),
@@ -42,6 +47,11 @@ function example(kind: LabCase, en: boolean) {
       }
     : {
         name: t("苔野 L2", "Moss Vale L2"),
+        intents: [
+          t("轻量选购", "Lightweight options"),
+          t("续航需求", "Battery life"),
+          t("轻量选购", "Lightweight options"),
+        ],
         other: t("溪岚 S3", "Brook Mist S3"),
         facts: [
           t("重180克", "weighs 180 g"),
@@ -70,7 +80,7 @@ function example(kind: LabCase, en: boolean) {
 }
 
 export function scenario(kind: LabCase, en: boolean) {
-  const { name, other, facts, questions } = example(kind, en);
+  const { name, other, facts, questions, intents } = example(kind, en);
   const target: MeasurementTarget = { kind, name, aliases: [] };
   const owned = `${name}\n${facts[0]}`;
   const listing = `${name}\n${facts[1]}`;
@@ -83,6 +93,7 @@ export function scenario(kind: LabCase, en: boolean) {
       listing: `${listing}\n${facts[0]}`,
     },
     questions,
+    intents,
     facts,
   };
 }
