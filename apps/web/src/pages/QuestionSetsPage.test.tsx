@@ -1008,12 +1008,14 @@ describe("P13 versioned question sets", () => {
     });
     renderPage("/app/tenant-1/project-1/measurement?tab=sets&set=set-1");
     expect(
-      await screen.findByText(/用户提供/, { selector: "p" }),
+      await screen.findByText(/用户原问/, { selector: "p" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/销售咨询/, { selector: "p" })).toBeInTheDocument();
     expect(screen.getByText(/产品资料/, { selector: "p" })).toBeInTheDocument();
     expect(screen.getByText(/常见问题/, { selector: "p" })).toBeInTheDocument();
-    expect(screen.getByText(/系统生成/, { selector: "p" })).toBeInTheDocument();
+    expect(
+      screen.getByText(/AI 预测问题/, { selector: "p" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(/来源未说明/, { selector: "p" }),
     ).toBeInTheDocument();
@@ -1033,7 +1035,7 @@ describe("P13 versioned question sets", () => {
 
     await i18n.changeLanguage("en");
     expect(
-      await screen.findByText(/User-provided/, { selector: "p" }),
+      await screen.findByText(/User-submitted question/, { selector: "p" }),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Sales consultation/, { selector: "p" }),
@@ -1043,7 +1045,7 @@ describe("P13 versioned question sets", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/FAQ/, { selector: "p" })).toBeInTheDocument();
     expect(
-      screen.getByText(/System-generated/, { selector: "p" }),
+      screen.getByText(/AI-suggested question/, { selector: "p" }),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Source not specified/, { selector: "p" }),

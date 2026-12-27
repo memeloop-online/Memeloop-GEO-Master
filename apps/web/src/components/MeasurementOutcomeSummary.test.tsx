@@ -16,6 +16,7 @@ import { channelKeys } from "../api/channels";
 import * as channels from "../api/citationInsights";
 import * as analyses from "../api/observationAnalysis";
 import type { MeasurementTarget } from "../api/projects";
+import * as questions from "../api/questions";
 import type { RecommendationItem } from "../api/recommendations";
 import { MeasurementOutcomeSummary } from "./MeasurementOutcomeSummary";
 import { matchSourceChannel } from "./SourceChannelStatus";
@@ -86,6 +87,7 @@ function analysis(
   items: RecommendationItem[] | null = [item],
   citations = ["https://example.test/this-answer"],
   revisionId = "revision",
+  queries?: string[],
 ): analyses.ObservationAnalysisRevision {
   return {
     request: {
@@ -111,6 +113,7 @@ function analysis(
         raw_answer: "The complete original answer.",
         citations,
         audit: {
+          search_queries: queries,
           recommendations:
             items === null
               ? null
@@ -211,6 +214,9 @@ function setup({
 beforeEach(async () => {
   focusTargets = [];
   vi.spyOn(channels, "getSourceChannels").mockResolvedValue([]);
+  vi.spyOn(questions, "getQuestionSetVersion").mockRejectedValue(
+    new Error("Unavailable"),
+  );
   await i18n.changeLanguage("zh-CN");
 });
 afterEach(() => {
@@ -238,12 +244,17 @@ it("matches only the exact channel host and path, preserving its relationship", 
 
 it("keeps priority actions visible above the full evidence in chat", async () => {
   const url = item.citation_urls[0];
-  setup({ inChat: true, revisions: [analysis([item], [url])] });
+  setup({
+    inChat: true,
+    revisions: [analysis([item], [url], "chat", ["quiet purifiers"])],
+  });
   const toggle = await screen.findByText(
     i18n.t("measurementOutcome:allCitations"),
   );
   const disclosure = toggle.closest("details");
   expect(disclosure).not.toHaveAttribute("open");
+  expect(screen.getByText("AI 实际检索词：quiet purifiers")).toBeVisible();
+  expect(questions.getQuestionSetVersion).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: /example\.test/ })).toBeVisible();
   expect(screen.getByText(url)).not.toBeVisible();
   fireEvent.click(toggle);
@@ -262,6 +273,23 @@ it("shows the source list immediately when a chat answer has only citations", as
 });
 
 describe("same-measurement outcome summary", () => {
+  it("updates queries with the displayed answer and never borrows them from older revisions", async () => {
+    await i18n.changeLanguage("en");
+    const older = analysis(null, [], "old", ["older query"]);
+    const { client, list } = setup({ revisions: [older] });
+    expect(
+      await screen.findByText("AI search queries used: older query"),
+    ).toBeVisible();
+    list.mockResolvedValue(page([analysis([item], [], "latest", []), older]));
+    await act(() =>
+      client.invalidateQueries({ queryKey: ["observation-analyses"] }),
+    );
+    expect(
+      await screen.findByRole("article", { name: item.name }),
+    ).toBeVisible();
+    expect(screen.queryByText(/AI search queries used/)).toBeNull();
+  });
+
   it.each(["zh-CN", "en"])(
     "keeps mention, stance, recommendation and explicit rank together without inferring semantics (%s)",
     async (language) => {
@@ -440,6 +468,7 @@ describe("same-measurement outcome summary", () => {
       revisions: [],
     });
     expect(await screen.findByText("本次未取得有效结果。")).toBeVisible();
+    expect(screen.queryByText(/AI 实际检索词/)).toBeNull();
     expect(screen.queryByText(/本次推荐名单中没有/)).not.toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: /example\.test/ }),
@@ -634,11 +663,12 @@ describe("same-measurement outcome summary", () => {
       route:
         "/?target=target&attempt=attempt&analysisRevision=selected-revision",
       revisions: [
-        analysis([{ ...item, name: "Newer item" }]),
+        analysis([{ ...item, name: "Newer item" }], [], "new", ["new query"]),
         analysis(
           [item],
           ["https://example.test/selected"],
           "selected-revision",
+          ["selected query", "second query"],
         ),
       ],
     });
@@ -646,6 +676,10 @@ describe("same-measurement outcome summary", () => {
       await screen.findByRole("article", { name: item.name }),
     ).toBeVisible();
     expect(screen.queryByText("Newer item")).not.toBeInTheDocument();
+    expect(screen.queryByText(/new query/)).toBeNull();
+    expect(
+      screen.getByText("AI 实际检索词：selected query · second query"),
+    ).toBeVisible();
     expect(screen.queryByText("Other AI")).not.toBeInTheDocument();
     expect(getTarget).toHaveBeenCalledTimes(1);
     expect(screen.getByText("模型：Sample model")).toBeVisible();
@@ -715,14 +749,19 @@ describe("same-measurement outcome summary", () => {
         },
       ],
       revisions: [
-        analysis([
-          { ...item, citation_urls: ["https://example.test/this-answer"] },
-        ]),
+        analysis(
+          [{ ...item, citation_urls: ["https://example.test/this-answer"] }],
+          undefined,
+          "frozen",
+          ["held-out query"],
+        ),
       ],
     });
     expect(
       await screen.findByText("独立评估样本，可查看原文与引用。"),
     ).toBeVisible();
+    expect(screen.queryByText(/held-out query/)).toBeNull();
+    expect(questions.getQuestionSetVersion).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("heading", { name: "本次引用中的内容线索" }),
     ).not.toBeInTheDocument();
@@ -1119,9 +1158,15 @@ describe("same-measurement outcome summary", () => {
           },
         },
       ],
-      revisions: [analysis([{ ...item, citation_urls: [url] }], [url])],
+      revisions: [
+        analysis([{ ...item, citation_urls: [url] }], [url], "history", [
+          "unclassified query",
+        ]),
+      ],
     });
     const source = await screen.findByRole("region", { name: "example.test" });
+    expect(screen.queryByText(/unclassified query/)).toBeNull();
+    expect(questions.getQuestionSetVersion).not.toHaveBeenCalled();
     expect(within(source).getByRole("link", { name: url })).toBeVisible();
     expect(within(source).queryByText(item.reason!)).not.toBeInTheDocument();
     expect(
@@ -1156,9 +1201,14 @@ describe("same-measurement outcome summary", () => {
           },
         },
       ],
-      revisions: [analysis([{ ...item, citation_urls: [url] }], [url])],
+      revisions: [
+        analysis([{ ...item, citation_urls: [url] }], [url], "bound", [
+          "filter lifespan",
+        ]),
+      ],
     });
     const source = await screen.findByRole("region", { name: "example.test" });
+    expect(screen.getByText("AI 实际检索词：filter lifespan")).toBeVisible();
     expect(within(source).getByText(item.name)).toBeVisible();
     expect(within(source).getByText(item.reason!)).toBeVisible();
   });

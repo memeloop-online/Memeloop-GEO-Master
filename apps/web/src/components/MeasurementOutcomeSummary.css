@@ -97,6 +97,14 @@
   font-size: 12px;
 }
 
+.measurement-answer-evidence > p {
+  margin-bottom: 4px;
+  max-block-size: 3lh;
+  overflow: auto;
+  color: var(--colorNeutralForeground2);
+  font-size: 13px;
+}
+
 .measurement-outcome-item {
   display: grid;
   gap: 8px;

@@ -20,6 +20,8 @@ import {
 } from "../components/RecommendationTrend";
 import { RecommendationPlatformComparison } from "../components/RecommendationPlatformComparison";
 import { MeasurementImpact } from "../components/MeasurementImpact";
+import { MeasurementQuestionSource } from "../components/MeasurementQuestionSource";
+import { ObservedQueries } from "../components/ObservedQueries";
 import { ReportPageAction } from "../components/ReportPageAction";
 import type { PageAction } from "../components/PageFollowUp";
 import { ReportSupplementaryMeasurements } from "./ReportSupplementaryMeasurements";
@@ -232,6 +234,14 @@ export function MeasurementPeriodReportPanel({
   const hasOptimizationSamples = visibleSamples.some(
     (sample) => sample.question_binding?.purpose === "optimization",
   );
+  const questionSource = (sample: MeasurementPeriodSample) =>
+    sample.question_binding?.purpose === "optimization" && (
+      <MeasurementQuestionSource
+        tenantId={tenantId}
+        projectId={projectId}
+        binding={sample.question_binding}
+      />
+    );
   const recordHref = (sample: MeasurementPeriodSample) => {
     const query = new URLSearchParams({
       tab: "records",
@@ -844,6 +854,7 @@ export function MeasurementPeriodReportPanel({
                   )}
                   baselineOrganic={scopedBaseline?.search?.samples}
                   organic={report.search?.samples}
+                  questionSource={questionSource}
                   followUp={(page) => (
                     <ReportPageAction
                       tenantId={tenantId}
@@ -898,6 +909,10 @@ export function MeasurementPeriodReportPanel({
                   {reportMeasurementTitle(sample.comparison_key)}
                 </p>
               </details>
+              {questionSource(sample)}
+              {sample.question_binding?.purpose !== "frozen_evaluation" && (
+                <ObservedQueries queries={sample.search_queries} />
+              )}
               <p className="report-muted">
                 {at(sample.observation?.observed_at ?? sample.scheduled_at)}
               </p>

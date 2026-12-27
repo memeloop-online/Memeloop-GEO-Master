@@ -56,7 +56,8 @@ export function SearchEvidence({
           {citations(row)}
         </span>
         <small>
-          {protocol.city || protocol.country} · {protocol.device} ·{" "}
+          {protocol.city || protocol.country} ·{" "}
+          {t(`devices.${protocol.device}`, { defaultValue: protocol.device })} ·{" "}
           {new Date(time).toLocaleString(i18n.language)}
         </small>
       </article>

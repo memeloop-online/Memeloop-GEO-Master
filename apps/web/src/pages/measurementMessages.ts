@@ -1,5 +1,18 @@
 import i18n from "../i18n";
 
+const sourceLabelKeys = {
+  user_provided: "sourceUserProvided",
+  sales_consultation: "sourceSalesConsultation",
+  product: "sourceProduct",
+  faq: "sourceFaq",
+  generated: "sourceGenerated",
+} as const;
+
+export const sourceLabelKey = (kind: keyof typeof sourceLabelKeys) =>
+  Object.hasOwn(sourceLabelKeys, kind)
+    ? sourceLabelKeys[kind]
+    : "sourceUnknown";
+
 const zh = {
   pageTitle: "测量与洞察",
   pageNavigation: "测量页面",
@@ -90,11 +103,11 @@ const zh = {
   moreSettings: "更多设置",
   purposeOptimization: "优化问题",
   purposeFrozenEvaluation: "冻结评估 · 不进入优化",
-  sourceUserProvided: "用户提供",
+  sourceUserProvided: "用户原问",
   sourceSalesConsultation: "销售咨询",
   sourceProduct: "产品资料",
   sourceFaq: "常见问题",
-  sourceGenerated: "系统生成",
+  sourceGenerated: "AI 预测问题",
   sourceUnknown: "来源未说明",
   versionHistory: "版本历史",
   selectVersion: "选择版本",
@@ -279,11 +292,11 @@ const en = {
   moreSettings: "More settings",
   purposeOptimization: "Optimization question",
   purposeFrozenEvaluation: "Frozen evaluation · excluded from optimization",
-  sourceUserProvided: "User-provided",
+  sourceUserProvided: "User-submitted question",
   sourceSalesConsultation: "Sales consultation",
   sourceProduct: "Product information",
   sourceFaq: "FAQ",
-  sourceGenerated: "System-generated",
+  sourceGenerated: "AI-suggested question",
   sourceUnknown: "Source not specified",
   versionHistory: "Version history",
   selectVersion: "Select a version",

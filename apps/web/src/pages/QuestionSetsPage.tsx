@@ -33,21 +33,8 @@ import { StandaloneMeasurementPanel } from "./StandaloneMeasurementPanel";
 import { SerpMeasurementPanel } from "./SerpMeasurementPanel";
 import { TopicQuestionGenerator } from "./TopicQuestionGenerator";
 import { MeasurementFocusPanel } from "../components/MeasurementFocusPanel";
-import "./measurementMessages";
+import { sourceLabelKey } from "./measurementMessages";
 import "./QuestionSetsPage.css";
-
-const sourceLabelKeys = {
-  user_provided: "sourceUserProvided",
-  sales_consultation: "sourceSalesConsultation",
-  product: "sourceProduct",
-  faq: "sourceFaq",
-  generated: "sourceGenerated",
-} as const;
-const sourceLabelKey = (kind: unknown) =>
-  typeof kind === "string" &&
-  Object.prototype.hasOwnProperty.call(sourceLabelKeys, kind)
-    ? sourceLabelKeys[kind as keyof typeof sourceLabelKeys]
-    : "sourceUnknown";
 
 type EditableQuestion = QuestionDraft & { localId: string };
 type RevisionDraft = {

@@ -37,7 +37,9 @@ import {
   recommendationFocus,
   type SourcePage,
 } from "./answerSources";
+import { MeasurementQuestionSource } from "./MeasurementQuestionSource";
 import { ObservationAnswer } from "./ObservationAnswer";
+import { ObservedQueries } from "./ObservedQueries";
 import {
   ChannelStatusLabel,
   matchSourceChannel,
@@ -604,10 +606,15 @@ function AttemptSummary({
           ) : (
             <p>{t("noRecommendations")}</p>
           )}
-          <details>
-            <summary>{t("answer")}</summary>
-            <ObservationAnswer text={grounded.raw_answer} />
-          </details>
+          <div className="measurement-answer-evidence">
+            {canSuggestContent && (
+              <ObservedQueries queries={grounded.audit.search_queries} />
+            )}
+            <details>
+              <summary>{t("answer")}</summary>
+              <ObservationAnswer text={grounded.raw_answer} />
+            </details>
+          </div>
         </section>
         <div className="measurement-outcome-column">
           {priorities.length > 0 && (
@@ -789,6 +796,14 @@ function TargetSummary({
     <section className="measurement-outcome-target" aria-label={input.question}>
       <h3>{input.question}</h3>
       <div className="measurement-outcome-conditions">
+        {input.question_binding?.purpose === "optimization" && (
+          <MeasurementQuestionSource
+            tenantId={tenantId}
+            projectId={projectId}
+            binding={input.question_binding}
+            active={active}
+          />
+        )}
         <strong>{input.provider}</strong>
         <span>{t("model", { value: input.model })}</span>
         <span>

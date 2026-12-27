@@ -34,6 +34,7 @@ it("compares organic position independently of answers citing the selected URL",
     .getByText(/自然排名： 第 1 位 → 第 1 位/)
     .closest("article")!;
   expect(row).toHaveTextContent(data.questions[0]);
+  expect(row).toHaveTextContent("电脑端");
   expect(row).toHaveTextContent("1/2 → 2/2");
   expect(row.querySelector("a")).toBeNull();
   expect(screen.getAllByText(/前 2 名未发现 → 第 1 位/)).toHaveLength(2);

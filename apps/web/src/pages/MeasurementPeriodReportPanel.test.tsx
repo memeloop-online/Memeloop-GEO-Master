@@ -198,6 +198,19 @@ function setup(
   );
   return { load, list, detail, save, unmount: rendered.unmount };
 }
+it("shows the observed terms beside the selected answer even without a tracked target", async () => {
+  const sample = preview.samples[0];
+  setup({
+    ...preview,
+    samples: [{ ...sample, search_queries: ["camping lights"] }],
+  });
+  const terms = await screen.findByText("AI 实际检索词：camping lights");
+  expect(terms).toBeVisible();
+  expect(terms.closest(".measurement-report-sample")).toHaveTextContent(
+    sample.conditions.question,
+  );
+});
+
 it("compares only earlier reports with the same scope and opens baseline evidence on demand", async () => {
   const { target, baseline, suggested } = scenario("restaurant", false);
   focus.targets = [target];
