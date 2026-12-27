@@ -374,14 +374,7 @@ pub async fn read_agent_plan(
                 ObservationAnalysisOutcome::Grounded { audit, .. } => Some(audit),
                 _ => None,
             });
-        let recommendations = audit
-            .and_then(|audit| audit.get("recommendations"))
-            .filter(|value| !value.is_null())
-            .cloned();
-        let mentions = audit
-            .and_then(|audit| audit.get("mentions"))
-            .filter(|value| !value.is_null())
-            .cloned();
+        let payload = |key: &str| audit?.get(key).filter(|value| !value.is_null()).cloned();
         let (surface, conditions) = match &target.input {
             ChannelTargetInput::Measure {
                 question,
@@ -432,8 +425,11 @@ pub async fn read_agent_plan(
             surface,
             conditions,
             analysis_provenance,
-            recommendations,
-            mentions,
+            recommendations: payload("recommendations"),
+            mentions: payload("mentions"),
+            search_queries: audit
+                .map(geo_domain::observed_search_queries)
+                .unwrap_or_default(),
             answer: answer.filter(|text| text.len() <= 16 * 1024).cloned(),
             answer_available: answer.is_some(),
             citations: if citations.len() <= 50 && citations.iter().all(|url| url.len() <= 2048) {

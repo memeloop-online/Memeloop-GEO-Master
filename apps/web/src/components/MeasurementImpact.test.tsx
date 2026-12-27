@@ -187,6 +187,7 @@ it("keeps search rank, excerpts and the follow-up on the selected answer", async
   await i18n.changeLanguage("zh-CN");
   const { target, baseline, questions } = scenario("product", false);
   const samples = simulate("product", false, baseline, "normal");
+  samples[0].search_queries = ["便携营灯 重量对比"];
   const organic = simulateSearch("product", false, baseline, "normal");
   const show = (rows: typeof samples) => (
     <MeasurementImpact
@@ -199,6 +200,7 @@ it("keeps search rank, excerpts and the follow-up on the selected answer", async
   const view = render(show(samples));
   const picker = screen.getByText("切换推荐依据 · 1/6");
   const card = picker.closest("article")!;
+  expect(card).toHaveTextContent("AI 实际检索词：便携营灯 重量对比");
   expect(card).toHaveTextContent("自然搜索第 2 位");
   fireEvent.click(picker);
   const answers = within(
@@ -215,11 +217,16 @@ it("keeps search rank, excerpts and the follow-up on the selected answer", async
     samples[5].observation!.raw_answer.split("\n")[0],
   );
   expect(card).toHaveTextContent(questions[2]);
+  expect(card).not.toHaveTextContent("便携营灯 重量对比");
+  expect(card).toHaveTextContent(
+    "AI 实际检索词：轻量露营灯 200克以内 · 露营灯 低亮续航30小时",
+  );
   expect(card).toHaveTextContent("自然搜索第 1 位");
   expect(within(card).getByRole("status")).toHaveTextContent(
     samples[5].target_id,
   );
   view.rerender(show([...samples].reverse()));
+  expect(card).toHaveTextContent("露营灯 低亮续航30小时");
   expect(within(card).getByRole("status")).toHaveTextContent(
     samples[5].target_id,
   );
@@ -228,6 +235,28 @@ it("keeps search rank, excerpts and the follow-up on the selected answer", async
   expect(within(card).getByRole("status")).toHaveTextContent(
     samples[0].target_id,
   );
+});
+
+it("labels simulated queries and omits the line without query evidence", async () => {
+  await i18n.changeLanguage("en");
+  const { target, baseline, questions } = scenario("restaurant", true);
+  const [sample] = simulate("restaurant", true, baseline, "normal");
+  const show = (row: typeof sample) => (
+    <MeasurementImpact target={target} samples={[row]} simulation />
+  );
+  const view = render(show(sample));
+  const page = screen.getByRole("region", { name: "Pages to prioritize" });
+  expect(page).toHaveTextContent(questions[0]);
+  expect(
+    within(page).getByText(
+      "Simulated AI search queries: Riverside private dining for 8",
+    ),
+  ).toBeVisible();
+  view.rerender(show({ ...sample, search_queries: [] }));
+  expect(screen.queryByText(/search queries/i)).toBeNull();
+  delete sample.search_queries;
+  view.rerender(show(sample));
+  expect(screen.queryByText(/search queries/i)).toBeNull();
 });
 
 it("leads with questions without the name only when the report includes named questions", async () => {

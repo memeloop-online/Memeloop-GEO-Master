@@ -24,6 +24,10 @@ function example(kind: LabCase, en: boolean) {
           t("有10人包间", "private room for 10"),
           t("周末营业至22:30", "open until 22:30 on weekends"),
         ],
+        queries: [
+          t("河畔区 8人包间", "Riverside private dining for 8"),
+          t("河畔区 周末夜宵", "Riverside late weekend dining"),
+        ],
         questions: en
           ? [
               "Where in Riverside can I book a private room for eight?",
@@ -46,6 +50,10 @@ function example(kind: LabCase, en: boolean) {
         alternatives: [
           t("重190克", "weighs 190 g"),
           t("低亮续航36小时", "runs for 36 hours on low"),
+        ],
+        queries: [
+          t("轻量露营灯 200克以内", "camping lanterns under 200 g"),
+          t("露营灯 低亮续航30小时", "camping lanterns 30 hours on low"),
         ],
         questions: en
           ? [
@@ -91,7 +99,10 @@ export function simulate(
   draft: Draft,
   mode: LabMode,
 ): MeasurementPeriodSample[] {
-  const { name, other, questions, facts, alternatives } = example(kind, en);
+  const { name, other, questions, facts, alternatives, queries } = example(
+    kind,
+    en,
+  );
   const pages = mode === "stale" ? scenario(kind, en).baseline : draft;
   const lines = (text: string) =>
     new Set(
@@ -188,6 +199,7 @@ export function simulate(
       return {
         ...sample,
         original_status: "observed",
+        search_queries: required(queries),
         recommendations: {
           version: "geo.recommendations.v2",
           status: "verified",

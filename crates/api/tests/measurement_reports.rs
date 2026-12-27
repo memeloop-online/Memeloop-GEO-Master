@@ -961,7 +961,8 @@ async fn no_cycle_preview_save_and_correction_preserve_unknown_and_frozen_sample
                     "provider":"provider-a","model":"model-a","surface":"consumer_web",
                     "search_mode":"web_search","protocol_version":"v1","market":"generic","language":"en"
                 },"refs":[{"role":"answer_segment"},{"role":"completion"},{"role":"search_activity"}],
-                "recommendations":recommendations,"mentions":mentions
+                "recommendations":recommendations,"mentions":mentions,
+                "search_queries":["synthetic product details"]
             }),
         }, prompt_tokens: 1, completion_tokens: 1,
     }, analyzed).await.unwrap();
@@ -987,6 +988,7 @@ async fn no_cycle_preview_save_and_correction_preserve_unknown_and_frozen_sample
     assert!(delayed.samples[0].observation.is_none());
     assert!(delayed.samples[0].recommendations.is_none());
     assert!(delayed.samples[0].mentions.is_none());
+    assert!(delayed.samples[0].search_queries.is_empty());
     // A newly persisted historical plan may enter a fresh preview, never
     // inflate the first saved report's frozen sample denominator.
     plan(&state, &scope, at + Duration::minutes(1), None).await;
@@ -1027,8 +1029,13 @@ async fn no_cycle_preview_save_and_correction_preserve_unknown_and_frozen_sample
         Some(&recommendations)
     );
     assert_eq!(correction.samples[0].mentions.as_ref(), Some(&mentions));
+    assert_eq!(
+        correction.samples[0].search_queries,
+        ["synthetic product details"]
+    );
     assert!(first.samples[0].recommendations.is_none());
     assert!(first.samples[0].mentions.is_none());
+    assert!(first.samples[0].search_queries.is_empty());
     assert_eq!(
         correction.samples[0].conditions.question,
         "What is a rain gauge?"
@@ -1125,6 +1132,7 @@ async fn no_cycle_preview_save_and_correction_preserve_unknown_and_frozen_sample
     .unwrap();
     assert!(updated.samples[0].recommendations.is_none());
     assert!(updated.samples[0].mentions.is_none());
+    assert!(updated.samples[0].search_queries.is_empty());
     assert_eq!(
         updated.samples[0].observation.as_ref().unwrap().raw_answer,
         "A newer saved answer."

@@ -217,6 +217,7 @@ async fn saved_analysis(
                         "items":[{"name":"Synthetic gauge","kind":"product","mention_order":1,
                             "rank":null,"brand_attribution":null,"reason":"Saved evidence",
                             "evidence_quote":"Synthetic gauge is accurate.","citation_urls":["https://example.org/source"]}]},
+                    "search_queries":["synthetic gauge accuracy"],
                     "mentions":{"version":"geo.mentions.v1","status":"verified","coverage":"complete",
                         "items":[{"name":"Synthetic gauge","kind":"product","description_quote":"Synthetic gauge is accurate.",
                             "stance":"positive","citation_urls":["https://example.org/source"]}]}
@@ -228,8 +229,8 @@ async fn saved_analysis(
         if index > 0
             && let ObservationAnalysisOutcome::Grounded { audit, .. } = &mut result.outcome
         {
-            // A later valid interpretation need not include optional mention evidence.
             audit.as_object_mut().unwrap().remove("mentions");
+            audit.as_object_mut().unwrap().remove("search_queries");
         }
         extraction
             .complete(scope, intent_id, claim.claim_token, result, analyzed)
@@ -312,6 +313,7 @@ async fn ui_created_plan_reads_saved_grounded_answer_without_upgrading_unknown_r
             "items":[{"name":"Synthetic gauge","kind":"product","description_quote":"Synthetic gauge is accurate.",
                 "stance":"positive","citation_urls":["https://example.org/source"]}]})
     );
+    assert_eq!(target.search_queries, ["synthetic gauge accuracy"]);
     let conditions = target.conditions.as_ref().unwrap();
     assert_eq!(conditions.question, "Which rain gauge should I choose?");
     assert_eq!(conditions.provider, "kimi");
@@ -338,6 +340,10 @@ async fn bound_optimization_question_reads_current_saved_evidence() {
     assert!(result.targets[0].answer.is_some());
     assert!(result.targets[0].recommendations.is_some());
     assert!(result.targets[0].mentions.is_some());
+    assert_eq!(
+        result.targets[0].search_queries,
+        ["synthetic gauge accuracy"]
+    );
 }
 
 #[tokio::test]
@@ -357,6 +363,7 @@ async fn frozen_and_unclassified_plans_do_not_expose_question_or_saved_analysis(
         assert!(target.analysis_provenance.is_none());
         assert!(target.recommendations.is_none());
         assert!(target.mentions.is_none());
+        assert!(target.search_queries.is_empty());
     }
 }
 
@@ -394,10 +401,11 @@ async fn queued_ui_plan_has_conditions_but_no_invented_result() {
     assert!(target.answer.is_none());
     assert!(target.recommendations.is_none());
     assert!(target.mentions.is_none());
+    assert!(target.search_queries.is_empty());
 }
 
 #[tokio::test]
-async fn selected_analysis_does_not_inherit_mentions_from_an_older_revision() {
+async fn selected_analysis_uses_only_its_own_mentions_and_queries() {
     let state = AppState::development_with_password("synthetic-test");
     let scope = project(&state).await;
     let plan = ui_plan(&state, &scope).await;
@@ -411,4 +419,5 @@ async fn selected_analysis_does_not_inherit_mentions_from_an_older_revision() {
     assert!(target.answer.is_some());
     assert!(target.recommendations.is_some());
     assert!(target.mentions.is_none());
+    assert!(target.search_queries.is_empty());
 }

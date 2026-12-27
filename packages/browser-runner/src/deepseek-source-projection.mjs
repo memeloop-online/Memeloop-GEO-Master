@@ -65,6 +65,7 @@ const fragmentFieldShape = {
   result: (value) => value === null || object(value),
 };
 const unknownFragment = Symbol("unknown-fragment");
+const isSearch = (type) => type === "SEARCH" || type === "TOOL_SEARCH";
 const pointer = (path, key) =>
   `${path}/${String(key).replace(/~/gu, "~0").replace(/\//gu, "~1")}`;
 
@@ -151,6 +152,10 @@ export function projectDeepseekSource(exchange, onDiagnostic) {
           ) {
             omit(pointer(path, key));
             taintedFields.add(key);
+            return false;
+          }
+          if (key === "queries" && !isSearch(value.type)) {
+            omit(pointer(path, key));
             return false;
           }
           return true;
@@ -297,6 +302,10 @@ export function projectDeepseekSource(exchange, onDiagnostic) {
             !(typeof value === "string" || Array.isArray(value))))
       )
         reject("source_fragment_rejected");
+      if (parts[3] === "queries" && !isSearch(types[index].type)) {
+        omit(at);
+        return { keep: false };
+      }
       const cleaned = clean(value, at, depth);
       if (operation === "SET") types[index].taintedFields.delete(parts[3]);
       return { keep: true, value: cleaned };
