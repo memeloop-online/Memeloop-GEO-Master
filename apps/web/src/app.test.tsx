@@ -11,11 +11,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { MemoryRouter, useNavigate } from "react-router-dom";
 import { AppRoutes } from "./app";
-import { AuthProvider } from "./auth/AuthProvider";
-import { useAuth } from "./auth/AuthProvider";
+import { AuthProvider, useAuth } from "./auth/AuthProvider";
 import type { AuthSession } from "./auth/types";
 import { apiFetch, setCsrfToken, setUnauthorizedHandler } from "./api/client";
 import { projectQueryKeys } from "./api/projects";
+
+// Load the starting views before timing navigation to the deferred report.
+import "./components/AppShell";
+import "./pages/KnowledgePage";
+import "./pages/OverviewPage";
+
 const reportsModule = vi.hoisted(() => {
   let resolve!: () => void;
   const ready = new Promise<void>((done) => {

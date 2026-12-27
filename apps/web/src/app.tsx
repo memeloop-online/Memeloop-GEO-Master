@@ -29,11 +29,11 @@ const KnowledgePage = lazy(() =>
     default: module.KnowledgePage,
   })),
 );
-const AgentWorkbenchPage = lazy(() =>
+const loadChat = () =>
   import("./pages/AgentWorkbenchPage").then((module) => ({
     default: module.AgentWorkbenchPage,
-  })),
-);
+  }));
+const AgentWorkbenchPage = lazy(loadChat);
 const SetupEntry = lazy(() =>
   import("./pages/SetupEntry").then((module) => ({
     default: module.SetupEntry,
@@ -82,14 +82,10 @@ const ChannelJobsPage = lazy(() =>
     default: module.ChannelJobsPage,
   })),
 );
-let questionSetsPageModule:
-  Promise<typeof import("./pages/QuestionSetsPage")> | undefined;
-function loadQuestionSetsPage() {
-  questionSetsPageModule ??= import("./pages/QuestionSetsPage");
-  return questionSetsPageModule.then((module) => ({
+const loadQuestionSetsPage = () =>
+  import("./pages/QuestionSetsPage").then((module) => ({
     default: module.QuestionSetsPage,
   }));
-}
 const QuestionSetsPage = lazy(loadQuestionSetsPage);
 const ContentAssetPage = lazy(() =>
   import("./pages/ContentPages").then((module) => ({
@@ -118,24 +114,17 @@ function PageOutlet() {
 export function AppRoutes() {
   const { status, session } = useAuth();
   const { pathname } = useLocation();
-  const measurementRoute = matchPath(
-    "/app/:tenantId/:projectId/measurement",
-    pathname,
-  );
-  const preloadMeasurement = Boolean(
+  const route = matchPath("/app/:tenantId/:projectId/:page/*", pathname);
+  const page =
     status === "authenticated" &&
-    measurementRoute &&
-    membershipForTenant(session, measurementRoute.params.tenantId),
-  );
+    membershipForTenant(session, route?.params.tenantId)
+      ? route?.params.page
+      : undefined;
   useEffect(() => {
-    if (preloadMeasurement) {
-      // This parent commits its fallback while AppShell is still loading,
-      // so the matched page can download alongside the shell.
-      void loadQuestionSetsPage().catch(() => {
-        // React.lazy surfaces a failed import when the route is rendered.
-      });
-    }
-  }, [preloadMeasurement]);
+    // Download the destination alongside AppShell. React.lazy handles route errors.
+    if (page === "chat") void loadChat().catch(() => {});
+    if (page === "measurement") void loadQuestionSetsPage().catch(() => {});
+  }, [page]);
   return (
     <Suspense fallback={<LoadingState />}>
       <Routes>
