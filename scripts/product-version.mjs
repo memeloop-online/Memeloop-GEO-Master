@@ -16,6 +16,14 @@ const images = [
 ];
 const label = (value) => `LABEL org.opencontainers.image.version="${value}"`;
 const current = JSON.parse(read("package.json")).version;
+const workspace = () =>
+  JSON.parse(
+    execFileSync(
+      "cargo",
+      ["metadata", "--locked", "--no-deps", "--format-version", "1"],
+      { encoding: "utf8" },
+    ),
+  ).packages;
 const [, , command, requested] = process.argv;
 const version = command === "set" ? requested : current;
 assert(
@@ -30,13 +38,15 @@ if (command === "set") {
     `$1"${version}"`,
   );
   assert.notEqual(updated, manifest, "Check workspace.package.version");
-  writeFileSync("Cargo.toml", updated);
-  try {
-    execFileSync("cargo", ["update", "--workspace"], { stdio: "inherit" });
-  } catch (error) {
-    writeFileSync("Cargo.toml", manifest);
-    throw error;
+  let cargoLock = read("Cargo.lock");
+  const newline = cargoLock.includes("\r\n") ? "\r\n" : "\n";
+  for (const pkg of workspace()) {
+    const entry = `name = "${pkg.name}"${newline}version = "${current}"`;
+    assert(cargoLock.includes(entry), `Cargo.lock: ${pkg.name}`);
+    cargoLock = cargoLock.replace(entry, entry.replace(current, version));
   }
+  writeFileSync("Cargo.lock", cargoLock);
+  writeFileSync("Cargo.toml", updated);
   for (const file of manifests) {
     const text = read(file);
     writeFileSync(
@@ -61,15 +71,9 @@ for (const file of images) {
 const lock = JSON.parse(read(runnerLock));
 assert.equal(lock.version, version, runnerLock);
 assert.equal(lock.packages[""].version, version, `${runnerLock} root package`);
-const workspace = JSON.parse(
-  execFileSync(
-    "cargo",
-    ["metadata", "--locked", "--no-deps", "--format-version", "1"],
-    { encoding: "utf8" },
-  ),
-);
+const packages = workspace();
 const cargoLock = read("Cargo.lock").replaceAll("\r\n", "\n");
-for (const pkg of workspace.packages) {
+for (const pkg of packages) {
   assert.equal(pkg.version, version, pkg.name);
   assert(
     cargoLock.includes(`name = "${pkg.name}"\nversion = "${version}"`),
@@ -80,5 +84,5 @@ if (process.env.GITHUB_REF_TYPE === "tag") {
   assert.equal(process.env.GITHUB_REF_NAME, `v${version}`, "Release tag");
 }
 console.log(
-  `Product ${version}: ${manifests.length} JS packages, ${workspace.packages.length} Rust crates`,
+  `Product ${version}: ${manifests.length} JS packages, ${packages.length} Rust crates`,
 );

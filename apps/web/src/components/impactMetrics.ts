@@ -11,7 +11,7 @@ import {
   recommendationFrequency,
 } from "./recommendationComparison";
 
-function evidence(sample: Sample) {
+export function recommendationEvidence(sample: Sample) {
   if (!sample.observation?.raw_answer.trim()) return null;
   const items = decodeVerifiedRecommendations(sample.recommendations);
   if (!items) return null;
@@ -37,7 +37,7 @@ export function visibility(samples: Sample[], target: MeasurementTarget) {
   const answers = samples.map((sample) => {
     const question = normalize(sample.conditions.question);
     return {
-      items: evidence(sample),
+      items: recommendationEvidence(sample),
       named: names.some((name) => question.includes(name)),
     };
   });
@@ -77,7 +77,7 @@ export function citationGaps(samples: Sample[], target: MeasurementTarget) {
   const pages = new Map<string, Opportunity>();
   for (const sample of samples) {
     if (sample.question_binding?.purpose === "frozen_evaluation") continue;
-    const items = evidence(sample);
+    const items = recommendationEvidence(sample);
     if (!items) continue;
     const matches = items.filter((item) => isMeasurementFocus(item, [target]));
     const rank = matches[0]?.rank;
@@ -152,7 +152,8 @@ export function compareMeasurements(
       matched.push({ previous, current });
   }
   const pairs = matched.filter(
-    ({ previous, current }) => evidence(previous) && evidence(current),
+    ({ previous, current }) =>
+      recommendationEvidence(previous) && recommendationEvidence(current),
   );
   const left = visibility(
     pairs.map((row) => row.previous),

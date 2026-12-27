@@ -13,6 +13,8 @@ import {
 } from "./impactMetrics";
 import "../i18n/measurementImpact";
 import { TrackedComparison } from "./TrackedComparison";
+import { citationCoverage } from "./citationCoverage";
+import { CitationChanges } from "./CitationChanges";
 import "./MeasurementImpact.css";
 
 export function MeasurementImpact({
@@ -211,6 +213,12 @@ export function MeasurementImpact({
             </details>
           )}
         </>
+      )}
+      {comparison && (
+        <CitationChanges
+          pages={citationCoverage(comparison.pairs, target)}
+          simulation={simulation}
+        />
       )}
     </section>
   );
