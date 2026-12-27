@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
-import { setImmediate as nextTurn } from "node:timers/promises";
 import { createRunner } from "../src/runner.mjs";
 import { createRunnerServer } from "../src/server.mjs";
 
@@ -21,7 +20,7 @@ let base;
 let authorizations = 0;
 let uploads = 0;
 let callbackMode = "grant";
-let releaseUpload;
+let pendingUpload;
 let adapterOutcome = "unsupported";
 let captureMode = "grant";
 let measurementActions = 0;
@@ -254,7 +253,10 @@ before(async () => {
           uploads++;
           assert.equal(payload.document.title, "Synthetic title");
           assert.deepEqual(media[0].bytes, image);
-          if (releaseUpload) await releaseUpload;
+          if (pendingUpload) {
+            pendingUpload.started.resolve();
+            await pendingUpload.finish.promise;
+          }
           return {
             status: adapterOutcome,
             reason: "fixture_only_no_public_readback",
@@ -475,24 +477,23 @@ test("fixture cannot upgrade a rich editor click to completed proof", async () =
 });
 
 test("busy reservation blocks a second rich attempt before another grant", async () => {
-  let release;
-  releaseUpload = new Promise((resolve) => {
-    release = resolve;
-  });
+  const started = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  pendingUpload = { started, finish };
   const beforeUploads = uploads;
   const beforeGrants = authorizations;
   try {
     const first = sendRich(metadata("busy-first"));
-    for (let i = 0; i < 100 && uploads === beforeUploads; i++) await nextTurn();
+    await Promise.race([started.promise, first]);
     assert.equal(uploads, beforeUploads + 1);
     const second = await sendRich(metadata("busy-second"));
     assert.deepEqual(second, { status: 409, body: { error: "session_busy" } });
     assert.equal(authorizations, beforeGrants + 1);
-    release();
+    finish.resolve();
     assert.equal((await first).status, 200);
   } finally {
-    release();
-    releaseUpload = undefined;
+    finish.resolve();
+    pendingUpload = undefined;
   }
 });
 
