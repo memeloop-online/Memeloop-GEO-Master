@@ -19,7 +19,7 @@ function ask(sample: MeasurementPeriodSample, question: string) {
 
 it("uses classified subjects, exact aliases and category, independent of the answer", () => {
   const focus = { ...target, aliases: ["  A+8  ", "  "] };
-  expect(visibility(after, focus).hasNamedQuestions).toBe(false);
+  expect(visibility(after, focus).unclassified).toBe(after.length);
   const named = ask(after[0], `推荐${target.name}吗？`);
   const empty = {
     ...ask(after[1], "What about A+8?"),
@@ -52,7 +52,6 @@ it("uses classified subjects, exact aliases and category, independent of the ans
     },
   );
   expect(result).toMatchObject({
-    hasNamedQuestions: true,
     valid: 6,
     recommended: 5,
     withName: { valid: 3, recommended: 2 },

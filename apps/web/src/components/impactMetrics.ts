@@ -64,7 +64,6 @@ export function visibility(
     cited,
     first: frequency.ranks.get(1) ?? 0,
     unclassified: frequency.valid - withName.valid - withoutName.valid,
-    hasNamedQuestions: withName.valid > 0,
     withName,
     withoutName,
   };

@@ -146,6 +146,7 @@ function Scenario({
               baselineOrganic={result.baselineSearch}
               target={result.target}
               tracked={result.tracked}
+              subjectsOf={() => []}
               intentOf={(sample) =>
                 result.intents[
                   result.questions.indexOf(sample.conditions.question)
