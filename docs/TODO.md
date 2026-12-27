@@ -1,6 +1,6 @@
 # 实施待办
 
-只保留未完成工作；完成证据见 [WORKLOG.md](WORKLOG.md)，当前交付状态见 [HANDOFF.md](HANDOFF.md)。产品基线 [product-plan-v1.md](product-plan-v1.md) 保持不变。Demo 优先交付，完整产品范围继续保留，不用演示替代全产品验收。
+开放需求按[版本里程碑](releases.md)验收；完成证据见 [WORKLOG.md](WORKLOG.md)，交付状态见 [HANDOFF.md](HANDOFF.md)。稳定版范围以[产品规格书](product-plan-v1.md)和本清单为准。
 
 ## 第一优先级：测量产品体验与真实验收
 

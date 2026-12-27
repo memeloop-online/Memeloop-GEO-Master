@@ -45,16 +45,21 @@ export function MeasurementImpact({
     comparison ? comparison.pairs.map((pair) => pair.current) : samples,
     target,
   );
-  const metric = (key: "recommended" | "first" | "cited") => {
+  const rate = (value: number, count: number) =>
+    count ? `${percent.format(value / count)} (${value}/${count})` : "—";
+  const metric = (
+    key: "recommended" | "first" | "cited" | "withoutName" | "withName",
+  ) => {
+    const label =
+      key === "recommended" && current.hasNamedQuestions ? "overall" : key;
     const display = (score: typeof current) => {
-      const count = key === "first" ? score.ranked : score.valid;
-      return count
-        ? `${percent.format(score[key] / count)} (${score[key]}/${count})`
-        : "—";
+      if (key === "withoutName" || key === "withName")
+        return rate(score[key].recommended, score[key].valid);
+      return rate(score[key], key === "first" ? score.ranked : score.valid);
     };
     return (
       <div>
-        <dt>{t(key)}</dt>
+        <dt>{t(label)}</dt>
         <dd>
           {previous && <span>{display(previous)} → </span>}
           {display(current)}
@@ -151,11 +156,21 @@ export function MeasurementImpact({
             className="impact-change"
             data-direction={Math.sign(comparison.change)}
           >
+            {current.hasNamedQuestions && `${t("overall")} `}
             {t("pp", { value: points.format(comparison.change) })}
           </strong>
         )}
       </div>
       {comparison && <small>{t("order")}</small>}
+      {current.hasNamedQuestions && (
+        <>
+          <dl className="impact-question-rates">
+            {metric("withoutName")}
+            {metric("withName")}
+          </dl>
+          <small>{t("questionGrouping")}</small>
+        </>
+      )}
       <dl>
         {metric("recommended")}
         {metric("first")}

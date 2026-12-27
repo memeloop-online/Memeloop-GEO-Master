@@ -36,6 +36,14 @@
   background: var(--colorNeutralBackground3);
   border-radius: 8px;
 }
+.measurement-impact .impact-question-rates div:first-child {
+  background: var(--colorBrandBackground2);
+  border-inline-start: 3px solid var(--colorBrandStroke1);
+}
+.measurement-impact .impact-question-rates div:first-child dt {
+  color: var(--colorBrandForeground1);
+  font-weight: 600;
+}
 .measurement-impact dd {
   font-size: 16px;
   font-weight: 600;

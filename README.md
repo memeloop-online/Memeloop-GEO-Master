@@ -11,6 +11,8 @@ knowledge vertical slice, and the P00 AI workbench foundation.
 
 ## Project documentation
 
+- [Release roadmap](docs/releases.md) and [milestones](https://github.com/memeloop-online/Memeloop-GEO-Master/milestones)
+  track the path to 1.0.0. Run `pnpm version:check` to verify all packages.
 - [`docs/product-plan-v1.md`](docs/product-plan-v1.md) is the complete product
   and engineering specification.
 - [`docs/TODO.md`](docs/TODO.md) contains only unfinished work and current
