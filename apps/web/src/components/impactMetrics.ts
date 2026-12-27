@@ -1,0 +1,148 @@
+import type { MeasurementPeriodSample as Sample } from "../api/measurementReports";
+import { isMeasurementFocus } from "../api/measurementFocus";
+import type { MeasurementTarget } from "../api/projects";
+import {
+  decodeVerifiedRecommendations,
+  type RecommendationItem,
+} from "../api/recommendations";
+import { safeOriginalPublicUrl } from "../pages/PublicationLookupPanel";
+import {
+  comparisonKey,
+  recommendationFrequency,
+} from "./recommendationComparison";
+
+function evidence(sample: Sample) {
+  if (!sample.observation?.raw_answer.trim()) return null;
+  const items = decodeVerifiedRecommendations(sample.recommendations);
+  if (!items) return null;
+  const sources = new Set(
+    sample.observation.citations.map(safeOriginalPublicUrl),
+  );
+  return items.map((item) => ({
+    ...item,
+    citation_urls: [
+      ...new Set(
+        item.citation_urls
+          .map(safeOriginalPublicUrl)
+          .filter((url): url is string => !!url && sources.has(url)),
+      ),
+    ],
+  }));
+}
+
+export function visibility(samples: Sample[], target: MeasurementTarget) {
+  const answers = samples.map((sample) => ({ items: evidence(sample) }));
+  const frequency = recommendationFrequency(answers, target);
+  const cited = answers.filter(({ items }) =>
+    items?.some(
+      (item) => isMeasurementFocus(item, [target]) && item.citation_urls.length,
+    ),
+  ).length;
+  return { ...frequency, cited, first: frequency.ranks.get(1) ?? 0 };
+}
+
+export interface Opportunity {
+  url: string;
+  sample: Sample;
+  item: RecommendationItem;
+  answers: number;
+  questions: Set<string>;
+  providers: Set<string>;
+}
+
+/** Count each answer once per page, using only citations bound to the recommended entity. */
+export function citationGaps(samples: Sample[], target: MeasurementTarget) {
+  const pages = new Map<string, Opportunity>();
+  for (const sample of samples) {
+    if (sample.question_binding?.purpose === "frozen_evaluation") continue;
+    const items = evidence(sample);
+    if (!items) continue;
+    const matches = items.filter((item) => isMeasurementFocus(item, [target]));
+    const rank = matches[0]?.rank;
+    const seen = new Set<string>();
+    for (const item of items) {
+      if (item.kind !== target.kind || matches.includes(item)) continue;
+      if (
+        matches.length &&
+        (rank == null ||
+          item.rank == null ||
+          item.rank >= rank ||
+          matches.some((entry) => entry.rank !== rank))
+      )
+        continue;
+      for (const url of item.citation_urls) {
+        if (seen.has(url)) continue;
+        seen.add(url);
+        const entry = pages.get(url) ?? {
+          url,
+          sample,
+          item,
+          answers: 0,
+          questions: new Set<string>(),
+          providers: new Set<string>(),
+        };
+        entry.answers++;
+        entry.questions.add(sample.conditions.question);
+        entry.providers.add(sample.conditions.provider);
+        pages.set(url, entry);
+      }
+    }
+  }
+  return [...pages.values()].sort(
+    (a, b) =>
+      b.questions.size - a.questions.size ||
+      b.providers.size - a.providers.size ||
+      b.answers - a.answers ||
+      a.url.localeCompare(b.url),
+  );
+}
+
+function index(samples: Sample[]) {
+  const rows = new Map<string, Sample | null>();
+  for (const sample of samples) {
+    const key = JSON.stringify([
+      comparisonKey({
+        ...sample.conditions,
+        question_binding: sample.question_binding ?? undefined,
+      }),
+      sample.conditions.sample_ordinal,
+      sample.question_binding?.purpose,
+    ]);
+    rows.set(key, rows.has(key) ? null : sample);
+  }
+  return rows;
+}
+
+/** Pair once per exact sampling slot; gaps and ambiguous repeats stay outside both rates. */
+export function compareMeasurements(
+  before: Sample[],
+  after: Sample[],
+  target: MeasurementTarget,
+) {
+  const original = index(before);
+  const pairs = [];
+  for (const [key, current] of index(after)) {
+    const previous = original.get(key);
+    if (!previous || !current || !evidence(previous) || !evidence(current))
+      continue;
+    pairs.push({ previous, current });
+  }
+  const left = visibility(
+    pairs.map((row) => row.previous),
+    target,
+  );
+  const right = visibility(
+    pairs.map((row) => row.current),
+    target,
+  );
+  return {
+    pairs,
+    left,
+    right,
+    excludedBefore: before.length - pairs.length,
+    excludedAfter: after.length - pairs.length,
+    change: pairs.length
+      ? (100 * (right.recommended - left.recommended)) / pairs.length
+      : null,
+  };
+}

@@ -17,6 +17,7 @@ import type { MeasurementTarget } from "../api/projects";
 import * as csv from "./measurementReportsCsv";
 import type { MeasurementReportExportInput } from "./measurementReportExport";
 import { MeasurementPeriodReportPanel } from "./MeasurementPeriodReportPanel";
+import { scenario, simulate } from "../lab/simulate";
 import i18n from "../i18n";
 
 const pdf = vi.hoisted(() => ({
@@ -191,6 +192,33 @@ function setup(
   );
   return { load, list, detail, save, unmount: rendered.unmount };
 }
+it("compares only earlier reports with the same scope and opens baseline evidence on demand", async () => {
+  const { target, baseline, suggested } = scenario("restaurant", false);
+  focus.targets = [target];
+  const previous = {
+    ...saved,
+    report_window_start_at: "2026-09-24T00:00:00Z",
+    report_window_end_at: preview.report_window_start_at,
+    samples: simulate("restaurant", false, baseline, "normal"),
+  };
+  const { detail, save } = setup(
+    { ...preview, samples: simulate("restaurant", false, suggested, "normal") },
+    [
+      previous,
+      { ...saved, report_id: "overlap" },
+      { ...previous, report_id: "other", project_id: "other" },
+    ],
+  );
+  detail.mockResolvedValue(previous);
+  const select = await screen.findByRole("combobox", { name: "对比早期报告" });
+  expect(within(select).getAllByRole("option")).toHaveLength(2);
+  expect(detail).not.toHaveBeenCalled();
+  fireEvent.change(select, { target: { value: previous.report_id } });
+  expect(await screen.findByText("+66.7 个百分点")).toBeVisible();
+  expect(detail).toHaveBeenCalledWith("tenant", "project", previous.report_id);
+  expect(save).not.toHaveBeenCalled();
+});
+
 async function openReportDetails(language = "zh-CN") {
   const summary = await screen.findByText(
     language === "en" ? "Report details" : "报告详情",

@@ -19,6 +19,7 @@ import {
   type RecommendationTrendSample,
 } from "../components/RecommendationTrend";
 import { RecommendationPlatformComparison } from "../components/RecommendationPlatformComparison";
+import { MeasurementImpact } from "../components/MeasurementImpact";
 import { ReportSupplementaryMeasurements } from "./ReportSupplementaryMeasurements";
 import { safeOriginalPublicUrl } from "./PublicationLookupPanel";
 import "../i18n/measurementReports";
@@ -101,6 +102,8 @@ export function MeasurementPeriodReportPanel({
   const project = useProjectQuery(tenantId, projectId);
   const focusTargets = measurementFocusTargets(project.data?.settings);
   const { t, i18n } = useTranslation("measurementReports");
+  const { t: impactT } = useTranslation("measurementImpact");
+  const [baselineId, setBaselineId] = useState("");
   const { t: exportText } = useTranslation("measurementReportExport");
   const { t: pdfText } = useTranslation("measurementReportPdf");
   const [selectedTargetKey, setSelectedTargetKey] = useState<string>();
@@ -175,6 +178,22 @@ export function MeasurementPeriodReportPanel({
   });
   const current = selected ? detail : preview;
   const report = current.data;
+  const earlier = (history.data?.items ?? []).filter(
+    (item) =>
+      report &&
+      matchesScope(item) &&
+      item.report_id !== selected &&
+      Date.parse(item.report_window_end_at) <=
+        Date.parse(report.report_window_start_at),
+  );
+  const baseline = useQuery({
+    queryKey: ["measurement-report", ...scope, baselineId],
+    queryFn: () => getMeasurementReport(tenantId, projectId, baselineId),
+    enabled: Boolean(
+      selectedTarget && earlier.some((item) => item.report_id === baselineId),
+    ),
+    retry: false,
+  });
   const orderedSamples = [...(report?.samples ?? [])].sort(
     (left, right) =>
       Date.parse(right.observation?.observed_at ?? right.scheduled_at) -
@@ -740,6 +759,60 @@ export function MeasurementPeriodReportPanel({
         report && (
           <>
             {questions.length > 1 && questionSelector}
+            {selectedTarget && visibleSamples.length > 0 && (
+              <>
+                {earlier.length > 0 && (
+                  <Field label={impactT("compare")}>
+                    <select
+                      aria-label={impactT("compare")}
+                      className="measurement-report-select"
+                      value={baseline.isEnabled ? baselineId : ""}
+                      onChange={(event) => setBaselineId(event.target.value)}
+                    >
+                      <option value="">{impactT("choose")}</option>
+                      {earlier.map((item) => (
+                        <option key={item.report_id} value={item.report_id}>
+                          {at(
+                            item.report_window_start_at,
+                            item.report_timezone,
+                          )}{" "}
+                          –{" "}
+                          {at(item.report_window_end_at, item.report_timezone)}{" "}
+                          · {item.revision}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+                {baseline.isEnabled && baseline.isPending && (
+                  <p role="status">{impactT("loading")}</p>
+                )}
+                {baseline.isEnabled && baseline.isError && (
+                  <p role="alert">{impactT("failed")}</p>
+                )}
+                <MeasurementImpact
+                  samples={visibleSamples}
+                  target={selectedTarget}
+                  baseline={
+                    baseline.isEnabled &&
+                    baseline.data &&
+                    matchesScope(baseline.data)
+                      ? baseline.data.samples.filter(
+                          (sample) =>
+                            !activeQuestion ||
+                            sample.conditions.question === activeQuestion,
+                        )
+                      : undefined
+                  }
+                  organic={report.search?.samples}
+                  onAnalyze={
+                    canWrite && !saving
+                      ? (page) => analyzeRecommendation(page.sample, page.item)
+                      : undefined
+                  }
+                />
+              </>
+            )}
             <RecommendationPlatformComparison
               samples={platformRecommendations}
               focusTargets={focusTargets}

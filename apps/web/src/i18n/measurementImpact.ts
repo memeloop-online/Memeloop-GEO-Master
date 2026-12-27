@@ -1,0 +1,56 @@
+import i18n from "./index";
+
+const messages = {
+  "zh-CN": {
+    summary: "{{name}} · 直接推荐",
+    recommended: "推荐率",
+    first: "明确排名中居首",
+    cited: "推荐附带引用",
+    coverage: "{{valid}} / {{total}} 份回答可判定",
+    gaps: "优先跟进的页面",
+    gap: "{{answers}} 次回答 · {{questions}} 个问题 · {{providers}} 个平台",
+    example: "「{{name}}」获推荐的依据",
+    action: "对照这页，补充与问题相关的产品事实或使用条件。",
+    analyze: "问 AI 如何改进",
+    more: "展开其余 {{count}} 个页面",
+    compare: "对比早期报告",
+    choose: "选择基线",
+    loading: "正在读取基线…",
+    failed: "基线读取失败，请重新选择。",
+    paired: "同条件复测 · {{count}} 对回答",
+    excluded: "另有基线 {{left}} 条、本次 {{right}} 条缺测或条件不同。",
+    none: "请选择含有相同问题、版本和平台设置的报告。",
+    pp: "{{value}} 个百分点",
+    order: "基线 → 本次",
+    tally: "分母：有效回答；首位率只看有明确名次的推荐。",
+    seo: "该页也出现在 {{engine}} 的自然搜索第 {{rank}} 位",
+  },
+  en: {
+    summary: "Direct recommendations · {{name}}",
+    recommended: "Recommendation rate",
+    first: "First among ranked answers",
+    cited: "Cited recommendations",
+    coverage: "{{valid}} of {{total}} answers assessed",
+    gaps: "Pages to prioritize",
+    gap: "{{answers}} answers · {{questions}} questions · {{providers}} platforms",
+    example: "Why AI recommended {{name}}",
+    action: "Check the page against your product facts and conditions of use.",
+    analyze: "Ask AI how to improve",
+    more: "Show {{count}} more pages",
+    compare: "Compare with an earlier report",
+    choose: "Select a baseline",
+    loading: "Loading baseline…",
+    failed: "Could not load this baseline. Choose another report.",
+    paired: "Matched answers · {{count}} pairs",
+    excluded: "Missing or unmatched: {{left}} baseline, {{right}} current.",
+    none: "Choose a report with matching questions, versions and platform settings.",
+    pp: "{{value}} pp",
+    order: "Baseline → Current",
+    tally:
+      "Rates use assessed answers. First place uses explicitly ranked recommendations.",
+    seo: "Also ranked #{{rank}} in {{engine}} organic results",
+  },
+};
+
+for (const [locale, bundle] of Object.entries(messages))
+  i18n.addResourceBundle(locale, "measurementImpact", bundle);
