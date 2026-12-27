@@ -85,3 +85,21 @@ fn target_validation_rejects_blank_and_oversized_terms_and_unknown_shapes() {
         );
     }
 }
+#[test]
+fn citation_sites_preserve_distinct_subdomains_and_resolve_case_once() {
+    let draft = |host: &str| {
+        serde_json::from_value::<ProjectSettings>(serde_json::json!({
+            "citation_sites":[
+                {"host":"Guide.Example.org","kind":"directory"},
+                {"host":host,"kind":"media"}
+            ]
+        }))
+        .unwrap()
+        .validate_draft()
+    };
+    let sites = draft("news.guide.example.org").unwrap().citation_sites;
+    assert_eq!(sites[0].host, "guide.example.org");
+    assert_eq!(sites[1].host, "news.guide.example.org");
+    assert!(draft("guide.example.org").is_err());
+    assert!(draft("https://example.org/item").is_err());
+}

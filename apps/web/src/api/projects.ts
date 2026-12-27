@@ -50,10 +50,16 @@ export interface MeasurementTarget {
   aliases: string[];
 }
 
+export interface CitationSite {
+  host: string;
+  kind: "owned" | "directory" | "media" | "community";
+}
+
 export interface ProjectSettings {
   brand_name: string;
   product_name?: string | null;
   measurement_targets: MeasurementTarget[];
+  citation_sites?: CitationSite[];
   market: string;
   language: string;
   target_audience?: string | null;

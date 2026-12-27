@@ -1140,6 +1140,7 @@ struct ProjectListQuery {
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct ProjectSettingsPatchRequest {
+    pub citation_sites: Option<Vec<geo_domain::CitationSite>>,
     pub measurement_targets: Option<Vec<MeasurementTarget>>,
     pub brand_name: Option<String>,
     #[serde(default, deserialize_with = "deserialize_present_option")]
@@ -1165,6 +1166,7 @@ struct ProjectSettingsPatchRequest {
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct ProjectPatchRequest {
+    pub citation_sites: Option<Vec<geo_domain::CitationSite>>,
     pub measurement_targets: Option<Vec<MeasurementTarget>>,
     /// The revision echoed by clients. If present it must match If-Match.
     pub revision: Option<i64>,
@@ -1199,6 +1201,7 @@ impl ProjectPatchRequest {
         let target_audience = self.target_audience.or(settings.target_audience);
         let objective = self.objective.or(settings.objective);
         let patch = ProjectPatch {
+            citation_sites: self.citation_sites.or(settings.citation_sites),
             measurement_targets: self.measurement_targets.or(settings.measurement_targets),
             slug: self.slug,
             display_name: self.display_name,
@@ -2167,6 +2170,8 @@ async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
         Project,
         ProjectCreate,
         ProjectSettings,
+        geo_domain::CitationSite,
+        geo_domain::CitationSiteKind,
         ProjectPage,
         ProjectPatchRequest,
         ProjectSettingsPatchRequest,

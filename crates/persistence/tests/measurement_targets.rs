@@ -1,6 +1,6 @@
 use geo_domain::{
-    ErrorCode, MeasurementTarget, MeasurementTargetKind, ProjectCreate, ProjectPatch,
-    ProjectRepository, ProjectSettings, TenantScope,
+    CitationSite, CitationSiteKind, ErrorCode, MeasurementTarget, MeasurementTargetKind,
+    ProjectCreate, ProjectPatch, ProjectRepository, ProjectSettings, TenantScope,
 };
 use geo_persistence::{Database, DatabaseConfig, PgProjectRepository};
 use uuid::Uuid;
@@ -56,6 +56,10 @@ async fn explicit_targets_persist_across_repository_restart_and_clear_with_revis
             project.id,
             project.revision,
             ProjectPatch {
+                citation_sites: Some(vec![CitationSite {
+                    host: "Guide.Example.org".into(),
+                    kind: CitationSiteKind::Directory,
+                }]),
                 measurement_targets: Some(targets.clone()),
                 ..ProjectPatch::default()
             },
@@ -70,6 +74,14 @@ async fn explicit_targets_persist_across_repository_restart_and_clear_with_revis
         .unwrap()
         .unwrap();
     assert_eq!(reloaded.settings.measurement_targets, targets);
+    assert_eq!(
+        reloaded.settings.citation_sites[0].host,
+        "guide.example.org"
+    );
+    assert_eq!(
+        reloaded.settings.citation_sites[0].kind,
+        CitationSiteKind::Directory
+    );
     assert!(reloaded.settings.brand_name.is_empty());
     assert!(reloaded.settings.product_name.is_none());
     assert_eq!(
@@ -101,6 +113,10 @@ async fn explicit_targets_persist_across_repository_restart_and_clear_with_revis
         .await
         .unwrap();
     assert!(cleared.project.settings.measurement_targets.is_empty());
+    assert_eq!(
+        cleared.project.settings.citation_sites,
+        reloaded.settings.citation_sites
+    );
     assert!(
         restarted_repository
             .get(&project_scope, project.id)
