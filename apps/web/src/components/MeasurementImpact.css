@@ -65,6 +65,39 @@
 .measurement-impact details article {
   margin-top: 10px;
 }
+.impact-priorities {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+.impact-next-page {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+.tracked-peers,
+.tracked-basis {
+  grid-column: 1 / -1;
+}
+.impact-jump {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  overflow-wrap: anywhere;
+  color: var(--colorBrandForegroundLink);
+  background: transparent;
+  cursor: pointer;
+}
+.impact-jump:hover {
+  text-decoration: underline;
+}
+.tracked-peers .tracked-row {
+  margin-block: 6px;
+}
 .tracked-tones {
   display: flex;
   align-items: baseline;
