@@ -142,3 +142,23 @@
     display: block;
   }
 }
+@media (max-width: 480px) {
+  .geo-lab .measurement-impact dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .geo-lab .measurement-impact dl div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 8px;
+  }
+  .geo-lab .measurement-impact dt {
+    text-wrap: balance;
+  }
+  .geo-lab .measurement-impact dd {
+    text-align: end;
+    flex-shrink: 0;
+  }
+}
