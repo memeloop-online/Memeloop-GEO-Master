@@ -17,6 +17,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { membershipForTenant, queryScopeFor } from "../auth/types";
 import { ApiError } from "../api/client";
 import { formatUiDate } from "../i18n";
+import { intentLabel } from "../i18n/measurementImpact";
 import {
   createIdempotencyKey,
   createQuestionSet,
@@ -145,8 +146,6 @@ const serverDraft = ({
   market: item.market.trim(),
   language: item.language.trim(),
 });
-const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : "请求失败，请重试。";
 
 export function QuestionSetsPage() {
   const { t } = useTranslation("measurement");
@@ -351,7 +350,9 @@ export function QuestionSetsPage() {
     }));
   };
   if (!tenantId || !projectId)
-    return <ErrorState title="缺少项目" detail="请从项目内进入问题集。" />;
+    return (
+      <ErrorState title={t("missingProject")} detail={t("openInProject")} />
+    );
   return (
     <main className="workbench-page question-sets-page">
       <section className="page-hero">
@@ -457,27 +458,23 @@ export function QuestionSetsPage() {
         )}
       </section>
       <section hidden={tab !== "sets"} aria-label={t("sets")}>
-        <section aria-label="问题集与版本">
+        <section aria-label={t("questionsHeading")}>
           <h2>{t("questionsHeading")}</h2>
           <p>{t("questionsIntro")}</p>
         </section>
         {sets.isPending ? (
-          <LoadingState label="正在读取问题集" />
+          <LoadingState label={t("setsLoading")} />
         ) : sets.isError ? (
           <ErrorState
-            title="问题集无法读取"
-            detail={errorText(sets.error)}
+            title={t("setsUnavailable")}
             onRetry={() => void sets.refetch()}
           />
         ) : !sets.data?.items.length ? (
-          <EmptyState
-            title="尚无问题集"
-            detail="需要重复测量这些问题时，可以新建问题集。"
-          />
+          <EmptyState title={t("noSets")} detail={t("noSetsHint")} />
         ) : null}
         {sets.data?.items.length ? (
-          <section aria-label="已有问题集">
-            <Field label="选择问题集">
+          <section aria-label={t("existingQuestionSet")}>
+            <Field label={t("selectSet")}>
               <Select
                 value={setId}
                 onChange={(_, data) => {
@@ -488,7 +485,7 @@ export function QuestionSetsPage() {
                   });
                 }}
               >
-                <option value="">选择一个问题集</option>
+                <option value="">{t("selectSet")}</option>
                 {sets.data.items.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name} · v{item.current_revision}
@@ -521,8 +518,8 @@ export function QuestionSetsPage() {
         )}
         {canWrite && creating && (
           <Card style={{ maxWidth: "100%", marginTop: 16 }}>
-            <h2>创建问题集</h2>
-            <Field label="问题集名称">
+            <h2>{t("newSet")}</h2>
+            <Field label={t("setName")}>
               <Input
                 value={name}
                 maxLength={200}
@@ -532,10 +529,7 @@ export function QuestionSetsPage() {
                 }}
               />
             </Field>
-            <Field
-              label="每行一个问题"
-              hint="可粘贴多行；保存后仍可创建新版本调整问题。"
-            >
+            <Field label={t("setQuestions")} hint={t("setQuestionsHint")}>
               <Textarea
                 rows={6}
                 value={lines}
@@ -558,31 +552,23 @@ export function QuestionSetsPage() {
               {create.isPending ? t("creatingSet") : t("createSet")}
             </Button>
             {create.isError && (
-              <ErrorState
-                title="问题集创建失败"
-                detail={errorText(create.error)}
-              />
+              <ErrorState title={t("createSetFailed")} detail={t("checkSet")} />
             )}
           </Card>
         )}
-        {!canWrite && (
-          <p role="status">
-            当前角色为只读；可以查看版本，但不能创建或修订问题集。
-          </p>
-        )}
+        {!canWrite && <p role="status">{t("setsReadOnly")}</p>}
         {setId &&
           (versions.isPending ? (
-            <LoadingState label="正在读取版本历史" compact />
+            <LoadingState label={t("folderVersionsLoading")} compact />
           ) : versions.isError ? (
             <ErrorState
-              title="版本历史无法读取"
-              detail={errorText(versions.error)}
+              title={t("folderVersionsUnavailable")}
               onRetry={() => void versions.refetch()}
             />
           ) : (
             <section aria-label={t("versionHistory")}>
               <h2>{t("versionHistory")}</h2>
-              <Field label={t("selectImmutableVersion")}>
+              <Field label={t("selectVersion")}>
                 <Select
                   value={versionId}
                   onChange={(_, data) => {
@@ -601,11 +587,10 @@ export function QuestionSetsPage() {
           ))}
         {versionId &&
           (version.isPending ? (
-            <LoadingState label="正在读取不可变版本" compact />
+            <LoadingState label={t("versionLoading")} compact />
           ) : version.isError ? (
             <ErrorState
-              title="版本详情无法读取"
-              detail={errorText(version.error)}
+              title={t("versionUnavailable")}
               onRetry={() => void version.refetch()}
             />
           ) : (
@@ -622,7 +607,7 @@ export function QuestionSetsPage() {
                   })}
                 </p>
                 {version.data.optimization_count === 0 && (
-                  <p role="status">{t("noOptimizationQuestions")}</p>
+                  <p role="status">{t("evaluationOnly")}</p>
                 )}
                 {version.data.id !== selectedSet?.current_version_id && (
                   <p role="status">{t("historicalVersion")}</p>
@@ -639,7 +624,10 @@ export function QuestionSetsPage() {
                         )}
                       </Badge>
                       <p>
-                        {t("questionIntent", { value: item.intent })} ·{" "}
+                        {t("questionIntent", {
+                          value: intentLabel(item.intent),
+                        })}{" "}
+                        ·{" "}
                         {t("questionProductReferences", {
                           value:
                             item.product_refs.join(
@@ -659,12 +647,12 @@ export function QuestionSetsPage() {
                 {canWrite &&
                   version.data.id === selectedSet?.current_version_id &&
                   !activeDraft && (
-                    <Button onClick={startEdit}>基于当前版本修订</Button>
+                    <Button onClick={startEdit}>{t("reviseSet")}</Button>
                   )}
                 {activeDraft && (
                   <Card style={{ maxWidth: "100%" }}>
-                    <h3>修订为下一版本</h3>
-                    <Field label="下一版本名称">
+                    <h3>{t("editSet")}</h3>
+                    <Field label={t("nextVersionName")}>
                       <Input
                         value={activeDraft.name}
                         onChange={(_, data) => {
@@ -681,7 +669,7 @@ export function QuestionSetsPage() {
                         key={item.localId}
                         className="question-sets-edit-row"
                       >
-                        <Field label={`问题 ${index + 1}`}>
+                        <Field label={t("editQuestion", { number: index + 1 })}>
                           <Textarea
                             value={item.text}
                             onChange={(_, data) =>
@@ -696,7 +684,9 @@ export function QuestionSetsPage() {
                             {t("moreSettings")}
                           </summary>
                           <div className="question-sets-secondary-fields">
-                            <Field label={`问题 ${index + 1} 意图`}>
+                            <Field
+                              label={t("editIntent", { number: index + 1 })}
+                            >
                               <Input
                                 value={item.intent}
                                 onChange={(_, data) =>
@@ -706,7 +696,9 @@ export function QuestionSetsPage() {
                                 }
                               />
                             </Field>
-                            <Field label={`问题 ${index + 1} 市场`}>
+                            <Field
+                              label={t("editMarket", { number: index + 1 })}
+                            >
                               <Input
                                 value={item.market}
                                 onChange={(_, data) =>
@@ -716,7 +708,9 @@ export function QuestionSetsPage() {
                                 }
                               />
                             </Field>
-                            <Field label={`问题 ${index + 1} 语言`}>
+                            <Field
+                              label={t("editLanguage", { number: index + 1 })}
+                            >
                               <Input
                                 value={item.language}
                                 onChange={(_, data) =>
@@ -726,7 +720,9 @@ export function QuestionSetsPage() {
                                 }
                               />
                             </Field>
-                            <Field label={`问题 ${index + 1} 权重`}>
+                            <Field
+                              label={t("editWeight", { number: index + 1 })}
+                            >
                               <Input
                                 type="number"
                                 min={1}
@@ -751,7 +747,7 @@ export function QuestionSetsPage() {
                             }));
                           }}
                         >
-                          移除问题 {index + 1}
+                          {t("removeQuestion", { number: index + 1 })}
                         </Button>
                       </div>
                     ))}
@@ -768,7 +764,7 @@ export function QuestionSetsPage() {
                         }));
                       }}
                     >
-                      添加问题
+                      {t("addQuestion")}
                     </Button>
                     <Button
                       appearance="primary"
@@ -781,7 +777,7 @@ export function QuestionSetsPage() {
                       }
                       onClick={() => revise.mutate()}
                     >
-                      {revise.isPending ? "正在保存…" : "保存为新版本"}
+                      {revise.isPending ? t("savingVersion") : t("saveVersion")}
                     </Button>
                     <Button
                       onClick={() => {
@@ -793,22 +789,22 @@ export function QuestionSetsPage() {
                         revise.reset();
                       }}
                     >
-                      取消修订
+                      {t("cancelRevision")}
                     </Button>
                     {revise.isError && (
                       <MessageBar intent="error">
                         <MessageBarBody>
                           {revise.error instanceof ApiError &&
                           revise.error.status === 409
-                            ? "版本已变化或问题身份冲突；草稿已保留。刷新版本历史后核对，再选择如何修改。"
-                            : `修订失败：${errorText(revise.error)}。草稿已保留。`}
+                            ? t("revisionConflict")
+                            : t("revisionFailed")}
                           <Button
                             onClick={() => {
                               void sets.refetch();
                               void versions.refetch();
                             }}
                           >
-                            刷新版本历史
+                            {t("refreshVersions")}
                           </Button>
                         </MessageBarBody>
                       </MessageBar>
