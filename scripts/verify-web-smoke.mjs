@@ -1951,7 +1951,7 @@ async function main() {
     .getByRole("heading", { name: "Synthetic questions · v2" })
     .waitFor();
   await page
-    .getByLabel("选择不可变版本", { exact: true })
+    .getByLabel("选择版本", { exact: true })
     .selectOption(questionVersion.id);
   await page
     .getByRole("heading", { name: "Synthetic questions · v1" })
