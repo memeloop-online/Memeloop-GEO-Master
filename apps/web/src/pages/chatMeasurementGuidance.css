@@ -25,6 +25,27 @@
   font-size: 14px;
   line-height: 1.6;
 }
+.agent-example-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 8px;
+}
+.agent-example-line button {
+  color: var(--colorBrandForegroundLink);
+}
+.fui-DialogSurface.measurement-example-dialog {
+  width: min(1200px, 96vw);
+  max-width: 96vw;
+  max-height: 94dvh;
+  padding: 12px;
+}
+.measurement-example-dialog .fui-DialogContent {
+  overscroll-behavior: contain;
+  max-height: calc(94dvh - 76px);
+  min-width: 0;
+}
 
 .agent-measurement-examples {
   display: grid;

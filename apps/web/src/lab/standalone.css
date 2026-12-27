@@ -1,0 +1,16 @@
+body {
+  margin: 0;
+}
+
+.lab-standalone {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 30px;
+  background: #f2f5fa;
+}
+
+@media (max-width: 820px) {
+  .lab-standalone {
+    padding: 14px;
+  }
+}

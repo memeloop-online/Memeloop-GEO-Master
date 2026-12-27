@@ -33,6 +33,8 @@
 
 ## 无账号演练
 
+在 AI 工作台的空白对话选择「用样例试一次复测」，再点「补齐两页并复测」。比较推荐次数、同类份额和具体引用页。也可以先改写官网介绍或目录资料，再补齐其余事实。关闭演练后清空样例记录，保留对话草稿和原有附件。演练在浏览器中计算，使用独立的模拟数据。
+
 在安装项目依赖后，运行 `pnpm --dir apps/web lab`，打开 `http://127.0.0.1:5191/`。运行 `pnpm --dir apps/web lab:build` 生成 `apps/web/dist-lab/index.html`，用浏览器直接打开即可离线操作。两种模式共用同一套样本生成及报告逻辑。演练数据在本页内存中，下载 JSON 可保留各轮输入、基线、复测回答及具体引用；切换场景或语言时分别保留草稿和历史。刷新前可下载当前实验记录。
 
 已有构建产物时用 `pnpm --dir apps/web lab:serve` 直接启动。独立预览服务挂载 `POST /__lab/run`，业务 API 隔离。请求体示例：`{"kind":"product","en":false,"mode":"normal"}`。`kind` 可选 `restaurant`、`product`，`mode` 可选 `normal`、`stale`、`partial`。返回 `simulation: true`、`target`、`baseline`、`suggested`、`facts`、`questions`、`before`。把编辑后的 `draft: {owned, listing}` 一同提交即可得到 `after`。每条记录为 `observed_live: false`，使用虚构的模型与网站。模拟器按独立的名称行、事实行和可检索页面生成样本；真实回答由现有模型解析。

@@ -64,6 +64,7 @@ import {
 import { useAppearance } from "../appearance/AppearanceProvider";
 import { formatUiDate } from "../i18n";
 import "../i18n/chatMeasurementGuidance";
+import { MeasurementExampleDialog } from "../components/MeasurementExampleDialog";
 import "./chatMeasurementGuidance.css";
 
 function MeasurementWelcome({ onFocus }: { onFocus: () => void }) {
@@ -75,7 +76,10 @@ function MeasurementWelcome({ onFocus }: { onFocus: () => void }) {
     <div className="agent-measurement-welcome">
       <h2>{t("title")}</h2>
       <p>{t("description")}</p>
-      <p>{t("hint")}</p>
+      <div className="agent-example-line">
+        <p>{t("hint")}</p>
+        <MeasurementExampleDialog />
+      </div>
       <div className="agent-measurement-examples">
         {(["product", "shop", "perception", "sources"] as const).map((kind) => (
           <Button
@@ -435,18 +439,18 @@ function AgentChat({
     event.target.value = "";
   }
 
-  function onDropCapture(event: DragEvent<HTMLElement>) {
-    if (!event.dataTransfer.files.length) return;
+  function captureFiles(
+    event: DragEvent<HTMLElement> | ClipboardEvent<HTMLElement>,
+  ) {
+    const { files } =
+      "dataTransfer" in event ? event.dataTransfer : event.clipboardData;
+    if (!files.length) return;
     event.preventDefault();
     event.stopPropagation();
-    addFiles(Array.from(event.dataTransfer.files));
-  }
-
-  function onPasteCapture(event: ClipboardEvent<HTMLElement>) {
-    if (!event.clipboardData.files.length) return;
-    event.preventDefault();
-    event.stopPropagation();
-    addFiles(Array.from(event.clipboardData.files));
+    // React also bubbles portal events through the chat column.
+    if (event.currentTarget.contains(event.target as Node)) {
+      addFiles(Array.from(files));
+    }
   }
 
   const adapter = useMemo<WebMemeLoopChatAdapter>(
@@ -609,8 +613,8 @@ function AgentChat({
       onDragOverCapture={(event) => {
         if (event.dataTransfer.types.includes("Files")) event.preventDefault();
       }}
-      onDropCapture={onDropCapture}
-      onPasteCapture={onPasteCapture}
+      onDropCapture={captureFiles}
+      onPasteCapture={captureFiles}
     >
       <div className="agent-chat-titlebar">
         <div>

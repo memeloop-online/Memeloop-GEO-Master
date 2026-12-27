@@ -4,6 +4,10 @@ const zh = {
   title: "客户问 AI 时，会推荐你的产品或店铺吗？",
   description: "输入产品、店铺或品类，查看 AI 推荐、评价、竞争对象和引用信源。",
   hint: "选择示例，修改后发送；也可以直接提问。",
+  tryExample: "用样例试一次复测",
+  exampleTitle: "模拟复测",
+  loadingExample: "正在打开示例",
+  closeExample: "返回对话",
   preserved: "已保留你正在编辑的内容，可继续修改后发送。",
   placeholder: "输入你的产品、店铺或想测量的问题…",
   examples: {
@@ -39,6 +43,10 @@ const en = {
   description:
     "Explore AI recommendations, descriptions, competing options, and cited sources.",
   hint: "Choose an example to edit, or ask your own question.",
+  tryExample: "Try a sample comparison",
+  exampleTitle: "Simulated comparison",
+  loadingExample: "Opening the example",
+  closeExample: "Back to chat",
   preserved:
     "Your draft has been kept. You can continue editing before sending.",
   placeholder: "Enter your product, store, or a question to measure…",
