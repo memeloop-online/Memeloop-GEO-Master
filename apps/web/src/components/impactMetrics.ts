@@ -31,14 +31,36 @@ function evidence(sample: Sample) {
 }
 
 export function visibility(samples: Sample[], target: MeasurementTarget) {
-  const answers = samples.map((sample) => ({ items: evidence(sample) }));
+  const normalize = (text: string) =>
+    text.normalize("NFKC").toLowerCase().trim();
+  const names = [target.name, ...target.aliases].map(normalize).filter(Boolean);
+  const answers = samples.map((sample) => {
+    const question = normalize(sample.conditions.question);
+    return {
+      items: evidence(sample),
+      named: names.some((name) => question.includes(name)),
+    };
+  });
   const frequency = recommendationFrequency(answers, target);
+  const named = answers.filter((answer) => answer.named);
+  const withName = recommendationFrequency(named, target);
+  const withoutName = {
+    valid: frequency.valid - withName.valid,
+    recommended: frequency.recommended - withName.recommended,
+  };
   const cited = answers.filter(({ items }) =>
     items?.some(
       (item) => isMeasurementFocus(item, [target]) && item.citation_urls.length,
     ),
   ).length;
-  return { ...frequency, cited, first: frequency.ranks.get(1) ?? 0 };
+  return {
+    ...frequency,
+    cited,
+    first: frequency.ranks.get(1) ?? 0,
+    hasNamedQuestions: named.length > 0,
+    withName,
+    withoutName,
+  };
 }
 
 export interface Opportunity {

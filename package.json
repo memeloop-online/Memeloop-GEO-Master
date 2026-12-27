@@ -1,6 +1,6 @@
 {
   "name": "memeloop-geo",
-  "version": "0.1.0",
+  "version": "0.2.0-alpha.1",
   "private": true,
   "description": "Memeloop GEO monorepo",
   "license": "Apache-2.0",
@@ -10,6 +10,8 @@
     "pnpm": ">=10.17.1"
   },
   "scripts": {
+    "version:check": "node scripts/product-version.mjs",
+    "version:set": "node scripts/product-version.mjs set",
     "agent:bundle": "node scripts/bundle-agent.mjs",
     "dev": "pnpm -r --parallel --if-present run dev",
     "build": "pnpm -r --if-present run build",
@@ -17,9 +19,10 @@
     "format:check": "prettier --check .github package.json pnpm-workspace.yaml compose.yaml README.md CONTRIBUTING.md \"scripts/**/*.mjs\" && pnpm -r --if-present run format:check",
     "lint": "pnpm -r --if-present run lint",
     "typecheck": "pnpm --filter @memeloop-geo/web exec tsc --build --pretty false",
-    "test": "pnpm -r --if-present run test"
+    "test": "pnpm version:check && pnpm -r --if-present run test"
   },
   "devDependencies": {
-    "prettier": "^3.6.2"
+    "prettier": "^3.6.2",
+    "semver": "7.8.5"
   }
 }

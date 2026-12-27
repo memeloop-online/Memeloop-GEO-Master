@@ -4,6 +4,10 @@ const messages = {
   "zh-CN": {
     summary: "{{name}} · 直接推荐",
     recommended: "推荐率",
+    overall: "总推荐率",
+    withoutName: "主动推荐率",
+    withName: "点名后的推荐率",
+    questionGrouping: "提问中出现名称或别名算点名，其余问题用来衡量主动推荐。",
     first: "明确排名中居首",
     cited: "推荐附带引用",
     coverage: "{{valid}} / {{total}} 份回答可判定",
@@ -28,6 +32,11 @@ const messages = {
   en: {
     summary: "Direct recommendations · {{name}}",
     recommended: "Recommendation rate",
+    overall: "Overall recommendation rate",
+    withoutName: "Unprompted recommendation rate",
+    withName: "Recommendation rate when named",
+    questionGrouping:
+      "Questions that mention the name or an alias count as named. The rest measure unprompted recommendations.",
     first: "First among ranked answers",
     cited: "Cited recommendations",
     coverage: "{{valid}} of {{total}} answers assessed",

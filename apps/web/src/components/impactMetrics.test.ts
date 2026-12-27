@@ -8,6 +8,60 @@ const { baseline, suggested, target } = scenario("restaurant", false);
 const before = simulate("restaurant", false, baseline, "normal");
 const after = simulate("restaurant", false, suggested, "normal");
 
+function ask(sample: MeasurementPeriodSample, question: string) {
+  return { ...sample, conditions: { ...sample.conditions, question } };
+}
+
+it("groups original questions by literal name or explicit alias, never answer text", () => {
+  const focus = { ...target, aliases: ["  A+8  ", "  "] };
+  expect(visibility(after, focus).hasNamedQuestions).toBe(false);
+  const named = ask(after[0], `推荐${target.name}吗？`);
+  const empty = {
+    ...ask(after[1], "What about A+8?"),
+    recommendations: {
+      version: "geo.recommendations.v2",
+      status: "verified",
+      items: [],
+    },
+  };
+  const result = visibility(
+    [
+      named,
+      empty,
+      ask(after[2], "What about a＋8?"),
+      ask(after[3], "Which restaurant would you recommend?"),
+      { ...named, observation: null },
+    ],
+    focus,
+  );
+  expect(result).toMatchObject({
+    hasNamedQuestions: true,
+    valid: 4,
+    recommended: 3,
+    withName: { valid: 3, recommended: 2 },
+    withoutName: { valid: 1, recommended: 1 },
+  });
+});
+
+it("uses the same matched slots for the overall and both question rates", () => {
+  const question = `推荐${target.name}吗？`;
+  const { left, right } = compareMeasurements(
+    [ask(before[1], question), before[2], before[3]],
+    [after[2], ask(after[1], question), ask(after[4], question)],
+    target,
+  );
+  expect(left).toMatchObject({
+    valid: 2,
+    withName: { valid: 1, recommended: 0 },
+    withoutName: { valid: 1, recommended: 0 },
+  });
+  expect(right).toMatchObject({
+    valid: 2,
+    withName: { valid: 1, recommended: 1 },
+    withoutName: { valid: 1, recommended: 1 },
+  });
+});
+
 it("measures improvement, regression, unchanged and partial retrieval using identical slots", () => {
   const improved = compareMeasurements(before, [...after].reverse(), target);
   expect(improved.left).toMatchObject({
