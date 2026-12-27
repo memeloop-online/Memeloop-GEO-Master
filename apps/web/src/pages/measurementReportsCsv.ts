@@ -340,7 +340,12 @@ export function measurementReportCsv(
       sample.attempt_id ?? null,
       index,
     ]);
-    for (const [field, value] of Object.entries(sample))
+    for (const [field, value] of Object.entries(sample)) {
+      if (
+        field === "search_queries" &&
+        sample.question_binding?.purpose === "frozen_evaluation"
+      )
+        continue;
       stored(
         "sample",
         "filtered_ai_view",
@@ -348,6 +353,7 @@ export function measurementReportCsv(
         field === "comparison_key" ? "frozen_comparison_key" : field,
         value,
       );
+    }
     const items = decodeVerifiedRecommendations(sample.recommendations);
     const state =
       items === null

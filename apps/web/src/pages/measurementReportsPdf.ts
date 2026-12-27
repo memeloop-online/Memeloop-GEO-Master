@@ -341,6 +341,9 @@ export async function buildMeasurementReportPdf(
       `${t("record", { number: number.format(index + 1) })} · ${t("group", { number: number.format(comparisonIndices.get(sample)!) })} · ${sample.conditions.provider}`,
     );
     layout.text(sample.conditions.question, { size: 11 });
+    if (sample.question_binding?.purpose !== "frozen_evaluation")
+      for (const query of sample.search_queries ?? [])
+        field("search_queries", query);
     layout.text(
       `${t("original_status")}: ${labels[`status_${sample.original_status}`] ?? sample.original_status} · ${t("observed_live")}: ${show(sample.observed_live)}`,
       { size: 8, muted: true, gap: 1 },

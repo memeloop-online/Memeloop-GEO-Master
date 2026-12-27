@@ -211,6 +211,7 @@ describe("independent measurement PDF", () => {
     "renders readable results and exact preview metadata in %s without mutation",
     async (locale) => {
       const request = { ...input(), locale };
+      request.report.samples[0].search_queries = ["lamp weight", "露营灯"];
       const before = JSON.stringify(request);
       const drawn = vi.spyOn(PDFPage.prototype, "drawText");
       const bytes = await buildMeasurementReportPdf(request);
@@ -227,6 +228,11 @@ describe("independent measurement PDF", () => {
       expect(text).toContain("1 / 1");
       expect(text).toContain("100%");
       expect(text).toContain("Original answer 原文");
+      const label = measurementReportExportTranslations[locale].search_queries;
+      expect(text).toContain(`${label}: lamp weight\n${label}: 露营灯`);
+      expect(text.indexOf(`${label}: lamp weight`)).toBeLessThan(
+        text.indexOf("Original answer 原文"),
+      );
       expect(text).toContain("Original reason 原因");
       expect(text).toContain(
         measurementReportExportTranslations[locale].verified_empty,
@@ -262,6 +268,7 @@ describe("independent measurement PDF", () => {
     // One base answer is sufficient; the added records exercise each partition.
     report.samples = report.samples.slice(0, 1);
     const other = sample("other-question", verified([item()]), {
+      search_queries: ["EXCLUDED_TERM"],
       conditions: {
         ...report.samples[0].conditions,
         question: "Other question?",
@@ -280,8 +287,9 @@ describe("independent measurement PDF", () => {
         },
       }),
       sample("other-version", verified([item()]), {
+        search_queries: ["RESERVED_TERM"],
         question_binding: {
-          purpose: "optimization",
+          purpose: "frozen_evaluation",
           reference: {
             question_set_id: "synthetic-set",
             question_set_version_id: "second-version",
@@ -329,6 +337,7 @@ describe("independent measurement PDF", () => {
     await buildMeasurementReportPdf(request);
     const text = drawn.mock.calls.map(([value]) => value).join("\n");
     expect(text).not.toContain("EXCLUDED_ANSWER");
+    expect(text).not.toMatch(/EXCLUDED_TERM|RESERVED_TERM/);
     expect(text).toContain("Comparison 1");
     expect(text).toContain("Comparison 2");
     expect(text).toContain("Comparison 3");
