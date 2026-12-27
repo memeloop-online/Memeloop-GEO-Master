@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeasurementTarget } from "../api/projects";
 import type {
@@ -39,6 +39,7 @@ export function MeasurementImpact({
   simulation?: boolean;
 }) {
   const { t, i18n } = useTranslation("measurementImpact");
+  const nextPage = useRef<HTMLElement>(null);
   const comparison = baseline && compareMeasurements(baseline, samples, target);
   const current = comparison?.right ?? visibility(samples, target);
   const previous = comparison?.left;
@@ -178,7 +179,15 @@ export function MeasurementImpact({
         {metric("first")}
         {metric("cited")}
       </dl>
-      <small>{t("tally")}</small>
+      {gaps.length > 0 && (
+        <button
+          className="impact-jump"
+          type="button"
+          onClick={() => nextPage.current?.focus()}
+        >
+          {t("priority", { site: new URL(gaps[0].url).hostname })} ↓
+        </button>
+      )}
       {comparison &&
         (comparison.excludedBefore > 0 || comparison.excludedAfter > 0) && (
           <p>
@@ -192,25 +201,37 @@ export function MeasurementImpact({
         <p>{t(comparison.matched.length ? "noPicks" : "none")}</p>
       )}
       {(comparison?.matched.length ?? samples.length) > 0 && (
-        <TrackedComparison
-          targets={tracked.filter((item) => item.kind === target.kind)}
-          samples={comparison?.matched.map((pair) => pair.current) ?? samples}
-          baseline={comparison?.matched.map((pair) => pair.previous)}
-          active={target}
-        />
+        <div
+          className="impact-priorities"
+          key={`${target.kind}/${target.name}`}
+        >
+          <TrackedComparison
+            targets={tracked.filter((item) => item.kind === target.kind)}
+            samples={comparison?.matched.map((pair) => pair.current) ?? samples}
+            baseline={comparison?.matched.map((pair) => pair.previous)}
+            active={target}
+          >
+            {gaps.length > 0 && (
+              <section
+                className="impact-next-page"
+                ref={nextPage}
+                tabIndex={-1}
+                aria-label={t("gaps")}
+              >
+                <h4>{t("gaps")}</h4>
+                {pageCard(gaps[0])}
+                {gaps.length > 1 && (
+                  <details>
+                    <summary>{t("more", { count: gaps.length - 1 })}</summary>
+                    {gaps.slice(1).map(pageCard)}
+                  </details>
+                )}
+              </section>
+            )}
+          </TrackedComparison>
+        </div>
       )}
-      {gaps.length > 0 && (
-        <>
-          <h4>{t("gaps")}</h4>
-          {pageCard(gaps[0])}
-          {gaps.length > 1 && (
-            <details>
-              <summary>{t("more", { count: gaps.length - 1 })}</summary>
-              {gaps.slice(1).map(pageCard)}
-            </details>
-          )}
-        </>
-      )}
+      <small>{t("tally")}</small>
       {comparison && (
         <CitationChanges
           pages={citationCoverage(comparison.pairs, target)}

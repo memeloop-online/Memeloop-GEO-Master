@@ -17,7 +17,9 @@ it("keeps matched complete mentions when recommendation evidence is unavailable"
       samples={[current]}
     />,
   );
-  const peers = screen.getByText("同类对比").parentElement!;
+  const peers = screen
+    .getByText("AI 如何描述你")
+    .closest(".impact-priorities")!;
   expect(peers).toHaveTextContent("提及率 0% (0/1) → 100% (1/1)");
   expect(peers).toHaveTextContent("组内推荐份额 — → —");
   expect(screen.queryByText(/请选择含有相同问题/)).toBeNull();
@@ -36,7 +38,9 @@ it("shows the same peer set, matched rates and original wording for each peer", 
       baseline={before}
     />,
   );
-  const peers = screen.getByText("同类对比").parentElement!;
+  const peers = screen
+    .getByText("AI 如何描述你")
+    .closest(".impact-priorities")!;
   expect(peers).toHaveTextContent("25% (2/8) → 50% (6/12)");
   expect(peers).toHaveTextContent("75% (6/8) → 50% (6/12)");
   expect(peers).toHaveTextContent("提及率 66.7% (4/6) → 100% (6/6)");
@@ -90,6 +94,7 @@ it("keeps both sides of a mixed answer together in the visible evidence", async 
   const [first, second] = simulate("product", false, suggested, "normal");
   const items = [
     { stance: "positive", description_quote: "续航时间长。" },
+    { stance: "positive", description_quote: "屏幕清晰。" },
     { stance: "negative", description_quote: "携带起来比较重。" },
   ].map((item) => ({
     ...item,
@@ -101,7 +106,7 @@ it("keeps both sides of a mixed answer together in the visible evidence", async 
     ...second,
     observation: {
       ...second.observation!,
-      raw_answer: `${target.name}：续航时间长。携带起来比较重。`,
+      raw_answer: `${target.name}：续航时间长。屏幕清晰。携带起来比较重。`,
     },
     recommendations: null,
     mentions: { ...(second.mentions as object), items },
@@ -113,6 +118,7 @@ it("keeps both sides of a mixed answer together in the visible evidence", async 
   expect(preview).toHaveTextContent(second.conditions.model);
   expect(preview).toHaveTextContent("正面 · 续航时间长。");
   expect(preview).toHaveTextContent("负面 · 携带起来比较重。");
+  expect(preview.querySelectorAll("blockquote")).toHaveLength(2);
   expect(container.querySelector(".tracked-tones")).toHaveTextContent(
     "正反兼有 1",
   );
@@ -122,6 +128,52 @@ it("keeps both sides of a mixed answer together in the visible evidence", async 
       "携带起来比较重。",
     ),
   );
+  expect(container.querySelector("details article")).toHaveTextContent(
+    "屏幕清晰。",
+  );
+});
+
+it("puts the selected business and a cited page before peer details", async () => {
+  await i18n.changeLanguage("zh-CN");
+  const { target, tracked, baseline } = scenario("restaurant", false);
+  const samples = simulate("restaurant", false, baseline, "normal");
+  const followUp = ({ url }: { url: string }) => <button>{url}</button>;
+  const view = render(
+    <MeasurementImpact
+      target={target}
+      tracked={tracked}
+      samples={samples}
+      followUp={followUp}
+    />,
+  );
+  const active = () => view.container.querySelector(".tracked-row")!;
+  const peers = () => screen.getByText("同类对比").closest("details")!;
+  expect(active()).toHaveTextContent("25% (2/8)");
+  expect(peers().open).toBe(false);
+  const action = "https://listing.example.org/restaurant/alternative";
+  fireEvent.click(
+    screen.getByRole("button", { name: /优先查看 listing.example.org/ }),
+  );
+  const page = screen.getByRole("region", { name: "优先跟进的页面" });
+  expect(page).toHaveFocus();
+  expect(screen.getByRole("button", { name: action })).toBeVisible();
+  expect(page.compareDocumentPosition(peers())).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  fireEvent.click(screen.getByText("同类对比"));
+  expect(peers().open).toBe(true);
+  view.rerender(
+    <MeasurementImpact
+      target={tracked[1]}
+      tracked={tracked}
+      samples={samples}
+      followUp={followUp}
+    />,
+  );
+  expect(active()).toHaveTextContent(tracked[1].name);
+  expect(active()).toHaveTextContent("75% (6/8)");
+  expect(screen.queryByRole("button", { name: action })).toBeNull();
+  expect(peers().open).toBe(false);
 });
 
 it("leads with questions without the name only when the report includes named questions", async () => {
