@@ -20,6 +20,8 @@ import {
 } from "../components/RecommendationTrend";
 import { RecommendationPlatformComparison } from "../components/RecommendationPlatformComparison";
 import { MeasurementImpact } from "../components/MeasurementImpact";
+import { ReportPageAction } from "../components/ReportPageAction";
+import type { PageAction } from "../components/PageFollowUp";
 import { ReportSupplementaryMeasurements } from "./ReportSupplementaryMeasurements";
 import { safeOriginalPublicUrl } from "./PublicationLookupPanel";
 import "../i18n/measurementReports";
@@ -59,6 +61,7 @@ interface AnalysisScope {
     name: string;
   };
   page?: string;
+  pageAction?: PageAction;
 }
 
 function resolveRecommendation(
@@ -378,7 +381,12 @@ export function MeasurementPeriodReportPanel({
             analysisScope?.questionTargetId,
             analysisScope?.recommendation,
           ),
-          { state: { measurementFocus: selectedTarget?.name } },
+          {
+            state: {
+              measurementFocus: selectedTarget?.name,
+              pageAction: analysisScope?.pageAction,
+            },
+          },
         );
       else {
         setSelected(saved.report_id);
@@ -441,12 +449,14 @@ export function MeasurementPeriodReportPanel({
     sample: MeasurementPeriodSample,
     item: RecommendationItem,
     page?: string,
+    pageAction?: PageAction,
   ) {
     if (!scopedReport || saving) return;
     const scope: AnalysisScope = {
       questionTargetId: sample.target_id,
       question: sample.conditions.question,
       page,
+      pageAction,
       recommendation: {
         attempt_id: sample.attempt_id ?? null,
         name: item.name,
@@ -465,7 +475,7 @@ export function MeasurementPeriodReportPanel({
           sample.target_id,
           scope.recommendation,
         ),
-        { state: { measurementFocus: selectedTarget?.name } },
+        { state: { measurementFocus: selectedTarget?.name, pageAction } },
       );
     else void save(true, scope);
   }
@@ -835,16 +845,24 @@ export function MeasurementPeriodReportPanel({
                       : undefined
                   }
                   organic={report.search?.samples}
-                  onAnalyze={
-                    canWrite && !saving
-                      ? (page) =>
-                          analyzeRecommendation(
-                            page.sample,
-                            page.item,
-                            page.url,
-                          )
-                      : undefined
-                  }
+                  followUp={(page) => (
+                    <ReportPageAction
+                      tenantId={tenantId}
+                      projectId={projectId}
+                      url={page.url}
+                      onAsk={
+                        canWrite && !saving
+                          ? (action) =>
+                              analyzeRecommendation(
+                                page.sample,
+                                page.item,
+                                page.url,
+                                action,
+                              )
+                          : undefined
+                      }
+                    />
+                  )}
                 />
               </>
             )}

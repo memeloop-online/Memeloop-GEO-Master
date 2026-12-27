@@ -792,6 +792,7 @@ function AgentChat({
                   key={key}
                   report={report}
                   focus={state?.measurementFocus}
+                  action={state?.pageAction}
                 />
               ) : undefined
             }

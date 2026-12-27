@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useAui } from "@memeloop/react-ui/chat";
 import { useTranslation } from "react-i18next";
 import type { MeasurementReportReference } from "../api/agent";
+import type { PageAction } from "./PageFollowUp";
 import "../i18n/measurementReportChat";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -55,9 +56,11 @@ export function reportSelection(report: MeasurementReportReference) {
 export function MeasurementReportDraftBridge({
   report,
   focus,
+  action,
 }: {
   report: MeasurementReportReference;
   focus?: string;
+  action?: PageAction;
 }) {
   const aui = useAui();
   const { t } = useTranslation("measurementReportChat");
@@ -66,9 +69,12 @@ export function MeasurementReportDraftBridge({
     if (applied.current) return;
     applied.current = true;
     if (aui.composer.getState().text !== "") return;
+    const selection = reportSelection(report);
     const draft =
       (focus ? t("focus", { name: focus }) : "") +
-      t(`draft.${reportSelection(report)}`);
+      (selection === "page" && action
+        ? t(`followUp.${action}`)
+        : t(`draft.${selection}`));
     aui.composer.setText(draft);
     return () => {
       if (aui.composer.getState().text === draft) {
@@ -76,6 +82,6 @@ export function MeasurementReportDraftBridge({
         applied.current = false;
       }
     };
-  }, [aui, focus, report, t]);
+  }, [aui, focus, action, report, t]);
   return null;
 }

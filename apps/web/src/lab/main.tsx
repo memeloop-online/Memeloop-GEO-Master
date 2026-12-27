@@ -7,6 +7,7 @@ import {
 } from "@fluentui/react-components";
 import { useTranslation } from "react-i18next";
 import { MeasurementImpact } from "../components/MeasurementImpact";
+import { PageFollowUp } from "../components/PageFollowUp";
 import { compareMeasurements, visibility } from "../components/impactMetrics";
 import { type RunRequest, runExperiment, addFacts } from "./experiment";
 import type { Draft, LabCase, LabMode } from "./simulate";
@@ -123,6 +124,16 @@ function ExperimentPage({ kind, en }: { kind: LabCase; en: boolean }) {
               target={result.target}
               tracked={result.tracked}
               simulation
+              followUp={(page) => (
+                <PageFollowUp
+                  suggested={
+                    new URL(page.url).hostname === "listing.example.org"
+                      ? "listing"
+                      : "owned"
+                  }
+                  onEdit={(field) => document.getElementById(field)?.focus()}
+                />
+              )}
             />
           </div>
         </section>

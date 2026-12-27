@@ -18,6 +18,7 @@ import * as analyses from "../api/observationAnalysis";
 import type { MeasurementTarget } from "../api/projects";
 import type { RecommendationItem } from "../api/recommendations";
 import { MeasurementOutcomeSummary } from "./MeasurementOutcomeSummary";
+import { matchSourceChannel } from "./SourceChannelStatus";
 import i18n from "../i18n";
 
 vi.mock("../auth/AuthProvider", () => ({
@@ -215,6 +216,24 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it("matches only the exact channel host and path, preserving its relationship", () => {
+  const rule: channels.SourceChannel = {
+    host: "guide.example.test",
+    path_prefix: "/posts/",
+    host_relationship: "first_party_post",
+    platform_id: "guide",
+    publication: {
+      connector_availability: "unavailable",
+      account_ready: false,
+      reason: null,
+    },
+  };
+  const match = (url: string) => matchSourceChannel(url, [rule]);
+  expect(match("https://guide.example.test/posts/1")).toBe(rule);
+  expect(match("https://sub.guide.example.test/posts/1")).toBeUndefined();
+  expect(match("https://guide.example.test/?p=/posts/1")).toBeUndefined();
 });
 
 it("keeps priority actions visible above the full evidence in chat", async () => {
@@ -735,12 +754,14 @@ describe("same-measurement outcome summary", () => {
         {
           host: "shop.example.test",
           path_prefix: "/review",
+          host_relationship: "first_party_post",
           platform_id: "shop",
           publication: available,
         },
         {
           host: "guide.example.test",
           path_prefix: "/articles",
+          host_relationship: "first_party_article",
           platform_id: "guide",
           publication: available,
         },
@@ -840,6 +861,7 @@ describe("same-measurement outcome summary", () => {
       {
         host: "example.test",
         path_prefix: null,
+        host_relationship: "first_party_story",
         platform_id: "sample",
         publication: {
           connector_availability: "available",

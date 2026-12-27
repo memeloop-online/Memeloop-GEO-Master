@@ -1,4 +1,4 @@
-import { Button } from "@fluentui/react-components";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeasurementTarget } from "../api/projects";
 import type {
@@ -22,7 +22,7 @@ export function MeasurementImpact({
   baseline,
   target,
   tracked = [target],
-  onAnalyze,
+  followUp,
   organic,
   simulation = false,
 }: {
@@ -30,7 +30,7 @@ export function MeasurementImpact({
   baseline?: MeasurementPeriodSample[];
   target: MeasurementTarget;
   tracked?: readonly MeasurementTarget[];
-  onAnalyze?: (page: Opportunity) => void;
+  followUp?: (page: Opportunity) => ReactNode;
   organic?: MeasurementPeriodSearchSample[];
   simulation?: boolean;
 }) {
@@ -133,14 +133,7 @@ export function MeasurementImpact({
             {new Date(latest.time).toLocaleString(i18n.language)}
           </p>
         )}
-        <div className="impact-line">
-          <p>{t("action")}</p>
-          {onAnalyze && (
-            <Button size="small" onClick={() => onAnalyze(page)}>
-              {t("analyze")}
-            </Button>
-          )}
-        </div>
+        {followUp?.(page)}
       </article>
     );
   };

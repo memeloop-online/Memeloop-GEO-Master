@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import * as api from "../api/measurementReports";
+import * as sources from "../api/citationInsights";
 import { decodeVerifiedRecommendations } from "../api/recommendations";
 import type { MeasurementTarget } from "../api/projects";
 import * as csv from "./measurementReportsCsv";
@@ -156,6 +157,7 @@ function LocationProbe() {
     <output
       data-testid="report-location"
       data-focus={location.state?.measurementFocus}
+      data-action={location.state?.pageAction}
     >
       {location.pathname}
       {location.search}
@@ -232,6 +234,19 @@ it.each([false, true])(
     const pick = decodeVerifiedRecommendations(row.recommendations)![0];
     const a = "https://a.example.org/item";
     const b = "https://b.example.org/item";
+    const catalog = vi.spyOn(sources, "getSourceChannels").mockResolvedValue([
+      {
+        platform_id: "example",
+        host: "b.example.org",
+        path_prefix: "/item",
+        host_relationship: "first_party_post",
+        publication: {
+          connector_availability: "available",
+          account_ready: true,
+          reason: null,
+        },
+      },
+    ]);
     const sample = (urls: string[]) => ({
       ...row,
       target_id: selectedTargetId,
@@ -253,6 +268,12 @@ it.each([false, true])(
     });
     const card = page.closest("article")!;
     await userEvent.click(card.closest("details")!.querySelector("summary")!);
+    expect(await within(card).findByText("发布账号已连接")).toBeVisible();
+    const picker = within(card).getByLabelText("跟进方式");
+    expect(picker).toHaveValue("community");
+    await userEvent.selectOptions(picker, "listing");
+    expect(within(card).getByText(/附上官网依据/)).toBeVisible();
+    expect(catalog).toHaveBeenCalledOnce();
     await userEvent.click(
       within(card).getByRole("button", { name: "问 AI 如何改进" }),
     );
@@ -267,6 +288,10 @@ it.each([false, true])(
     expect(screen.getByTestId("report-location")).toHaveAttribute(
       "data-focus",
       target.name,
+    );
+    expect(screen.getByTestId("report-location")).toHaveAttribute(
+      "data-action",
+      "listing",
     );
   },
 );
