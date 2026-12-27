@@ -72,11 +72,11 @@ const WorkspacePage = lazy(() =>
     default: module.WorkspacePage,
   })),
 );
-const ReportsPage = lazy(() =>
+const loadReports = () =>
   import("./pages/ReportsPage").then((module) => ({
     default: module.ReportsPage,
-  })),
-);
+  }));
+const ReportsPage = lazy(loadReports);
 const ChannelJobsPage = lazy(() =>
   import("./pages/ChannelJobsPage").then((module) => ({
     default: module.ChannelJobsPage,
@@ -124,6 +124,7 @@ export function AppRoutes() {
     // Download the destination alongside AppShell. React.lazy handles route errors.
     if (page === "chat") void loadChat().catch(() => {});
     if (page === "measurement") void loadQuestionSetsPage().catch(() => {});
+    if (page === "reports") void loadReports().catch(() => {});
   }, [page]);
   return (
     <Suspense fallback={<LoadingState />}>

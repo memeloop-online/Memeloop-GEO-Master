@@ -220,10 +220,15 @@ export function StandaloneMeasurementPanel({
     retry: false,
   });
   const showingEvidence = Boolean(detail.data && evidence.open);
+  const historyHasAccounts = history.data?.items.some((plan) =>
+    plan.targets.some((target) => target.input.kind === "measure"),
+  );
   const channels = useChannelData(
     tenantId,
     projectId,
-    composing || browsingHistory || (active && showingEvidence),
+    composing ||
+      (browsingHistory && !!historyHasAccounts) ||
+      (active && showingEvidence),
   );
   const accounts = (channels.accounts.data?.items ?? []).filter((account) =>
     channels.platforms.data?.items.some(
@@ -368,8 +373,8 @@ export function StandaloneMeasurementPanel({
           count: questions.length,
         });
   };
-  const recordAccounts = (plan: StandaloneMeasurementPlan) =>
-    [
+  const recordAccounts = (plan: StandaloneMeasurementPlan) => {
+    const names = [
       ...new Set(
         plan.targets.flatMap((target) => {
           if (target.input.kind !== "measure") return [];
@@ -385,6 +390,8 @@ export function StandaloneMeasurementPanel({
         }),
       ),
     ].join(" / ");
+    return names && `${names} · `;
+  };
   const recordButton = (
     plan: StandaloneMeasurementPlan,
     setId: string,
@@ -403,7 +410,6 @@ export function StandaloneMeasurementPanel({
           </span>
           <span className="measurement-history-meta">
             {recordAccounts(plan)}
-            {recordAccounts(plan) && " · "}
             <time dateTime={plan.created_at}>
               {new Intl.DateTimeFormat(i18n.language, {
                 dateStyle: "medium",

@@ -15,6 +15,7 @@ const state = vi.hoisted(() => {
     shellResolved: false,
     shellRequested: vi.fn(),
     measurementRequested: vi.fn(),
+    reportsRequested: vi.fn(),
     chatRequested: vi.fn(),
   };
 });
@@ -50,6 +51,10 @@ vi.mock("./pages/AgentWorkbenchPage", () => {
   state.chatRequested();
   return { AgentWorkbenchPage: () => <h1>Chat</h1> };
 });
+vi.mock("./pages/ReportsPage", () => {
+  state.reportsRequested();
+  return { ReportsPage: () => <h1>Reports</h1> };
+});
 
 afterEach(cleanup);
 
@@ -59,7 +64,9 @@ describe("project route preload", () => {
     ["anonymous", "/app/tenant-a/project-a/measurement", "Login"],
     ["anonymous", "/app/tenant-a/project-a/chat", "Login"],
     ["authenticated", "/app/tenant-b/project-b/chat", "Permission denied"],
-    ["authenticated", "/app/tenant-a/project-a/reports", "Route loading"],
+    ["authenticated", "/app/tenant-a/project-a/settings", "Route loading"],
+    ["anonymous", "/app/tenant-a/project-a/reports", "Login"],
+    ["authenticated", "/app/tenant-b/project-b/reports", "Permission denied"],
     [
       "authenticated",
       "/app/tenant-b/project-b/measurement",
@@ -75,6 +82,20 @@ describe("project route preload", () => {
     expect(await screen.findByText(text)).toBeVisible();
     expect(state.measurementRequested).not.toHaveBeenCalled();
     expect(state.chatRequested).not.toHaveBeenCalled();
+    expect(state.reportsRequested).not.toHaveBeenCalled();
+  });
+
+  it("loads report code alongside the project shell", async () => {
+    state.status = "authenticated";
+    render(
+      <MemoryRouter initialEntries={["/app/tenant-a/project-a/reports"]}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(state.reportsRequested).toHaveBeenCalledOnce());
+    expect(state.shellResolved).toBe(false);
+    expect(state.chatRequested).not.toHaveBeenCalled();
+    expect(state.measurementRequested).not.toHaveBeenCalled();
   });
 
   it("loads conversation code while the shell is pending", async () => {
