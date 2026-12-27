@@ -73,22 +73,28 @@ it("uses saved intent for identical wording and leaves unresolved questions sepa
   ]);
 });
 
-it("groups equivalent comparison labels and preserves custom intent text", () => {
-  const labels = new Map([
-    [hit, "compare"],
-    [miss, "comparison"],
-  ]);
-  const rows = impactSegments({
-    samples: [hit, miss, { ...hit }],
-    target,
-    by: "intent",
-    intentOf: (sample) => labels.get(sample) ?? "Store hours",
-  });
-  expect(rows.map(({ key, current }) => [key, current.valid])).toEqual([
-    ["comparison", 2],
-    ["Store hours", 1],
-  ]);
-});
+it.each([
+  ["compare", "comparison"],
+  ["explore", "discovery"],
+])(
+  "groups equivalent %s labels and preserves custom intent text",
+  (verb, intent) => {
+    const labels = new Map([
+      [hit, verb],
+      [miss, intent],
+    ]);
+    const rows = impactSegments({
+      samples: [hit, miss, { ...hit }],
+      target,
+      by: "intent",
+      intentOf: (sample) => labels.get(sample) ?? "Store hours",
+    });
+    expect(rows.map(({ key, current }) => [key, current.valid])).toEqual([
+      [intent, 2],
+      ["Store hours", 1],
+    ]);
+  },
+);
 
 it("keeps opposite market changes and their exact pairs when the total is flat", () => {
   const uk = { ...miss, conditions: { ...miss.conditions, market: "GB" } };

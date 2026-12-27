@@ -527,9 +527,7 @@ describe("P13 versioned question sets", () => {
       await user.selectOptions(
         await within(
           screen.getByRole("region", { name: "问题集" }),
-        ).findByLabelText(
-          selection === "set" ? "选择问题集" : "选择不可变版本",
-        ),
+        ).findByLabelText(selection === "set" ? "选择问题集" : "选择版本"),
         selection === "set" ? "set-2" : "version-2",
       );
       expect(screen.getByTestId("measurement-url")).not.toHaveTextContent(
@@ -620,7 +618,7 @@ describe("P13 versioned question sets", () => {
     ).toHaveValue("generic topic");
   });
 
-  it("creates a named immutable version from pasted lines and edits into a second version", async () => {
+  it("creates a named question set from pasted lines and edits it into a second version", async () => {
     const calls = mockApi();
     const user = userEvent.setup();
     renderPage("/app/tenant-1/project-1/measurement?tab=sets");
@@ -632,7 +630,7 @@ describe("P13 versioned question sets", () => {
       "怎样选型？{enter}如何维护？",
     );
     await user.click(screen.getByRole("button", { name: "创建并保存问题集" }));
-    expect(await screen.findByText(/冻结评估 1/)).toBeInTheDocument();
+    expect(await screen.findByText(/评估问题 1/)).toBeInTheDocument();
     const creation = calls.find(
       (call) =>
         call.method === "POST" &&
@@ -682,6 +680,54 @@ describe("P13 versioned question sets", () => {
     });
   });
 
+  it("creates, reviews and revises a set in English without translating saved intent", async () => {
+    await i18n.changeLanguage("en");
+    const calls = mockApi();
+    const user = userEvent.setup();
+    renderPage("/app/tenant-1/project-1/measurement?tab=sets");
+    const sets = within(
+      await screen.findByRole("region", { name: "Question sets" }),
+    );
+    await sets.findByText("No question sets yet");
+    await user.click(sets.getByRole("button", { name: "New question set" }));
+    await user.type(sets.getByLabelText("Question set name"), "Lanterns");
+    await user.type(
+      sets.getByLabelText("One question per line"),
+      "Which lamp?",
+    );
+    await user.click(sets.getByRole("button", { name: "Create question set" }));
+    expect(await sets.findByText(/Intent: General inquiry/)).toBeVisible();
+    await user.click(
+      await sets.findByRole("button", { name: "Edit current version" }),
+    );
+    await user.click(sets.getByText("More settings"));
+    expect(sets.getByLabelText("Intent for question 1")).toHaveValue("general");
+    await user.click(sets.getByRole("button", { name: "Add question" }));
+    await user.type(
+      sets.getByLabelText("Question 2"),
+      "How long does it last?",
+    );
+    await user.click(sets.getByRole("button", { name: "Save as new version" }));
+    expect(
+      await sets.findByRole("heading", { name: "Lanterns · v2" }),
+    ).toBeVisible();
+    expect(
+      calls.find(
+        ({ method, path }) => method === "POST" && path.endsWith("/versions"),
+      )?.body,
+    ).toMatchObject({
+      questions: [
+        { question_id: "question-1", intent: "general", text: "Which lamp?" },
+        { text: "How long does it last?" },
+      ],
+    });
+    await user.selectOptions(
+      sets.getByLabelText("Select a version"),
+      "version-1",
+    );
+    expect(await sets.findByText(/Viewing a previous version/)).toBeVisible();
+  });
+
   it("keeps the edit draft and optimistic base when another writer changed the version", async () => {
     const calls = mockApi({ existing: true, conflict: true });
     const user = userEvent.setup();
@@ -698,7 +744,7 @@ describe("P13 versioned question sets", () => {
     await user.type(screen.getByLabelText("问题 1"), "保留我的草稿");
     await user.click(screen.getByRole("button", { name: "保存为新版本" }));
     expect(
-      await screen.findByText(/版本已变化或问题身份冲突；草稿已保留/),
+      await screen.findByText(/修订有冲突，草稿已保留/),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("问题 1")).toHaveValue("保留我的草稿");
     expect(
@@ -739,6 +785,7 @@ describe("P13 versioned question sets", () => {
     expect(details).not.toHaveAttribute("open");
     await user.click(screen.getByRole("button", { name: "保存为新版本" }));
     await screen.findByRole("heading", { name: "基础问题 · v2" });
+    expect(screen.getByText(/意图 对比/)).toBeVisible();
     const revision = calls.find(
       ({ method, path }) =>
         method === "POST" && path.endsWith("/question-sets/set-1/versions"),
@@ -769,7 +816,7 @@ describe("P13 versioned question sets", () => {
       await screen.findByLabelText("选择问题集"),
       "set-1",
     );
-    expect(await screen.findByText(/当前版本没有优化问题/)).toBeInTheDocument();
+    expect(await screen.findByText(/全部用于独立评估/)).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "基于当前版本修订" }),
     ).not.toBeInTheDocument();
@@ -1020,7 +1067,7 @@ describe("P13 versioned question sets", () => {
       screen.getByText(/来源未说明/, { selector: "p" }),
     ).toBeInTheDocument();
     expect(screen.getByText("优化问题")).toBeInTheDocument();
-    expect(screen.getAllByText("冻结评估 · 不进入优化")).toHaveLength(5);
+    expect(screen.getAllByText("仅用于评估")).toHaveLength(5);
     for (const sourceKind of [
       "user_provided",
       "sales_consultation",
@@ -1051,9 +1098,7 @@ describe("P13 versioned question sets", () => {
       screen.getByText(/Source not specified/, { selector: "p" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Optimization question")).toBeInTheDocument();
-    expect(
-      screen.getAllByText("Frozen evaluation · excluded from optimization"),
-    ).toHaveLength(5);
+    expect(screen.getAllByText("Evaluation only")).toHaveLength(5);
     for (const sourceKind of [
       "user_provided",
       "sales_consultation",

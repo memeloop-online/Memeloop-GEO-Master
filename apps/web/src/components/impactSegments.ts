@@ -5,6 +5,7 @@ import {
   recommendationEvidence,
 } from "./impactMetrics";
 import { recommendationFrequency } from "./recommendationComparison";
+import { questionIntent } from "./questionIntent";
 
 type Comparison = ReturnType<typeof compareMeasurements>;
 type Pair = Comparison["pairs"][number];
@@ -29,7 +30,7 @@ export function impactSegments({
     const value =
       by === "market" ? sample.conditions.market : intentOf?.(sample);
     const label = value?.trim() || null;
-    const key = by === "intent" && label === "compare" ? "comparison" : label;
+    const key = by === "intent" && label ? questionIntent(label) : label;
     let group = groups.get(key);
     if (!group) {
       group = { samples: [], pairs: [] };

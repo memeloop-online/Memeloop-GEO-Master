@@ -1,4 +1,5 @@
 import i18n from "./index";
+import { questionIntent } from "../components/questionIntent";
 
 const messages = {
   "zh-CN": {
@@ -246,3 +247,10 @@ const messages = {
 
 for (const [locale, bundle] of Object.entries(messages))
   i18n.addResourceBundle(locale, "measurementImpact", bundle);
+
+export function intentLabel(value: string): string {
+  const key = questionIntent(value);
+  return Object.hasOwn(messages.en.intents, key)
+    ? i18n.t(`measurementImpact:intents.${key}`)
+    : value;
+}

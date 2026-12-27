@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isMeasurementFocus } from "../api/measurementFocus";
+import { intentLabel } from "../i18n/measurementImpact";
 import { recommendationEvidence } from "./impactMetrics";
 import { impactSegments } from "./impactSegments";
 
@@ -98,8 +99,8 @@ export function RecommendationSegments(props: Props) {
       const id = JSON.stringify([by, key]);
       const label = !key
         ? t(by === "intent" ? "intentUnknown" : "marketUnknown")
-        : by === "intent" && i18n.exists(`measurementImpact:intents.${key}`)
-          ? t(`intents.${key}`)
+        : by === "intent"
+          ? intentLabel(key)
           : key;
       return (
         <details
