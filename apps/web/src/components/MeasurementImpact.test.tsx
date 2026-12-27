@@ -203,3 +203,71 @@ it("leads with questions without the name only when the report includes named qu
     "—",
   );
 });
+
+it("replaces the changed answers when retesting a subset or the original pages", async () => {
+  await i18n.changeLanguage("zh-CN");
+  const { target, baseline } = scenario("product", false);
+  const before = simulate("product", false, baseline, "normal");
+  const swapped = { owned: baseline.listing, listing: baseline.owned };
+  const report = (mode: "normal" | "partial" | "stale") => (
+    <MeasurementImpact
+      target={target}
+      samples={simulate("product", false, swapped, mode)}
+      baseline={before}
+      simulation
+    />
+  );
+  const view = render(report("normal"));
+  fireEvent.click(screen.getByText("新增推荐 2 次 · 流失 2 次"));
+  const answers = () =>
+    view.container.querySelectorAll(".recommendation-changes blockquote");
+  await waitFor(() => expect(answers()).toHaveLength(4));
+  expect(answers()[0]).toHaveTextContent(target.name);
+  view.rerender(report("partial"));
+  expect(screen.getByText("新增推荐 1 次 · 流失 1 次")).toBeVisible();
+  expect(answers()).toHaveLength(2);
+  view.rerender(report("stale"));
+  expect(screen.queryByText(/新增推荐/)).toBeNull();
+  expect(answers()).toHaveLength(0);
+});
+
+it("labels the scope of daily changes alongside an offsetting evaluation pair", async () => {
+  await i18n.changeLanguage("zh-CN");
+  const { target, baseline } = scenario("restaurant", false);
+  const [lost, gained] = simulate("restaurant", false, baseline, "normal");
+  const [afterLoss, afterGain] = simulate(
+    "restaurant",
+    false,
+    {
+      owned: baseline.listing,
+      listing: baseline.owned,
+    },
+    "normal",
+  );
+  const question_binding = {
+    purpose: "frozen_evaluation" as const,
+    split_policy_version: "v1",
+    reference: {
+      question_set_id: "set",
+      question_set_version_id: "v1",
+      question_id: "q",
+      question_revision_id: "rev",
+    },
+  };
+  render(
+    <MeasurementImpact
+      target={target}
+      baseline={[{ ...lost, question_binding }, gained]}
+      samples={[{ ...afterLoss, question_binding }, afterGain]}
+    />,
+  );
+  expect(screen.getByText("0 个百分点")).toBeVisible();
+  expect(
+    screen.getByText(/明细统计 1 对日常测量，总推荐率另含 1 对独立评估/),
+  ).toBeVisible();
+  fireEvent.click(screen.getByText("新增推荐 1 次 · 流失 0 次"));
+  expect(
+    await screen.findByText(/Dune Lab · CN · 样本 #1 · 新增/),
+  ).toBeVisible();
+  expect(screen.queryByText(/流失 · 上次推荐原句/)).toBeNull();
+});

@@ -15,6 +15,7 @@ import "../i18n/measurementImpact";
 import { TrackedComparison } from "./TrackedComparison";
 import { citationCoverage } from "./citationCoverage";
 import { CitationChanges } from "./CitationChanges";
+import { RecommendationChanges } from "./RecommendationChanges";
 import { SearchEvidence } from "./SearchEvidence";
 import { searchComparison } from "./searchComparison";
 import "./MeasurementImpact.css";
@@ -179,6 +180,13 @@ export function MeasurementImpact({
         {metric("first")}
         {metric("cited")}
       </dl>
+      {comparison && (
+        <RecommendationChanges
+          key={`changes/${target.kind}/${target.name}`}
+          comparison={comparison}
+          simulation={simulation}
+        />
+      )}
       {gaps.length > 0 && (
         <button
           className="impact-jump"
