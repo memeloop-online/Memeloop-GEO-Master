@@ -10,11 +10,13 @@ import {
   compareMeasurements,
   visibility,
   type Opportunity,
+  type PageEvidence,
 } from "./impactMetrics";
 import "../i18n/measurementImpact";
 import { TrackedComparison } from "./TrackedComparison";
 import { citationCoverage } from "./citationCoverage";
 import { CitationChanges } from "./CitationChanges";
+import { OpportunityCard } from "./OpportunityCard";
 import { RecommendationChanges } from "./RecommendationChanges";
 import { SearchEvidence } from "./SearchEvidence";
 import { searchComparison } from "./searchComparison";
@@ -34,7 +36,7 @@ export function MeasurementImpact({
   baseline?: MeasurementPeriodSample[];
   target: MeasurementTarget;
   tracked?: readonly MeasurementTarget[];
-  followUp?: (page: Opportunity) => ReactNode;
+  followUp?: (evidence: PageEvidence) => ReactNode;
   organic?: MeasurementPeriodSearchSample[];
   baselineOrganic?: MeasurementPeriodSearchSample[];
   simulation?: boolean;
@@ -78,71 +80,15 @@ export function MeasurementImpact({
       </div>
     );
   };
-  const pageCard = (page: Opportunity) => {
-    const { item, url, sample } = page;
-    const hits = organic
-      ?.flatMap(({ cohort, evidence }) => {
-        const { protocol } = cohort;
-        if (
-          !evidence ||
-          cohort.question_binding?.purpose === "frozen_evaluation" ||
-          cohort.query !== sample.conditions.question ||
-          protocol.country !== sample.conditions.market ||
-          protocol.language !== sample.conditions.language
-        )
-          return [];
-        return evidence.observation.results.flatMap((row) =>
-          row.kind === "organic" &&
-          row.normalized_url === url &&
-          row.organic_rank
-            ? [
-                {
-                  protocol,
-                  time: evidence.evidence_time,
-                  rank: row.organic_rank,
-                },
-              ]
-            : [],
-        );
-      })
-      .sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
-    const latest = hits?.[0];
-    return (
-      <article key={url}>
-        <div className="impact-line">
-          {simulation ? (
-            <strong>{new URL(url).hostname}</strong>
-          ) : (
-            <a href={url} target="_blank" rel="noopener noreferrer">
-              {new URL(url).hostname}
-            </a>
-          )}
-          <small>
-            {t("gap", {
-              answers: page.answers,
-              questions: page.questions.size,
-              providers: page.providers.size,
-            })}
-          </small>
-        </div>
-        <strong>{sample.conditions.question}</strong>
-        <p>
-          {t("example", { name: item.name })} ·{" "}
-          {simulation ? sample.conditions.model : sample.conditions.provider}
-        </p>
-        <blockquote>{item.evidence_quote}</blockquote>
-        {latest && (
-          <p>
-            {t("seo", { engine: latest.protocol.engine, rank: latest.rank })} ·{" "}
-            {latest.protocol.device} ·{" "}
-            {latest.protocol.city || latest.protocol.country} ·{" "}
-            {new Date(latest.time).toLocaleString(i18n.language)}
-          </p>
-        )}
-        {followUp?.(page)}
-      </article>
-    );
-  };
+  const pageCard = (page: Opportunity) => (
+    <OpportunityCard
+      key={page.url}
+      page={page}
+      organic={organic}
+      simulation={simulation}
+      followUp={followUp}
+    />
+  );
   return (
     <section
       className="measurement-impact"

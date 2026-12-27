@@ -118,6 +118,25 @@
   border-top: 1px solid var(--colorNeutralStroke2);
   padding-top: 8px;
 }
+.impact-evidence [role="group"] {
+  display: grid;
+  max-height: min(40dvh, 320px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.impact-evidence button {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 8px;
+  text-align: start;
+  cursor: pointer;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.impact-evidence button:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  background: var(--colorBrandBackground2);
+}
 .page-follow-up select {
   font: inherit;
   max-width: 100%;

@@ -64,10 +64,15 @@ export function visibility(samples: Sample[], target: MeasurementTarget) {
   };
 }
 
-export interface Opportunity {
+export interface PageEvidence {
   url: string;
   sample: Sample;
   item: RecommendationItem;
+}
+
+export interface Opportunity {
+  url: string;
+  evidence: PageEvidence[];
   answers: number;
   questions: Set<string>;
   providers: Set<string>;
@@ -94,17 +99,16 @@ export function citationGaps(samples: Sample[], target: MeasurementTarget) {
       )
         continue;
       for (const url of item.citation_urls) {
-        if (seen.has(url)) continue;
-        seen.add(url);
-        const entry = pages.get(url) ?? {
+        const entry: Opportunity = pages.get(url) ?? {
           url,
-          sample,
-          item,
+          evidence: [],
           answers: 0,
           questions: new Set<string>(),
           providers: new Set<string>(),
         };
-        entry.answers++;
+        entry.evidence.push({ url, sample, item });
+        if (!seen.has(url)) entry.answers++;
+        seen.add(url);
         entry.questions.add(sample.conditions.question);
         entry.providers.add(sample.conditions.provider);
         pages.set(url, entry);

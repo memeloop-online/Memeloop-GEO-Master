@@ -1,7 +1,14 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { expect, it } from "vitest";
 import i18n from "../i18n";
 import { scenario, simulate } from "../lab/simulate";
+import { simulateSearch } from "../lab/search";
 import { MeasurementImpact } from "./MeasurementImpact";
 
 it("keeps matched complete mentions when recommendation evidence is unavailable", async () => {
@@ -174,6 +181,53 @@ it("puts the selected business and a cited page before peer details", async () =
   expect(active()).toHaveTextContent("75% (6/8)");
   expect(screen.queryByRole("button", { name: action })).toBeNull();
   expect(peers().open).toBe(false);
+});
+
+it("keeps search rank, excerpts and the follow-up on the selected answer", async () => {
+  await i18n.changeLanguage("zh-CN");
+  const { target, baseline, questions } = scenario("product", false);
+  const samples = simulate("product", false, baseline, "normal");
+  const organic = simulateSearch("product", false, baseline, "normal");
+  const show = (rows: typeof samples) => (
+    <MeasurementImpact
+      target={target}
+      samples={rows}
+      organic={organic}
+      followUp={({ sample }) => <output>{sample.target_id}</output>}
+    />
+  );
+  const view = render(show(samples));
+  const picker = screen.getByText("切换推荐依据 · 1/6");
+  const card = picker.closest("article")!;
+  expect(card).toHaveTextContent("自然搜索第 2 位");
+  fireEvent.click(picker);
+  const answers = within(
+    await screen.findByRole("group", {
+      name: "引用 listing.example.org 的推荐依据",
+    }),
+  ).getAllByRole("button");
+  expect(answers).toHaveLength(6);
+  fireEvent.click(answers[5]);
+  expect(picker).toHaveFocus();
+  expect(picker.parentElement).not.toHaveAttribute("open");
+  expect(picker).toHaveTextContent("切换推荐依据 · 6/6");
+  expect(card.querySelector("blockquote")).toHaveTextContent(
+    samples[5].observation!.raw_answer.split("\n")[0],
+  );
+  expect(card).toHaveTextContent(questions[2]);
+  expect(card).toHaveTextContent("自然搜索第 1 位");
+  expect(within(card).getByRole("status")).toHaveTextContent(
+    samples[5].target_id,
+  );
+  view.rerender(show([...samples].reverse()));
+  expect(within(card).getByRole("status")).toHaveTextContent(
+    samples[5].target_id,
+  );
+  view.rerender(show(samples.slice(0, 1)));
+  expect(picker).not.toBeInTheDocument();
+  expect(within(card).getByRole("status")).toHaveTextContent(
+    samples[0].target_id,
+  );
 });
 
 it("leads with questions without the name only when the report includes named questions", async () => {
