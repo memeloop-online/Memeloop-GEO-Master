@@ -1301,7 +1301,7 @@ describe("P00 AI workbench routing", () => {
     expect(composer).toHaveValue("顾客能搜到我的店吗？");
     expect(requests).toEqual([]);
     fireEvent.paste(composer, { clipboardData: { files } });
-    expect(await screen.findByText(/sample\.png/)).toBeVisible();
+    expect(await screen.findByText("sample.png · 等待上传")).toBeVisible();
   });
 
   it("renders the MemeLoop chat shell and retains a missing-runtime notice", async () => {
