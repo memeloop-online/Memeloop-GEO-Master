@@ -201,7 +201,8 @@ it("keeps search rank, excerpts and the follow-up on the selected answer", async
   const picker = screen.getByText("切换推荐依据 · 1/6");
   const card = picker.closest("article")!;
   expect(card).toHaveTextContent("AI 实际检索词：便携营灯 重量对比");
-  expect(card).toHaveTextContent("自然搜索第 2 位");
+  expect(card).toHaveTextContent(/该页自然排名：.*第 2 位/);
+  expect(card).toHaveTextContent("电脑端");
   fireEvent.click(picker);
   const answers = within(
     await screen.findByRole("group", {
@@ -221,7 +222,7 @@ it("keeps search rank, excerpts and the follow-up on the selected answer", async
   expect(card).toHaveTextContent(
     "AI 实际检索词：轻量露营灯 200克以内 · 露营灯 低亮续航30小时",
   );
-  expect(card).toHaveTextContent("自然搜索第 1 位");
+  expect(card).toHaveTextContent(/该页自然排名：.*第 1 位/);
   expect(within(card).getByRole("status")).toHaveTextContent(
     samples[5].target_id,
   );

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeasurementPeriodSearchSample } from "../api/measurementReports";
 import type { Opportunity, PageEvidence } from "./impactMetrics";
+import { ObservedQueries } from "./ObservedQueries";
 
 function evidenceId({ sample, item }: PageEvidence) {
   return `${sample.plan_id}/${sample.target_id}/${sample.attempt_id}/${item.mention_order}`;
@@ -41,11 +42,13 @@ export function OpportunityCard({
   organic = [],
   simulation,
   followUp,
+  questionSource,
 }: {
   page: Opportunity;
   organic?: MeasurementPeriodSearchSample[];
   simulation: boolean;
   followUp?: (evidence: PageEvidence) => ReactNode;
+  questionSource?: (sample: PageEvidence["sample"]) => ReactNode;
 }) {
   const { t, i18n } = useTranslation("measurementImpact");
   const [selected, setSelected] = useState("");
@@ -116,14 +119,14 @@ export function OpportunityCard({
           )}
         </details>
       )}
-      <strong>{sample.conditions.question}</strong>
-      {!!sample.search_queries?.length && (
-        <p>
-          {t(simulation ? "simulatedQueries" : "searchQueries", {
-            queries: sample.search_queries.join(" · "),
-          })}
-        </p>
-      )}
+      <div className="impact-line">
+        <strong>{sample.conditions.question}</strong>
+        {questionSource?.(sample)}
+      </div>
+      <ObservedQueries
+        queries={sample.search_queries}
+        simulation={simulation}
+      />
       <p>
         {t("example", { name: item.name })} ·{" "}
         {simulation ? sample.conditions.model : sample.conditions.provider}
@@ -132,8 +135,10 @@ export function OpportunityCard({
       {latest && (
         <p>
           {t("seo", { engine: latest.protocol.engine, rank: latest.rank })} ·{" "}
-          {latest.protocol.device} ·{" "}
-          {latest.protocol.city || latest.protocol.country} ·{" "}
+          {t(`devices.${latest.protocol.device}`, {
+            defaultValue: latest.protocol.device,
+          })}{" "}
+          · {latest.protocol.city || latest.protocol.country} ·{" "}
           {new Date(latest.time).toLocaleString(i18n.language)}
         </p>
       )}

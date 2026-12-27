@@ -28,6 +28,7 @@ export function MeasurementImpact({
   target,
   tracked = [target],
   followUp,
+  questionSource,
   organic,
   baselineOrganic,
   simulation = false,
@@ -37,6 +38,7 @@ export function MeasurementImpact({
   target: MeasurementTarget;
   tracked?: readonly MeasurementTarget[];
   followUp?: (evidence: PageEvidence) => ReactNode;
+  questionSource?: (sample: MeasurementPeriodSample) => ReactNode;
   organic?: MeasurementPeriodSearchSample[];
   baselineOrganic?: MeasurementPeriodSearchSample[];
   simulation?: boolean;
@@ -87,6 +89,7 @@ export function MeasurementImpact({
       organic={organic}
       simulation={simulation}
       followUp={followUp}
+      questionSource={questionSource}
     />
   );
   return (
