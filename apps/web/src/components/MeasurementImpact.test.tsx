@@ -42,9 +42,86 @@ it("shows the same peer set, matched rates and original wording for each peer", 
   expect(peers).toHaveTextContent("提及率 66.7% (4/6) → 100% (6/6)");
   expect(peers).not.toHaveTextContent("Unrelated");
   const excerpt = after[0].observation!.raw_answer.split("\n")[0];
-  expect(peers).not.toHaveTextContent(excerpt);
-  fireEvent.click(screen.getByText(`${target.name} · 查看本次 6 条原文`));
-  await waitFor(() => expect(peers).toHaveTextContent(excerpt));
+  expect(peers).toHaveTextContent(excerpt);
+  expect(peers.querySelectorAll("blockquote")).toHaveLength(1);
+  expect(peers.querySelector(".tracked-tones")).toHaveTextContent("中性 6");
+  fireEvent.click(screen.getByText(`${target.name} · 查看本次 6 份回答`));
+  await waitFor(() =>
+    expect(peers.querySelectorAll("blockquote")).toHaveLength(5),
+  );
+  expect(peers.querySelector(".tracked-preview")).toBeNull();
+  expect(peers).toHaveTextContent(excerpt);
+});
+
+it("shows the active name's evidence and keeps supplementary quotes outside tone counts", async () => {
+  await i18n.changeLanguage("en");
+  const { target, tracked, suggested } = scenario("restaurant", true);
+  const [first, second] = simulate("restaurant", true, suggested, "normal");
+  const partial = {
+    ...first,
+    mentions: { ...(first.mentions as object), coverage: "partial" },
+  };
+  const view = render(
+    <MeasurementImpact
+      target={target}
+      tracked={tracked}
+      samples={[partial, second]}
+    />,
+  );
+  const preview = () => view.container.querySelector(".tracked-preview")!;
+  expect(preview()).toHaveTextContent(second.conditions.model);
+  expect(preview()).toHaveTextContent(target.name);
+  expect(screen.getAllByText("Neutral 1")).toHaveLength(2);
+  view.rerender(
+    <MeasurementImpact
+      target={tracked[1]}
+      tracked={tracked}
+      samples={[partial]}
+    />,
+  );
+  expect(preview()).toHaveTextContent(tracked[1].name);
+  expect(preview()).toHaveTextContent("Additional excerpt");
+  expect(view.container.querySelector(".tracked-tones")).toBeNull();
+});
+
+it("keeps both sides of a mixed answer together in the visible evidence", async () => {
+  await i18n.changeLanguage("zh-CN");
+  const { target, suggested } = scenario("product", false);
+  const [first, second] = simulate("product", false, suggested, "normal");
+  const items = [
+    { stance: "positive", description_quote: "续航时间长。" },
+    { stance: "negative", description_quote: "携带起来比较重。" },
+  ].map((item) => ({
+    ...item,
+    name: target.name,
+    kind: target.kind,
+    citation_urls: [],
+  }));
+  const mixed = {
+    ...second,
+    observation: {
+      ...second.observation!,
+      raw_answer: `${target.name}：续航时间长。携带起来比较重。`,
+    },
+    recommendations: null,
+    mentions: { ...(second.mentions as object), items },
+  };
+  const { container } = render(
+    <MeasurementImpact target={target} samples={[first, mixed]} />,
+  );
+  const preview = container.querySelector(".tracked-preview")!;
+  expect(preview).toHaveTextContent(second.conditions.model);
+  expect(preview).toHaveTextContent("正面 · 续航时间长。");
+  expect(preview).toHaveTextContent("负面 · 携带起来比较重。");
+  expect(container.querySelector(".tracked-tones")).toHaveTextContent(
+    "正反兼有 1",
+  );
+  fireEvent.click(screen.getByText(`${target.name} · 查看本次 2 份回答`));
+  await waitFor(() =>
+    expect(container.querySelector("details article")).toHaveTextContent(
+      "携带起来比较重。",
+    ),
+  );
 });
 
 it("leads with questions without the name only when the report includes named questions", async () => {

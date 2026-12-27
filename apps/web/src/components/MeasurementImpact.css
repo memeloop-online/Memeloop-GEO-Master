@@ -65,6 +65,20 @@
 .measurement-impact details article {
   margin-top: 10px;
 }
+.tracked-tones {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.tracked-preview :is(strong, blockquote) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
 .page-follow-up {
   display: grid;
   gap: 6px;
