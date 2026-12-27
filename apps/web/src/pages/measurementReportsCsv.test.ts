@@ -128,6 +128,40 @@ afterEach(async () => {
 
 describe("independent measurement CSV", () => {
   it.each(["en", "zh-CN"] as const)(
+    "labels each search term with its own answer in %s",
+    (locale) => {
+      const report = preview();
+      report.samples[0].search_queries = ["lamp, weight", "露营灯"];
+      report.samples[1].search_queries = ["reserved"];
+      report.samples[1].question_binding = {
+        reference: {
+          question_set_id: "synthetic-set",
+          question_set_version_id: "synthetic-version",
+          question_id: "synthetic-question",
+          question_revision_id: "revision-b",
+        },
+        purpose: "frozen_evaluation",
+        split_policy_version: "split-1",
+      };
+      const data = rows(measurementReportCsv({ ...input(report), locale }));
+      const first = find(data, "sample", "observation.raw_answer")[0];
+      const queries = data.filter((row) =>
+        row.field.startsWith("search_queries."),
+      );
+      expect(queries.map((row) => row.value)).toEqual([
+        "lamp, weight",
+        "露营灯",
+      ]);
+      for (const row of queries) {
+        expect(row.group_or_id).toBe(first.group_or_id);
+        expect(row.field_label).toBe(
+          locale === "en" ? "AI search queries used" : "AI 实际检索词",
+        );
+      }
+    },
+  );
+
+  it.each(["en", "zh-CN"] as const)(
     "keeps direct brand metrics separate from affiliated products and unknown attribution in %s",
     (locale) => {
       const attributed = (name: string): RecommendationItem => ({
