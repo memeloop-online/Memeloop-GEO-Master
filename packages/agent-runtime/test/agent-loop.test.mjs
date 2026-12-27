@@ -3745,6 +3745,14 @@ test("topic prediction offers real model tools and only a saved question-set rec
     assert.match(canonicalSystemContent(requests[0]), /question_create/u);
     assert.match(
       canonicalSystemContent(requests[0]),
+      /discovery for .*comparison for .*purchase for .*local for .*brand for /u,
+    );
+    assert.match(
+      canonicalSystemContent(requests[0]),
+      /Treat landmarks as location context/u,
+    );
+    assert.match(
+      canonicalSystemContent(requests[0]),
       /Describe these as suggested questions/u,
     );
     assert.match(
