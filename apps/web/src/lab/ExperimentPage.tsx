@@ -142,6 +142,8 @@ function Scenario({
             <MeasurementImpact
               samples={result.after ?? result.before}
               baseline={result.after ? result.before : undefined}
+              organic={result.search}
+              baselineOrganic={result.baselineSearch}
               target={result.target}
               tracked={result.tracked}
               simulation

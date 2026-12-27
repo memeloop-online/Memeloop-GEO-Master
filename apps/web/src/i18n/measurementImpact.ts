@@ -66,7 +66,18 @@ const messages = {
     pp: "{{value}} 个百分点",
     order: "基线 → 本次",
     tally: "分母：有效回答；首位率只看有明确名次的推荐。",
-    seo: "该页也出现在 {{engine}} 的自然搜索第 {{rank}} 位",
+    seo: "最近上榜：{{engine}} 自然搜索第 {{rank}} 位",
+    searchComparison: "同一问题，搜索和 AI 都能找到这页吗？",
+    searchCited: "AI 推荐「{{name}}」并引用此页：",
+    searchPosition: "{{engine}} 自然排名：",
+    searchRank: "第 {{rank}} 位",
+    searchOutside: "前 {{depth}} 名未发现",
+    searchUnknown: "排名无法判定",
+    searchDifferent: "基线：{{rank}}。两次搜索的实际条件不同，分开列示。",
+    searchUnverified: "按计划条件对比，实际搜索条件记录不全。",
+    searchMissing: "搜索缺测",
+    answerMissing: "缺少可比回答",
+    searchMore: "展开其余 {{count}} 条对照",
   },
   en: {
     summary: "Direct recommendations · {{name}}",
@@ -137,7 +148,20 @@ const messages = {
     order: "Baseline → Current",
     tally:
       "Rates use assessed answers. First place uses explicitly ranked recommendations.",
-    seo: "Also ranked #{{rank}} in {{engine}} organic results",
+    seo: "Last seen at #{{rank}} in {{engine}} organic results",
+    searchComparison: "Does this page appear in both search and AI answers?",
+    searchCited: "Answers recommending {{name}} and citing this page:",
+    searchPosition: "{{engine}} organic rank:",
+    searchRank: "#{{rank}}",
+    searchOutside: "Not found in the top {{depth}}",
+    searchUnknown: "Rank undetermined",
+    searchDifferent:
+      "Baseline: {{rank}}. The two searches ran under different conditions.",
+    searchUnverified:
+      "Compared by requested settings. Some actual search conditions are unknown.",
+    searchMissing: "Search sample missing",
+    answerMissing: "No comparable answers",
+    searchMore: "Show {{count}} more comparisons",
   },
 };
 
