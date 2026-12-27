@@ -209,10 +209,12 @@ async function main() {
     .getByPlaceholder("输入你的产品、店铺或想测量的问题…", { exact: true })
     .waitFor();
   assert(
-    (await list.getByRole("heading", { name: "AI 工作台" }).count()) === 1 &&
-      (await list.getByText("还没有对话。").count()) === 1 &&
+    (await list.count()) === 0 &&
+      (await page.getByRole("heading", { name: "AI 工作台" }).count()) === 0 &&
+      (await page.locator(".agent-measurement-examples button").count()) ===
+        4 &&
       (await page.getByRole("textbox", { name: "品牌名称" }).count()) === 0,
-    "First Chinese composer showed duplicate titles or setup gate",
+    "Expected the first composer with four measurement choices and a clear workspace",
   );
   await screenshot(page, "chat-zh-first-desktop", {
     width: 1440,
@@ -308,10 +310,12 @@ async function main() {
   await runtimeNotice
     .getByRole("button", { name: "重新加载对话", exact: true })
     .waitFor({ state: "visible" });
+  await list
+    .getByRole("heading", { name: "AI 对话列表", exact: true })
+    .waitFor();
   assert(
-    freshUrl !== page.url() &&
-      (await page.getByRole("heading", { name: "AI 工作台" }).count()) >= 1,
-    "First attachment send did not preserve the chat-first flow",
+    freshUrl !== page.url(),
+    "Expected a saved conversation URL after sending",
   );
   const chineseDate = new Intl.DateTimeFormat("zh-CN", {
     dateStyle: "medium",
@@ -328,10 +332,12 @@ async function main() {
   await screenshot(page, "chat-zh-upload-narrow", { width: 390, height: 844 });
 
   await page.getByRole("combobox", { name: "语言" }).selectOption("en");
-  await page.getByRole("heading", { name: "AI workspace" }).first().waitFor();
   const englishList = page.getByRole("complementary", {
     name: "AI conversations",
   });
+  await englishList
+    .getByRole("heading", { name: "AI conversations", exact: true })
+    .waitFor();
   await runtimeNotice
     .getByText(
       /^AI service is not enabled\. Contact your administrator to set it up\.\s*Reload conversations$/,
