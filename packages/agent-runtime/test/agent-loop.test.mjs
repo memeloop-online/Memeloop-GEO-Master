@@ -1859,6 +1859,75 @@ test("report preview is independent of official read and reduce", async () => {
   }
 });
 
+test("measurement_report follow-ups keep recommendation selectors out of report_get", async () => {
+  const anchor = {
+    report_id: "00000000-0000-4000-8000-000000000041",
+    question_target_id: "00000000-0000-4000-8000-000000000042",
+  };
+  const recommendation = {
+    attempt_id: null,
+    kind: "service",
+    mention_order: 2,
+    citation_index: 0,
+  };
+  const selection = JSON.stringify({ ...anchor, recommendation });
+  const prompt = `What should we improve?\n\n[Application measurement resources]\nmeasurement_report: ${selection}`;
+  const read = { kind: "measurement_period", ...anchor };
+  const calls = [];
+  globalThis.__GEO_AGENT_TEST_HOST__ = {
+    async emit() {},
+    async reportGet(request) {
+      calls.push(request);
+      return {
+        kind: "measurement_period",
+        report_id: anchor.report_id,
+        question_selection: { question_target_id: anchor.question_target_id },
+        samples: [],
+        omitted_sample_details: 1,
+      };
+    },
+    async modelComplete({ messages, tools }) {
+      if (calls.length) {
+        assert.deepEqual(JSON.parse(messages.at(-1).content).samples, []);
+        return finalModelAnswer("The selected evidence is unavailable.");
+      }
+      const rules = messages[0].content;
+      assert.match(rules, /measurement_report.*report_get/u);
+      assert.match(rules, /target_id equal to question_target_id.*attempt_id/u);
+      assert.match(rules, /null means absent, not a wildcard/u);
+      assert.match(rules, /kind and mention_order, not rank/u);
+      assert.match(
+        rules,
+        /zero-based citation_urls\[citation_index\].*observation\.citations/u,
+      );
+      assert.match(rules, /Never widen.*or start a new measurement/u);
+      assert.equal(messages.at(-1).content, prompt);
+      const tool = tools.find((entry) => entry.function.name === "report_get");
+      const schema = tool.function.parameters;
+      assert.equal(schema.additionalProperties, false);
+      assert.equal(schema.properties.recommendation, undefined);
+      return {
+        ...finalModelAnswer(""),
+        finish_reason: "tool_calls",
+        tool_calls: [
+          {
+            id: "read-selected-report",
+            type: "function",
+            function: { name: "report_get", arguments: JSON.stringify(read) },
+          },
+        ],
+      };
+    },
+  };
+  try {
+    const { main } = await import(`${bundlePath.href}?selection=${Date.now()}`);
+    await main({ ...historyTurn, prompt });
+    assert.deepEqual(calls, [read]);
+  } finally {
+    delete globalThis.__GEO_AGENT_TEST_HOST__;
+  }
+});
+
 test("cycle-free reports use existing tools and the exact preview window", async () => {
   const reportId = "00000000-0000-4000-8000-000000000042";
   const questionTargetId = "00000000-0000-4000-8000-000000000044";

@@ -695,6 +695,8 @@ describe("P00 AI workbench routing", () => {
     "unsent",
     "selected-question",
     "selected-recommendation",
+    "selected-page",
+    "remove-report",
     "invalid-question",
     "question-only",
     "invalid-reference",
@@ -745,38 +747,25 @@ describe("P00 AI workbench routing", () => {
         return <output data-testid="chat-location">{pathname + search}</output>;
       }
       const chatPath = "/app/tenant-a/project-a/chat";
+      const occurrence = ["selected-recommendation", "selected-page"].includes(
+        destination,
+      );
       renderApp(
-        `${chatPath}${destination === "saved-conversation" ? `/${conversation.id}` : ""}?${destination === "question-only" ? "" : `measurementReport=${destination === "invalid-reference" ? "invalid" : reportId}&`}${destination === "unsent" ? "" : `measurementQuestionTarget=${destination === "invalid-question" ? "invalid" : questionTargetId}`}${destination === "selected-recommendation" ? "&measurementAttempt=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee&measurementRecommendationKind=product&measurementRecommendationOrder=3" : ""}`,
+        `${chatPath}${destination === "saved-conversation" ? `/${conversation.id}` : ""}?${destination === "question-only" ? "" : `measurementReport=${destination === "invalid-reference" ? "invalid" : reportId}&`}${destination === "unsent" ? "" : `measurementQuestionTarget=${destination === "invalid-question" ? "invalid" : questionTargetId}`}${occurrence ? "&measurementAttempt=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee&measurementRecommendationKind=product&measurementRecommendationOrder=3" : ""}${destination === "selected-page" ? "&measurementCitationIndex=1" : ""}`,
         <LocationProbe />,
       );
       const input = await screen.findByLabelText("输入任务");
+      const valid =
+        occurrence ||
+        ["unsent", "selected-question", "remove-report"].includes(destination);
       await waitFor(() => {
-        if (
-          ["unsent", "selected-question", "selected-recommendation"].includes(
-            destination,
-          )
-        ) {
-          expect((input as HTMLTextAreaElement).value).toContain(reportId);
-          if (destination === "selected-question") {
-            expect((input as HTMLTextAreaElement).value).toContain(
-              `所选问题（样本编号：${questionTargetId}）`,
-            );
-          } else if (destination === "unsent") {
-            expect((input as HTMLTextAreaElement).value).not.toContain(
-              questionTargetId,
-            );
-          }
-          if (destination === "selected-recommendation") {
-            expect((input as HTMLTextAreaElement).value).toContain(
-              `target_id=${questionTargetId}`,
-            );
-            expect((input as HTMLTextAreaElement).value).toContain(
-              "mention_order=3",
-            );
-            expect((input as HTMLTextAreaElement).value).toContain(
-              "attempt_id=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-            );
-          }
+        if (valid) {
+          const draft = (input as HTMLTextAreaElement).value;
+          expect(draft).toContain("？");
+          expect(draft).not.toContain(reportId);
+          expect(draft).not.toContain(questionTargetId);
+          if (destination === "selected-page")
+            expect(draft).toContain("改写示例");
         } else {
           expect(input).toHaveValue("");
         }
@@ -787,16 +776,13 @@ describe("P00 AI workbench routing", () => {
       expect(
         requests.some(({ path }) => path.includes("measurement-reports")),
       ).toBe(false);
-      if (
-        !["unsent", "selected-question", "selected-recommendation"].includes(
-          destination,
-        )
-      )
-        return;
+      if (!valid) return;
 
       const user = userEvent.setup();
       await user.clear(input);
-      await user.type(input, `请只分析报告 ${reportId} 的推荐理由`);
+      await user.type(input, "请解释推荐理由");
+      if (destination === "remove-report")
+        await user.click(screen.getByRole("button", { name: "移除引用" }));
       await user.click(screen.getByRole("button", { name: "发送" }));
       await waitFor(() =>
         expect(screen.getByTestId("chat-location")).toHaveTextContent(
@@ -814,9 +800,27 @@ describe("P00 AI workbench routing", () => {
       );
       expect(creates).toHaveLength(1);
       expect(messages).toHaveLength(1);
-      expect(JSON.parse(String(messages[0].init?.body)).content).toBe(
-        `请只分析报告 ${reportId} 的推荐理由`,
-      );
+      const body = JSON.parse(String(messages[0].init?.body));
+      expect(body.content).toBe("请解释推荐理由");
+      if (destination === "remove-report")
+        expect(body.metadata).toBeUndefined();
+      else
+        expect(body.metadata).toEqual({
+          measurement_report: {
+            report_id: reportId,
+            ...(destination !== "unsent" && {
+              question_target_id: questionTargetId,
+            }),
+            ...(occurrence && {
+              recommendation: {
+                attempt_id: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+                kind: "product",
+                mention_order: 3,
+                ...(destination === "selected-page" && { citation_index: 1 }),
+              },
+            }),
+          },
+        });
     },
   );
 

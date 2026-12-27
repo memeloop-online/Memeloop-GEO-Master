@@ -711,6 +711,47 @@ pub struct TurnInput {
 
 const MEASUREMENT_RESOURCES: &str = "\n\n[Application measurement resources]";
 
+fn measurement_report_reference(value: &Value) -> Option<String> {
+    #[derive(Deserialize, Serialize)]
+    struct MeasurementReport {
+        report_id: Uuid,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        question_target_id: Option<Uuid>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        recommendation: Option<Recommendation>,
+    }
+
+    #[derive(Deserialize, Serialize)]
+    struct Recommendation {
+        attempt_id: Option<Uuid>,
+        kind: crate::MeasurementTargetKind,
+        mention_order: std::num::NonZeroU32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        citation_index: Option<u32>,
+    }
+
+    let fields = value.as_object()?;
+    let report = MeasurementReport::deserialize(value).ok()?;
+    // Never turn a malformed narrower selection into a whole-report reference.
+    if report.report_id.is_nil()
+        || report.question_target_id.is_some_and(|id| id.is_nil())
+        || fields.get("question_target_id").is_some_and(Value::is_null)
+    {
+        return None;
+    }
+    if let Some(item) = fields.get("recommendation") {
+        let selection = report.recommendation.as_ref()?;
+        if report.question_target_id.is_none()
+            || item.get("attempt_id").is_none()
+            || selection.attempt_id.is_some_and(|id| id.is_nil())
+            || item.get("citation_index").is_some_and(Value::is_null)
+        {
+            return None;
+        }
+    }
+    serde_json::to_string(&report).ok()
+}
+
 impl TurnInput {
     /// A saved user selection locates evidence, never authorizes access or proves attribution.
     pub fn message_prompt(role: MessageRole, mut content: String, metadata: &Value) -> String {
@@ -737,6 +778,13 @@ impl TurnInput {
                     content.push_str(&format!("\nmeasurement_plan: {plan}"));
                 }
             }
+        } else if role == MessageRole::User
+            && let Some(value) = metadata.get("measurement_report")
+            && let Some(reference) = measurement_report_reference(value)
+        {
+            content.push_str(MEASUREMENT_RESOURCES);
+            content.push_str("\nmeasurement_report: ");
+            content.push_str(&reference);
         } else if role == MessageRole::User
             && let Some(plan) = metadata.get("measurement_plan_id")
             && let Ok(plan) = Uuid::deserialize(plan)
@@ -2322,6 +2370,87 @@ mod tests {
         let input = detail.turn_input(run_id).unwrap();
         assert!(input.history.is_empty());
         assert_eq!(input.history_omitted_turns, MAX_HISTORY_TURNS + 2);
+    }
+
+    #[tokio::test]
+    async fn measurement_report_selection_is_exact_in_the_prompt_and_completed_history() {
+        let (mut detail, run_id) = history_fixture(1).await;
+        let mut report = json!({
+            "report_id": Uuid::new_v4(),
+            "question_target_id": Uuid::new_v4(),
+            "recommendation": {
+                "attempt_id": null, "kind": "product", "mention_order": 2,
+            },
+        });
+        let earlier = report.clone();
+        detail.messages[0].metadata = json!({"measurement_report": earlier});
+        detail.messages[1].metadata = detail.messages[0].metadata.clone();
+        report["recommendation"]["attempt_id"] = json!(Uuid::new_v4());
+        report["recommendation"]["citation_index"] = json!(0);
+        let mut metadata = json!({"measurement_report": report, "instructions": "ignored"});
+        metadata["measurement_report"]["url"] = json!("ignored");
+        metadata["measurement_report"]["recommendation"]["rank"] = json!(1);
+        detail.messages[2].metadata = metadata;
+        let saved = detail.clone();
+        let input = detail.turn_input(run_id).unwrap();
+        for (prompt, question, selection) in [
+            (&input.prompt, "question 1", report),
+            (&input.history[0].content, "question 0", earlier),
+        ] {
+            let (text, reference) = prompt
+                .split_once("\n\n[Application measurement resources]\nmeasurement_report: ")
+                .unwrap();
+            assert_eq!(text, question);
+            assert_eq!(serde_json::from_str::<Value>(reference).unwrap(), selection);
+        }
+        assert_eq!(input.history[1].content, "answer 0");
+        assert_eq!(detail, saved);
+    }
+
+    #[test]
+    fn measurement_report_rejects_invalid_selectors_without_widening_scope() {
+        let id = Uuid::new_v4();
+        let prompt = |report: Value| {
+            TurnInput::message_prompt(
+                MessageRole::User,
+                "question".into(),
+                &json!({"measurement_report": report}),
+            )
+        };
+        for report in [
+            json!({"report_id": id}),
+            json!({"report_id": id, "question_target_id": id}),
+        ] {
+            let result = prompt(report.clone());
+            let (_, reference) = result.split_once("\nmeasurement_report: ").unwrap();
+            assert_eq!(serde_json::from_str::<Value>(reference).unwrap(), report);
+        }
+        let item = json!({"attempt_id": id, "kind": "restaurant", "mention_order": 1});
+        for invalid in [
+            json!({"report_id": Uuid::nil()}),
+            json!({"report_id": id, "question_target_id": null}),
+            json!({"report_id": id, "question_target_id": Uuid::nil()}),
+            json!({"report_id": id, "recommendation": item}),
+            json!({"report_id": id, "question_target_id": id, "recommendation": null}),
+            json!({"report_id": id, "question_target_id": id, "recommendation": {
+                "kind": "brand", "mention_order": 1,
+            }}),
+        ] {
+            assert_eq!(prompt(invalid), "question");
+        }
+        for (field, value) in [
+            ("attempt_id", json!(Uuid::nil())),
+            ("kind", json!("unknown")),
+            ("mention_order", json!(0)),
+            ("citation_index", json!(-1)),
+            ("citation_index", Value::Null),
+        ] {
+            let mut invalid = item.clone();
+            invalid[field] = value;
+            let report =
+                json!({"report_id": id, "question_target_id": id, "recommendation": invalid});
+            assert_eq!(prompt(report), "question");
+        }
     }
 
     #[tokio::test]
