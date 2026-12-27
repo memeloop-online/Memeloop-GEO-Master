@@ -84,7 +84,10 @@ describe("project route preload", () => {
         <AppRoutes />
       </MemoryRouter>,
     );
-    await waitFor(() => expect(state.chatRequested).toHaveBeenCalledOnce());
+    await waitFor(() => {
+      expect(state.shellRequested).toHaveBeenCalledOnce();
+      expect(state.chatRequested).toHaveBeenCalledOnce();
+    });
     expect(state.shellResolved).toBe(false);
     expect(state.measurementRequested).not.toHaveBeenCalled();
   });

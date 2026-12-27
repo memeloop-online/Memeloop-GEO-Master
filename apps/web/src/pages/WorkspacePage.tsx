@@ -123,9 +123,11 @@ function WorkspaceCard({
           {projects.items.map((project) => (
             <Button
               key={project.id}
-              onClick={() =>
-                navigate(`/app/${membership.tenant_id}/${project.id}/chat`)
-              }
+              onClick={() => {
+                // A router transition can defer effects until the new shell is ready.
+                void import("./AgentWorkbenchPage").catch(() => {});
+                navigate(`/app/${membership.tenant_id}/${project.id}/chat`);
+              }}
               appearance="secondary"
               icon={<ArrowRightRegular />}
             >

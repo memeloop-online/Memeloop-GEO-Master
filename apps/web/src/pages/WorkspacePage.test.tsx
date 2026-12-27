@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
@@ -13,6 +19,12 @@ const state = vi.hoisted(() => ({
   projectPending: false,
 }));
 const refetch = vi.hoisted(() => vi.fn());
+const loadChat = vi.hoisted(() => vi.fn());
+
+vi.mock("./AgentWorkbenchPage", () => {
+  loadChat();
+  return { AgentWorkbenchPage: () => null };
+});
 
 vi.mock("../auth/AuthProvider", () => ({
   useAuth: () => ({ session: { memberships: state.memberships } }),
@@ -188,7 +200,7 @@ describe("workspace localization and navigation", () => {
     },
   );
 
-  it("keeps create-project returnTo and existing-project chat routes unchanged", () => {
+  it("starts loading chat when opening an existing project and preserves the setup return path", async () => {
     const first = renderWorkspace(
       "/workspaces?returnTo=%2Fapp%2Ftenant-a%2Fproject-a%2Fmeasurement",
     );
@@ -198,10 +210,12 @@ describe("workspace localization and navigation", () => {
     );
     first.unmount();
     renderWorkspace();
+    expect(loadChat).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Example project" }));
     expect(screen.getByTestId("destination")).toHaveTextContent(
       "/app/tenant-a/project-a/chat",
     );
+    await waitFor(() => expect(loadChat).toHaveBeenCalledOnce());
   });
 
   it("localizes project-load failure and preserves retry", async () => {
