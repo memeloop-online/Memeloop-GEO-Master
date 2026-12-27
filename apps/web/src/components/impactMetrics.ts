@@ -8,6 +8,7 @@ import {
 import { safeOriginalPublicUrl } from "../pages/PublicationLookupPanel";
 import {
   comparisonKey,
+  questionComparisonKey,
   recommendationFrequency,
 } from "./recommendationComparison";
 
@@ -151,10 +152,41 @@ export function compareMeasurements(
     )
       matched.push({ previous, current });
   }
-  const pairs = matched.filter(
-    ({ previous, current }) =>
-      recommendationEvidence(previous) && recommendationEvidence(current),
-  );
+  const pairs = [];
+  const changes = new Map<string, RecommendationChange[]>();
+  let gained = 0;
+  let lost = 0;
+  let evaluationPairs = 0;
+  const picks = (item: RecommendationItem) =>
+    isMeasurementFocus(item, [target]);
+  for (const pair of matched) {
+    const { previous, current } = pair;
+    const beforeItems = recommendationEvidence(previous);
+    const afterItems = recommendationEvidence(current);
+    if (!beforeItems || !afterItems) continue;
+    pairs.push(pair);
+    if (current.question_binding?.purpose === "frozen_evaluation") {
+      evaluationPairs++;
+      continue;
+    }
+    const prior = beforeItems.find(picks);
+    const next = afterItems.find(picks);
+    let change: RecommendationChange;
+    if (prior && !next) {
+      change = { sample: previous, item: prior, change: "lost" };
+      lost++;
+    } else if (next && !prior) {
+      change = { sample: current, item: next, change: "gained" };
+      gained++;
+    } else continue;
+    const key = questionComparisonKey({
+      ...current.conditions,
+      question_binding: current.question_binding ?? undefined,
+    });
+    const rows = changes.get(key) ?? [];
+    rows.push(change);
+    changes.set(key, rows);
+  }
   const left = visibility(
     pairs.map((row) => row.previous),
     target,
@@ -166,6 +198,10 @@ export function compareMeasurements(
   return {
     matched,
     pairs,
+    changes,
+    gained,
+    lost,
+    evaluationPairs,
     left,
     right,
     excludedBefore: before.length - pairs.length,
@@ -174,4 +210,10 @@ export function compareMeasurements(
       ? (100 * (right.recommended - left.recommended)) / pairs.length
       : null,
   };
+}
+
+interface RecommendationChange {
+  sample: Sample;
+  item: RecommendationItem;
+  change: "lost" | "gained";
 }

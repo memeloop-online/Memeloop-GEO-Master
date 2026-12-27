@@ -79,6 +79,7 @@ it("measures improvement, regression, unchanged and partial retrieval using iden
     ranked: 6,
   });
   expect(improved.change).toBeCloseTo(66.67);
+  expect(improved).toMatchObject({ gained: 4, lost: 0 });
   expect(compareMeasurements(after, before, target).change).toBeCloseTo(-66.67);
   expect(
     compareMeasurements(
@@ -93,11 +94,45 @@ it("measures improvement, regression, unchanged and partial retrieval using iden
     target,
   );
   expect(partial).toMatchObject({
+    gained: 2,
+    lost: 0,
     excludedBefore: 3,
     excludedAfter: 3,
     left: { recommended: 1, valid: 3 },
     right: { recommended: 3, valid: 3 },
   });
+});
+
+it("shows opposite platform changes on the same question even at a flat overall rate", () => {
+  const switched = simulate(
+    "restaurant",
+    false,
+    {
+      owned: baseline.listing,
+      listing: baseline.owned,
+    },
+    "normal",
+  );
+  const comparison = compareMeasurements(before, switched.reverse(), {
+    ...target,
+    name: "Selected business",
+    aliases: [target.name],
+  });
+  expect(comparison).toMatchObject({ change: 0, gained: 2, lost: 2 });
+  expect(comparison.changes.size).toBe(2);
+  for (const rows of comparison.changes.values()) {
+    expect(rows.map((row) => row.change).sort()).toEqual(["gained", "lost"]);
+    expect(rows[0].sample.conditions.question).toBe(
+      rows[1].sample.conditions.question,
+    );
+    expect(rows[0].sample.conditions.provider).not.toBe(
+      rows[1].sample.conditions.provider,
+    );
+    for (const { sample, item, change } of rows) {
+      expect(change === "lost" ? before : switched).toContain(sample);
+      expect(sample.observation!.raw_answer).toContain(item.evidence_quote);
+    }
+  }
 });
 
 it("excludes mismatched or ambiguous slots, missing observations and unverified extractions", () => {
@@ -157,6 +192,13 @@ it("ranks pages by distinct answers and keeps only bound citations from eligible
       },
     },
   };
+  const evaluation = compareMeasurements(
+    [frozen],
+    [{ ...frozen, recommendations: before[1].recommendations }],
+    target,
+  );
+  expect(evaluation.pairs).toHaveLength(1);
+  expect(evaluation.changes.size).toBe(0);
   expect(
     citationGaps(
       [
