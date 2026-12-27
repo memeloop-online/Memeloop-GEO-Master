@@ -13,7 +13,7 @@
 
 产品版本、[交付里程碑](releases.md)和 [GitHub 进度](https://github.com/memeloop-online/Memeloop-GEO-Master/milestones)按全量交付范围维护。根目录 `pnpm version:check` 核对工作区清单与锁；`pnpm version:set <版本>` 在版本 PR 中统一升版。`1.0.0` 对应完整计划及稳定性验收。
 
-无账号体验见[模拟复测与真实验收](measurement-impact.md)。`pnpm --dir apps/web lab` 启动独立演练页面及 Mock HTTP 服务，`pnpm --dir apps/web lab:build` 生成离线单文件。修改模拟回答后重启 `lab:serve`。报告和演练共用 `impactMetrics.ts`（同题配对与机会页）、`trackedShare.ts`（竞品对比）和 `citationCoverage.ts`（页面引用变化）。提及字段由 #191 API 同步提供，Web 按已保存的原文和解析结果计算。
+无账号体验见[模拟复测与真实验收](measurement-impact.md)。AI 工作台空白对话按需打开 `ExperimentPage`，与独立网页、离线包共用演练界面。`pnpm --dir apps/web lab` 启动独立演练页面及 Mock HTTP 服务，`pnpm --dir apps/web lab:build` 生成离线单文件。修改模拟回答后重启 `lab:serve`。报告和演练共用 `impactMetrics.ts`（同题配对与机会页）、`trackedShare.ts`（竞品对比）和 `citationCoverage.ts`（页面引用变化）。提及字段由 #191 API 同步提供，Web 按已保存的原文和解析结果计算。
 
 报告追问通过 `metadata.measurement_report` 传递证据定位，`recommendation.citation_index` 从保存的推荐项 `citation_urls` 取零基下标。部署时先更新携带最新运行时脚本的 API，再更新 Web。真实模型验收核对当前关注对象、原句、具体引用页和后续改写建议。
 

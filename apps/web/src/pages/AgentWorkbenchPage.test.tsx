@@ -1244,6 +1244,66 @@ describe("P00 AI workbench routing", () => {
     ).toHaveLength(0);
   });
 
+  it("rehearses an improvement in place and keeps the unsent conversation intact", async () => {
+    const user = userEvent.setup();
+    const requests: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      async (request: RequestInfo | URL, init?: RequestInit) => {
+        const { pathname } = new URL(String(request), "http://localhost");
+        if (
+          pathname === "/__lab/run" ||
+          (init?.method && init.method !== "GET")
+        )
+          requests.push(pathname);
+        if (pathname.endsWith("/auth/session")) return response(session);
+        if (
+          pathname.endsWith("/projects") ||
+          pathname.endsWith("/agent/conversations")
+        )
+          return response({ items: [], next_cursor: null });
+        return response({});
+      },
+    );
+    renderApp("/app/tenant-a/project-a/chat");
+    const input = await screen.findByLabelText("输入任务");
+    fireEvent.change(input, { target: { value: "顾客能搜到我的店吗？" } });
+    const open = screen.getByRole("button", { name: "用样例试一次复测" });
+    open.focus();
+    await user.keyboard("{Enter}");
+    const dialog = within(await screen.findByRole("dialog"));
+    const page = await dialog.findByLabelText("官网介绍");
+    await user.click(page);
+    expect(page).toHaveFocus();
+    const files = [new File(["sample"], "sample.png", { type: "image/png" })];
+    fireEvent.paste(page, { clipboardData: { files } });
+    fireEvent.drop(page, { dataTransfer: { files } });
+    await user.click(
+      await dialog.findByRole("button", { name: "补齐两页并复测" }),
+    );
+    expect(await dialog.findByText("+66.7 个百分点")).toBeVisible();
+    expect(dialog.getByRole("heading", { name: "演练结果" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByLabelText("输入任务")).toHaveValue(
+      "顾客能搜到我的店吗？",
+    );
+    expect(screen.queryByText(/sample\.png/)).toBeNull();
+    await user.click(open);
+    const again = within(await screen.findByRole("dialog"));
+    await user.click(await again.findByLabelText("第三方目录"));
+    expect(
+      await again.findAllByRole("button", { name: "补入缺少的事实" }),
+    ).toHaveLength(2);
+    await user.click(again.getByRole("button", { name: "返回对话" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const composer = screen.getByLabelText("输入任务");
+    expect(composer).toHaveValue("顾客能搜到我的店吗？");
+    expect(requests).toEqual([]);
+    fireEvent.paste(composer, { clipboardData: { files } });
+    expect(await screen.findByText("sample.png · 等待上传")).toBeVisible();
+  });
+
   it("renders the MemeLoop chat shell and retains a missing-runtime notice", async () => {
     const fetchMock = vi.fn((request: RequestInfo | URL) => {
       const url = new URL(String(request), "http://localhost");

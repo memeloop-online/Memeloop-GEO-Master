@@ -1,22 +1,17 @@
 import { createRoot } from "react-dom/client";
-import { useEffect, useState } from "react";
 import {
   Button,
   FluentProvider,
   webLightTheme,
 } from "@fluentui/react-components";
 import { useTranslation } from "react-i18next";
-import { MeasurementImpact } from "../components/MeasurementImpact";
-import { PageFollowUp } from "../components/PageFollowUp";
-import { compareMeasurements, visibility } from "../components/impactMetrics";
-import { type RunRequest, runExperiment, addFacts } from "./experiment";
-import type { Draft, LabCase, LabMode } from "./simulate";
-import "./messages";
-import "./lab.css";
+import ExperimentPage from "./ExperimentPage";
+import type { RunRequest, runExperiment } from "./experiment";
+import "./standalone.css";
 
-type Experiment = ReturnType<typeof runExperiment>;
-async function run(request: RunRequest): Promise<Experiment> {
-  if (location.protocol === "file:") return runExperiment(request);
+async function runMock(
+  request: RunRequest,
+): Promise<ReturnType<typeof runExperiment>> {
   const response = await fetch("/__lab/run", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -25,282 +20,30 @@ async function run(request: RunRequest): Promise<Experiment> {
   if (!response.ok) throw new Error();
   return response.json();
 }
-interface Snapshot {
-  request: RunRequest;
-  result: Experiment;
-}
 
-const sessions = new Map<
-  string,
-  { history: Snapshot[]; draft: Draft; mode: LabMode }
->();
-
-function download(history: Snapshot[]) {
-  const file = new Blob(
-    [JSON.stringify({ simulation: true, history }, null, 2)],
-    { type: "application/json" },
-  );
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(file);
-  link.download = "geo-simulation.json";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 0);
-}
-
-function ExperimentPage({ kind, en }: { kind: LabCase; en: boolean }) {
-  const { t } = useTranslation("lab");
-  const key = `${kind}/${en}`;
-  const session = sessions.get(key);
-  const [history, setHistory] = useState<Snapshot[]>(session?.history ?? []);
-  const [draft, setDraft] = useState<Draft>(
-    session?.draft ?? { owned: "", listing: "" },
-  );
-  const [mode, setMode] = useState<LabMode>(session?.mode ?? "normal");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
-  const saved = history.at(-1);
-  const result = saved?.result;
-  async function measure(input?: Draft) {
-    setBusy(true);
-    setError(false);
-    const request = { kind, en, mode, draft: input };
-    try {
-      const result = await run(request);
-      if (!input) setDraft(result.baseline);
-      setHistory((current) => [...current, { request, result }]);
-    } catch {
-      setError(true);
-    } finally {
-      setBusy(false);
-    }
-  }
-  useEffect(() => {
-    if (!session) void measure();
-  }, []);
-  useEffect(() => {
-    if (history.length) sessions.set(key, { history, draft, mode });
-  }, [key, history, draft, mode]);
-  if (!saved || !result)
-    return error ? (
-      <Button onClick={() => void measure()}>{t("retry")}</Button>
-    ) : (
-      <p role="status">{t("progress")}</p>
-    );
-  const previous = saved.request.draft ?? result.baseline;
-  const changed =
-    previous.owned !== draft.owned ||
-    previous.listing !== draft.listing ||
-    saved.request.mode !== mode;
-  function restore(count: number) {
-    const snapshot = history[count - 1];
-    setHistory(history.slice(0, count));
-    setDraft(snapshot.request.draft ?? snapshot.result.baseline);
-    setMode(snapshot.request.mode);
-    setError(false);
-  }
+function LanguageControl() {
+  const { i18n } = useTranslation("lab");
+  const en = i18n.resolvedLanguage === "en";
   return (
-    <>
-      <div className="lab-toolbar">
-        <h2>{t("baseline", { name: result.target.name })}</h2>
-        <span>{t("samples", { count: result.questions.length })}</span>
-        <Button onClick={() => download(history)}>{t("download")}</Button>
-      </div>
-      <div className="lab-columns">
-        <section className="lab-panel">
-          <div className="lab-toolbar">
-            <h2>{t("result")}</h2>
-            {result.after && (
-              <strong>
-                {t("revision", { n: history.length - 1 })} ·{" "}
-                {t(saved.request.mode)}
-              </strong>
-            )}
-          </div>
-          {saved.request.mode === "stale" && <p>{t("staleTip")}</p>}
-          <div aria-live="polite">
-            <MeasurementImpact
-              samples={result.after ?? result.before}
-              baseline={result.after ? result.before : undefined}
-              target={result.target}
-              tracked={result.tracked}
-              simulation
-              followUp={(page) => (
-                <PageFollowUp
-                  suggested={
-                    new URL(page.url).hostname === "listing.example.org"
-                      ? "listing"
-                      : "owned"
-                  }
-                  onEdit={(field) => document.getElementById(field)?.focus()}
-                />
-              )}
-            />
-          </div>
-        </section>
-        <section className="lab-panel">
-          <h2>{t("edit")}</h2>
-          <p>
-            {t("facts")} · {result.facts.join(" / ")}
-          </p>
-          <fieldset disabled={busy}>
-            {(["owned", "listing"] as const).map((page) => {
-              const updated = addFacts(draft[page], result.suggested[page]);
-              return (
-                <div key={page}>
-                  <div className="lab-toolbar">
-                    <label htmlFor={page}>{t(page)}</label>
-                    {draft[page] === updated ? (
-                      <small>{t("ready")}</small>
-                    ) : (
-                      <Button
-                        size="small"
-                        appearance="subtle"
-                        onClick={() => setDraft({ ...draft, [page]: updated })}
-                      >
-                        {t("add")}
-                      </Button>
-                    )}
-                  </div>
-                  <textarea
-                    rows={3}
-                    id={page}
-                    value={draft[page]}
-                    onChange={(event) =>
-                      setDraft({ ...draft, [page]: event.target.value })
-                    }
-                  />
-                </div>
-              );
-            })}
-            <label>
-              {t("mode")}{" "}
-              <select
-                value={mode}
-                onChange={(event) => setMode(event.target.value as LabMode)}
-              >
-                {(["normal", "stale", "partial"] as const).map((m) => (
-                  <option key={m} value={m}>
-                    {t(m)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="lab-toolbar">
-              <Button appearance="primary" onClick={() => void measure(draft)}>
-                {t(busy ? "busy" : "run")}
-              </Button>
-              {history.length > 1 && (
-                <Button onClick={() => restore(history.length - 1)}>
-                  {t("undo")}
-                </Button>
-              )}
-              <Button appearance="subtle" onClick={() => restore(1)}>
-                {t("reset")}
-              </Button>
-            </div>
-          </fieldset>
-          {error ? (
-            <p role="alert">{t("error")}</p>
-          ) : (
-            changed && <p role="status">{t("draft")}</p>
-          )}
-          <details>
-            <summary>{t("rule")}</summary>
-            {t("instructions")}
-          </details>
-        </section>
-      </div>
-      <section className="lab-panel">
-        <h2>{t("evidence")}</h2>
-        {result.questions.map((question) => {
-          const before = result.before.filter(
-            (row) => row.conditions.question === question,
-          );
-          const after = result.after?.filter(
-            (row) => row.conditions.question === question,
-          );
-          const comparison =
-            after && compareMeasurements(before, after, result.target);
-          const left = comparison?.left ?? visibility(before, result.target);
-          const right = comparison?.right;
-          return (
-            <details className="lab-row" key={question}>
-              <summary>
-                {question}{" "}
-                <span>
-                  {t("picked")} {left.recommended}/{left.valid}
-                  {right && ` → ${right.recommended}/${right.valid}`}
-                </span>
-              </summary>
-              {before.map((row) => (
-                <article key={row.target_id}>
-                  <b>{row.conditions.model}</b>
-                  <div className="lab-columns">
-                    {[
-                      row,
-                      result.after?.find(
-                        (next) => next.target_id === row.target_id,
-                      ),
-                    ].map(
-                      (answer, i) =>
-                        answer && (
-                          <div key={answer.target_id + i}>
-                            <strong>{t(i ? "after" : "before")}</strong>
-                            <p>
-                              {answer.observation?.raw_answer ?? t("missing")}
-                            </p>
-                            <small>
-                              {answer.observation?.citations.join(" · ")}
-                            </small>
-                          </div>
-                        ),
-                    )}
-                  </div>
-                </article>
-              ))}
-            </details>
-          );
-        })}
-      </section>
-    </>
+    <Button
+      onClick={() => {
+        const lang = en ? "zh-CN" : "en";
+        document.documentElement.lang = lang;
+        void i18n.changeLanguage(lang);
+      }}
+    >
+      {en ? "简体中文" : "English"}
+    </Button>
   );
 }
 
-function Lab() {
-  const { t, i18n } = useTranslation("lab");
-  const [kind, setKind] = useState<LabCase>("restaurant");
-  const en = i18n.language === "en";
-  return (
-    <FluentProvider theme={webLightTheme} className="geo-lab">
-      <main>
-        <header>
-          <div className="lab-toolbar">
-            <strong className="lab-badge">{t("label")}</strong>
-            <select
-              value={kind}
-              aria-label={t("scenario")}
-              onChange={(event) => setKind(event.target.value as LabCase)}
-            >
-              <option value="restaurant">{t("restaurant")}</option>
-              <option value="product">{t("product")}</option>
-            </select>
-            <Button
-              onClick={() => {
-                const lang = en ? "zh-CN" : "en";
-                document.documentElement.lang = lang;
-                void i18n.changeLanguage(lang);
-              }}
-            >
-              {en ? "简体中文" : "English"}
-            </Button>
-          </div>
-          <h1>{t("title")}</h1>
-          <p>{t("description")}</p>
-        </header>
-        <ExperimentPage key={kind + i18n.language} kind={kind} en={en} />
-      </main>
-    </FluentProvider>
-  );
-}
-
-createRoot(document.getElementById("root")!).render(<Lab />);
+createRoot(document.getElementById("root")!).render(
+  <FluentProvider theme={webLightTheme}>
+    <main className="lab-standalone">
+      <ExperimentPage
+        run={location.protocol === "file:" ? undefined : runMock}
+        languageControl={<LanguageControl />}
+      />
+    </main>
+  </FluentProvider>,
+);
