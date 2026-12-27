@@ -68,6 +68,8 @@ export default defineConfig(({ mode }) => {
     build: {
       // noVNC 1.7 uses top-level await for its WebCodecs capability probe.
       target: "es2022",
+      // Group small shared UI modules on the project-to-chat path.
+      rollupOptions: { output: { experimentalMinChunkSize: 16_000 } },
     },
     test: {
       // Keep heavyweight jsdom/font suites from starving one another on CI.
