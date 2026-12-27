@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import * as api from "../api/measurementReports";
+import { decodeVerifiedRecommendations } from "../api/recommendations";
 import type { MeasurementTarget } from "../api/projects";
 import * as csv from "./measurementReportsCsv";
 import type { MeasurementReportExportInput } from "./measurementReportExport";
@@ -152,7 +153,10 @@ const scopedPreview: api.MeasurementPeriodPreview = {
 function LocationProbe() {
   const location = useLocation();
   return (
-    <output data-testid="report-location">
+    <output
+      data-testid="report-location"
+      data-focus={location.state?.measurementFocus}
+    >
       {location.pathname}
       {location.search}
     </output>
@@ -218,6 +222,54 @@ it("compares only earlier reports with the same scope and opens baseline evidenc
   expect(detail).toHaveBeenCalledWith("tenant", "project", previous.report_id);
   expect(save).not.toHaveBeenCalled();
 });
+
+it.each([false, true])(
+  "keeps the selected page across a report save with reordered citations: %s",
+  async (reorder) => {
+    const { target, baseline } = scenario("product", false);
+    focus.targets = [target];
+    const row = simulate("product", false, baseline, "normal")[1];
+    const pick = decodeVerifiedRecommendations(row.recommendations)![0];
+    const a = "https://a.example.org/item";
+    const b = "https://b.example.org/item";
+    const sample = (urls: string[]) => ({
+      ...row,
+      target_id: selectedTargetId,
+      attempt_id: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      observation: { ...row.observation!, citations: [a, b] },
+      recommendations: {
+        ...row.recommendations!,
+        items: [{ ...pick, citation_urls: urls }],
+      },
+    });
+    const { save } = setup({ ...preview, samples: [sample([a, b])] });
+    save.mockResolvedValue({
+      ...saved,
+      report_id: "11111111-2222-4333-8444-555555555555",
+      samples: [sample(reorder ? [b, a] : [a, b])],
+    });
+    const page = await screen.findByText("b.example.org", {
+      selector: ".measurement-impact a",
+    });
+    const card = page.closest("article")!;
+    await userEvent.click(card.closest("details")!.querySelector("summary")!);
+    await userEvent.click(
+      within(card).getByRole("button", { name: "问 AI 如何改进" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("report-location")).toHaveTextContent(
+        `measurementCitationIndex=${reorder ? 0 : 1}`,
+      ),
+    );
+    expect(screen.getByTestId("report-location")).not.toHaveTextContent(
+      "example.org",
+    );
+    expect(screen.getByTestId("report-location")).toHaveAttribute(
+      "data-focus",
+      target.name,
+    );
+  },
+);
 
 async function openReportDetails(language = "zh-CN") {
   const summary = await screen.findByText(
@@ -1347,6 +1399,8 @@ describe("cycle-free measurement report", () => {
   });
 
   it("links a saved report to AI without resaving it", async () => {
+    const { target } = scenario("restaurant", false);
+    focus.targets = [target];
     const { save } = setup(preview, [saved]);
     await openReportDetails();
     await userEvent.selectOptions(
@@ -1358,6 +1412,13 @@ describe("cycle-free measurement report", () => {
     ).toHaveAttribute(
       "href",
       `/app/tenant/project/chat?measurementReport=${saved.report_id}`,
+    );
+    await userEvent.click(
+      screen.getByRole("link", { name: "用 AI 分析这份报告" }),
+    );
+    expect(screen.getByTestId("report-location")).toHaveAttribute(
+      "data-focus",
+      target.name,
     );
     expect(save).not.toHaveBeenCalled();
   });

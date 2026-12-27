@@ -38,6 +38,7 @@ import {
   type AgentConversationDetail,
   type AgentConversationSummary,
   type AgentMessage,
+  type MeasurementReportReference,
   type AgentRun,
   useAgentConversationQuery,
   useAgentConversationsQuery,
@@ -54,9 +55,7 @@ import {
 import {
   MeasurementReportDraftBridge,
   measurementReportReference,
-  measurementQuestionTargetReference,
-  measurementRecommendationReference,
-  type MeasurementRecommendationReference,
+  reportSelection,
 } from "../components/MeasurementReportDraftBridge";
 import {
   MeasurementPlanDraftBridge,
@@ -270,9 +269,7 @@ function AgentChat({
   projectId,
   onRefresh,
   onFirstMessage,
-  measurementReportId,
-  measurementQuestionTargetId,
-  measurementRecommendation,
+  measurementReport,
   measurementPlanId,
 }: {
   conversation: AgentConversationDetail;
@@ -280,9 +277,7 @@ function AgentChat({
   projectId: string;
   onRefresh: () => Promise<void>;
   onFirstMessage?: (conversationId: string) => void;
-  measurementReportId?: string;
-  measurementQuestionTargetId?: string;
-  measurementRecommendation?: MeasurementRecommendationReference;
+  measurementReport?: MeasurementReportReference;
   measurementPlanId?: string;
 }) {
   const { t } = useTranslation();
@@ -296,6 +291,7 @@ function AgentChat({
     (selection?: DiscussionSelection) => setChoice({ key, selection }),
     [key],
   );
+  const report = choice?.key === key ? undefined : measurementReport;
   const source = useMemo<DiscussionSelection | undefined>(() => {
     if (choice?.key === key) return choice.selection;
     if (!measurementPlanId) return;
@@ -497,11 +493,12 @@ function AgentChat({
               (result as PromiseFulfilledResult<AgentAttachmentReference>)
                 .value,
           );
-          const metadata = !source
-            ? undefined
-            : "planId" in source
-              ? { measurement_plan_id: source.planId }
-              : { measurement_source: source.reference };
+          const metadata = report
+            ? { measurement_report: report }
+            : source &&
+              ("planId" in source
+                ? { measurement_plan_id: source.planId }
+                : { measurement_source: source.reference });
           const signature = JSON.stringify({
             content,
             metadata,
@@ -584,6 +581,7 @@ function AgentChat({
       latestRun?.capability.status,
       onRefresh,
       onFirstMessage,
+      report,
       source,
       selectSource,
       projectId,
@@ -723,6 +721,20 @@ function AgentChat({
           </MessageBarBody>
         </MessageBar>
       )}
+      {report && (
+        <MessageBar>
+          <MessageBarBody>
+            {t(`measurementReportChat:selected.${reportSelection(report)}`)}
+            <Button
+              size="small"
+              appearance="transparent"
+              onClick={() => selectSource(undefined)}
+            >
+              {t("measurementReportChat:remove")}
+            </Button>
+          </MessageBarBody>
+        </MessageBar>
+      )}
       {source && (
         <MessageBar>
           <MessageBarBody>
@@ -775,12 +787,11 @@ function AgentChat({
                   planId={measurementPlanId}
                   source={source && "reference" in source}
                 />
-              ) : measurementReportId ? (
+              ) : report ? (
                 <MeasurementReportDraftBridge
-                  key={`${measurementReportId}:${measurementQuestionTargetId ?? ""}:${measurementRecommendation?.attemptId ?? ""}:${measurementRecommendation?.kind ?? ""}:${measurementRecommendation?.mentionOrder ?? ""}`}
-                  reportId={measurementReportId}
-                  questionTargetId={measurementQuestionTargetId}
-                  recommendation={measurementRecommendation}
+                  key={key}
+                  report={report}
+                  focus={state?.measurementFocus}
                 />
               ) : undefined
             }
@@ -850,12 +861,10 @@ export function AgentWorkbenchPage() {
   const { tenantId, projectId, conversationId } = useParams();
   const { search } = useLocation();
   const measurementPlanId = measurementPlanReference(search);
-  const measurementReportId = new URLSearchParams(search).has("measurementPlan")
-    ? undefined
-    : measurementReportReference(search);
-  const measurementQuestionTargetId =
-    measurementQuestionTargetReference(search);
-  const measurementRecommendation = measurementRecommendationReference(search);
+  const measurementReport = useMemo(
+    () => measurementReportReference(search),
+    [search],
+  );
   const navigate = useNavigate();
   const conversations = useAgentConversationsQuery(tenantId, projectId);
   const conversation = useAgentConversationQuery(
@@ -935,10 +944,8 @@ export function AgentWorkbenchPage() {
               tenantId={tenantId}
               projectId={projectId}
               onRefresh={refresh}
-              measurementReportId={measurementReportId}
+              measurementReport={measurementReport}
               measurementPlanId={measurementPlanId}
-              measurementQuestionTargetId={measurementQuestionTargetId}
-              measurementRecommendation={measurementRecommendation}
               onFirstMessage={(id) => {
                 void refetchConversations();
                 navigate(`${base}/${encodeURIComponent(id)}`, {

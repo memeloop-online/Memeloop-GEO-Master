@@ -29,13 +29,13 @@ import {
   decodeVerifiedRecommendations,
   type RecommendationItem,
 } from "../api/recommendations";
-import type { MeasurementRecommendationReference } from "../components/MeasurementReportDraftBridge";
+import type { MeasurementReportReference } from "../api/agent";
 import "./MeasurementPeriodReportPanel.css";
 import { useProjectQuery, type MeasurementTarget } from "../api/projects";
 import { measurementFocusTargets } from "../api/measurementFocus";
 import { MeasurementFocusPanel } from "../components/MeasurementFocusPanel";
 import { RecommendationFocusComparison } from "../components/RecommendationFocusComparison";
-import { useNavigate } from "react-router-dom";
+import { useLinkClickHandler, useNavigate } from "react-router-dom";
 import { captureMeasurementReportExport } from "./measurementReportExport";
 import { downloadMeasurementReportCsv } from "./measurementReportsCsv";
 import "../i18n/measurementReportExport";
@@ -55,10 +55,13 @@ const knownStatuses = new Set([
 interface AnalysisScope {
   questionTargetId?: string;
   question?: string;
-  recommendation?: MeasurementRecommendationReference & { name: string };
+  recommendation?: MeasurementReportReference["recommendation"] & {
+    name: string;
+  };
+  page?: string;
 }
 
-function containsRecommendation(
+function resolveRecommendation(
   report: MeasurementPeriodProjection,
   scope: AnalysisScope,
 ) {
@@ -67,7 +70,7 @@ function containsRecommendation(
   const samples = report.samples.filter(
     (sample) =>
       sample.target_id === scope.questionTargetId &&
-      (sample.attempt_id ?? null) === selection.attemptId &&
+      (sample.attempt_id ?? null) === selection.attempt_id &&
       sample.conditions.question === scope.question,
   );
   if (samples.length !== 1) return false;
@@ -75,9 +78,22 @@ function containsRecommendation(
   const matches = items?.filter(
     (item) =>
       item.kind === selection.kind &&
-      item.mention_order === selection.mentionOrder,
+      item.mention_order === selection.mention_order,
   );
-  return matches?.length === 1 && matches[0].name === selection.name;
+  if (matches?.length !== 1 || matches[0].name !== selection.name) return false;
+  if (!scope.page) return true;
+  const index = matches[0].citation_urls.findIndex(
+    (url) => safeOriginalPublicUrl(url) === scope.page,
+  );
+  if (
+    index < 0 ||
+    !samples[0].observation?.citations.some(
+      (url) => safeOriginalPublicUrl(url) === scope.page,
+    )
+  )
+    return false;
+  selection.citation_index = index;
+  return true;
 }
 
 export function MeasurementPeriodReportPanel({
@@ -272,7 +288,7 @@ export function MeasurementPeriodReportPanel({
   const reportChatHref = (
     reportId: string,
     selectedQuestionTargetId?: string,
-    recommendation?: MeasurementRecommendationReference,
+    recommendation?: MeasurementReportReference["recommendation"],
   ) =>
     `/app/${encodeURIComponent(tenantId)}/${encodeURIComponent(projectId)}/chat?${new URLSearchParams(
       {
@@ -282,11 +298,14 @@ export function MeasurementPeriodReportPanel({
           : {}),
         ...(recommendation
           ? {
-              measurementAttempt: recommendation.attemptId ?? "none",
+              measurementAttempt: recommendation.attempt_id ?? "none",
               measurementRecommendationKind: recommendation.kind,
               measurementRecommendationOrder: String(
-                recommendation.mentionOrder,
+                recommendation.mention_order,
               ),
+              ...(recommendation.citation_index !== undefined && {
+                measurementCitationIndex: String(recommendation.citation_index),
+              }),
             }
           : {}),
       },
@@ -331,7 +350,7 @@ export function MeasurementPeriodReportPanel({
       if (
         analyze &&
         analysisScope &&
-        !containsRecommendation(saved, analysisScope)
+        !resolveRecommendation(saved, analysisScope)
       ) {
         saveIntent.current = undefined;
         setSaveState("recommendationScopeError");
@@ -359,6 +378,7 @@ export function MeasurementPeriodReportPanel({
             analysisScope?.questionTargetId,
             analysisScope?.recommendation,
           ),
+          { state: { measurementFocus: selectedTarget?.name } },
         );
       else {
         setSelected(saved.report_id);
@@ -420,19 +440,21 @@ export function MeasurementPeriodReportPanel({
   function analyzeRecommendation(
     sample: MeasurementPeriodSample,
     item: RecommendationItem,
+    page?: string,
   ) {
     if (!scopedReport || saving) return;
     const scope: AnalysisScope = {
       questionTargetId: sample.target_id,
       question: sample.conditions.question,
+      page,
       recommendation: {
-        attemptId: sample.attempt_id ?? null,
+        attempt_id: sample.attempt_id ?? null,
         name: item.name,
         kind: item.kind,
-        mentionOrder: item.mention_order,
+        mention_order: item.mention_order,
       },
     };
-    if (!containsRecommendation(scopedReport, scope)) {
+    if (!resolveRecommendation(scopedReport, scope)) {
       setSaveState("recommendationScopeError");
       return;
     }
@@ -443,9 +465,17 @@ export function MeasurementPeriodReportPanel({
           sample.target_id,
           scope.recommendation,
         ),
+        { state: { measurementFocus: selectedTarget?.name } },
       );
     else void save(true, scope);
   }
+  const savedChatHref =
+    scopedReport?.kind === "measurement_period"
+      ? reportChatHref(scopedReport.report_id, questionTargetId)
+      : "";
+  const openSavedChat = useLinkClickHandler(savedChatHref, {
+    state: { measurementFocus: selectedTarget?.name },
+  });
   const reportActions = (
     <div className="measurement-report-actions">
       {scopedReport && !selected && canWrite && (
@@ -457,18 +487,17 @@ export function MeasurementPeriodReportPanel({
           {t("analyzeReport")}
         </Button>
       )}
-      {scopedReport?.kind === "measurement_period" &&
-        canWrite &&
-        (!activeQuestion || questionTargetId) && (
-          <Button
-            appearance="primary"
-            as="a"
-            role="link"
-            href={reportChatHref(scopedReport.report_id, questionTargetId)}
-          >
-            {t("analyzeReport")}
-          </Button>
-        )}
+      {savedChatHref && canWrite && (!activeQuestion || questionTargetId) && (
+        <Button
+          appearance="primary"
+          as="a"
+          role="link"
+          href={savedChatHref}
+          onClick={openSavedChat}
+        >
+          {t("analyzeReport")}
+        </Button>
+      )}
       <Button
         disabled={current.isFetching || saving}
         onClick={() => {
@@ -808,7 +837,12 @@ export function MeasurementPeriodReportPanel({
                   organic={report.search?.samples}
                   onAnalyze={
                     canWrite && !saving
-                      ? (page) => analyzeRecommendation(page.sample, page.item)
+                      ? (page) =>
+                          analyzeRecommendation(
+                            page.sample,
+                            page.item,
+                            page.url,
+                          )
                       : undefined
                   }
                 />

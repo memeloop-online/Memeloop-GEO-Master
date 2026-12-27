@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { uploadMediaType as attachmentMediaType } from "./upload-media";
+import type { RecommendationItem } from "./recommendations";
 import { useAuth } from "../auth/AuthProvider";
 import { queryScopeFor, type QueryScope } from "../auth/types";
 import {
@@ -127,10 +128,23 @@ export interface MeasurementSource {
   citation_index: number;
 }
 
+export interface MeasurementReportReference {
+  report_id: string;
+  question_target_id?: string;
+  recommendation?: {
+    attempt_id: string | null;
+    kind: RecommendationItem["kind"];
+    mention_order: number;
+    citation_index?: number;
+  };
+}
+
 export interface PostAgentMessageInput {
   content: string;
   metadata?:
-    { measurement_source: MeasurementSource } | { measurement_plan_id: string };
+    | { measurement_source: MeasurementSource }
+    | { measurement_plan_id: string }
+    | { measurement_report: MeasurementReportReference };
   /**
    * References are server-owned uploaded objects, never browser File values.
    */
