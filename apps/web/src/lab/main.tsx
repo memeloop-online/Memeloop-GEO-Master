@@ -121,6 +121,7 @@ function ExperimentPage({ kind, en }: { kind: LabCase; en: boolean }) {
               samples={result.after ?? result.before}
               baseline={result.after ? result.before : undefined}
               target={result.target}
+              tracked={result.tracked}
               simulation
             />
           </div>

@@ -62,12 +62,13 @@ function example(kind: LabCase, en: boolean) {
 }
 
 export function scenario(kind: LabCase, en: boolean) {
-  const { name, facts, questions } = example(kind, en);
+  const { name, other, facts, questions } = example(kind, en);
   const target: MeasurementTarget = { kind, name, aliases: [] };
   const owned = `${name}\n${facts[0]}`;
   const listing = `${name}\n${facts[1]}`;
   return {
     target,
+    tracked: [target, { name: other, kind, aliases: [] }],
     baseline: { owned, listing },
     suggested: {
       owned: `${owned}\n${facts[1]}`,
@@ -162,6 +163,28 @@ export function simulate(
           brand_attribution: null,
         };
       });
+      const mentions = items.map(({ name, evidence_quote, citation_urls }) => ({
+        name,
+        kind,
+        description_quote: evidence_quote,
+        stance: "neutral",
+        citation_urls,
+      }));
+      const lines = items.map((item) => item.evidence_quote);
+      if (index === 2 && !matches(primary) && indexed[primary].has(name)) {
+        const fact = facts.find((value) => indexed[primary].has(value));
+        if (fact) {
+          const description_quote = `${name}${en ? ": " : "："}${fact}`;
+          lines.push(description_quote);
+          mentions.push({
+            name,
+            kind,
+            description_quote,
+            stance: "neutral",
+            citation_urls: [],
+          });
+        }
+      }
       return {
         ...sample,
         original_status: "observed",
@@ -170,8 +193,14 @@ export function simulate(
           status: "verified",
           items,
         },
+        mentions: {
+          version: "geo.mentions.v1",
+          status: "verified",
+          coverage: "complete",
+          items: mentions,
+        },
         observation: {
-          raw_answer: items.map((item) => item.evidence_quote).join("\n"),
+          raw_answer: lines.join("\n"),
           citations: items.flatMap((item) => item.citation_urls),
           observed_at: time,
           received_at: time,

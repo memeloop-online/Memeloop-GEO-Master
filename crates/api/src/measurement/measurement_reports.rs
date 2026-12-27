@@ -408,7 +408,7 @@ async fn collect_samples(
                 as_of,
                 crate::citation_insights::accepted_live_search,
             );
-            let recommendations = observation
+            let audit = observation
                 .as_ref()
                 .and_then(|observation| observation.provenance.as_ref())
                 .and_then(|source| {
@@ -418,12 +418,10 @@ async fn collect_samples(
                 })
                 .and_then(|revision| revision.result.as_ref())
                 .and_then(|result| match &result.outcome {
-                    ObservationAnalysisOutcome::Grounded { audit, .. } => audit
-                        .get("recommendations")
-                        .filter(|value| !value.is_null())
-                        .cloned(),
+                    ObservationAnalysisOutcome::Grounded { audit, .. } => Some(audit),
                     _ => None,
                 });
+            let payload = |key: &str| audit?.get(key).filter(|value| !value.is_null()).cloned();
             samples.push(MeasurementPeriodSample {
                 plan_id: *plan_id,
                 target_id: view.target.target_id,
@@ -450,7 +448,8 @@ async fn collect_samples(
                 original_status: original_status.to_owned(),
                 observed_live: live.is_some(),
                 observation,
-                recommendations,
+                recommendations: payload("recommendations"),
+                mentions: payload("mentions"),
             });
         }
     }

@@ -2,6 +2,8 @@
 
 产品采用 [SemVer 2.0.0](https://semver.org/lang/zh-CN/)。`0.1.0` 是历史源码基线，`0.2.0-alpha.1` 是首个统一管理的开发版。当前值取根 `package.json`。规格书的文档版号和 `/api/v1` 表示各自的契约，独立于产品版本。
 
+首份[开发预览与离线演练](https://github.com/memeloop-online/Memeloop-GEO-Master/releases/tag/v0.2.0-alpha.1)可解压后直接打开 `index.html`。已交付源码、镜像和验收结果按版本记入[工作日志](WORKLOG.md)。
+
 ## 交付计划
 
 日期为北京时间目标窗口；按实际证据验收后发布。前期可并行开发，账号、合作接口、设备及索引观察窗口另行记录。每一行包含对应的用户路径、真实接口、持久化、测试及可重复演示。范围覆盖[规格书 §15–16](product-plan-v1.md#15-开发工作包与交付顺序)、[现有待办](TODO.md)与后续确认的需求。

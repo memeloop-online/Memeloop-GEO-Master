@@ -65,3 +65,31 @@
 .measurement-impact details article {
   margin-top: 10px;
 }
+.tracked-comparison,
+.tracked-row {
+  display: grid;
+  gap: 6px;
+}
+.tracked-row {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--colorNeutralBackground2);
+}
+.tracked-row[data-active="true"] {
+  background: var(--colorBrandBackground2);
+}
+.tracked-row .impact-line {
+  font-variant-numeric: tabular-nums;
+}
+.tracked-bar {
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--colorNeutralStroke2);
+}
+.tracked-bar div {
+  height: 6px;
+  background: var(--colorNeutralForeground3);
+}
+.tracked-row[data-active="true"] .tracked-bar div {
+  background: var(--colorBrandBackground);
+}

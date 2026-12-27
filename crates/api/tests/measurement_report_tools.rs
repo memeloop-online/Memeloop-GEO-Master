@@ -303,6 +303,7 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
                 sample_ordinal: 0,
             },
             recommendations: None,
+            mentions: None,
             question_binding: purpose.map(|purpose| FrozenQuestionBinding {
                 reference: QuestionReference {
                     question_set_id: Uuid::new_v4(),

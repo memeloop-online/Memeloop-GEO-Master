@@ -60,6 +60,7 @@ export interface MeasurementPeriodSample {
   question_binding?: MeasurementInput["question_binding"] | null;
   conditions: MeasurementReportConditions;
   recommendations?: unknown;
+  mentions?: unknown;
   scheduled_at: string;
   original_status: string;
   observed_live: boolean;
