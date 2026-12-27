@@ -66,7 +66,7 @@ function workspace(url = "/workspaces") {
           <Route path="*" element={<LocationDisplay />} />
         </Routes>
       </MemoryRouter>
-    </FluentProvider>,
+    </FluentProvider>
   );
 }
 
