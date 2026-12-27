@@ -15,6 +15,8 @@ import "../i18n/measurementImpact";
 import { TrackedComparison } from "./TrackedComparison";
 import { citationCoverage } from "./citationCoverage";
 import { CitationChanges } from "./CitationChanges";
+import { SearchEvidence } from "./SearchEvidence";
+import { searchComparison } from "./searchComparison";
 import "./MeasurementImpact.css";
 
 export function MeasurementImpact({
@@ -24,6 +26,7 @@ export function MeasurementImpact({
   tracked = [target],
   followUp,
   organic,
+  baselineOrganic,
   simulation = false,
 }: {
   samples: MeasurementPeriodSample[];
@@ -32,6 +35,7 @@ export function MeasurementImpact({
   tracked?: readonly MeasurementTarget[];
   followUp?: (page: Opportunity) => ReactNode;
   organic?: MeasurementPeriodSearchSample[];
+  baselineOrganic?: MeasurementPeriodSearchSample[];
   simulation?: boolean;
 }) {
   const { t, i18n } = useTranslation("measurementImpact");
@@ -213,6 +217,19 @@ export function MeasurementImpact({
           simulation={simulation}
         />
       )}
+      {organic?.length ? (
+        <SearchEvidence
+          rows={searchComparison(
+            samples,
+            target,
+            organic,
+            baselineOrganic,
+            comparison?.pairs,
+          )}
+          name={target.name}
+          simulation={simulation}
+        />
+      ) : null}
     </section>
   );
 }

@@ -399,6 +399,10 @@ export function MeasurementPeriodReportPanel({
     }
   }
   const scopedReport = report && matchesScope(report) ? report : undefined;
+  const scopedBaseline =
+    baseline.isEnabled && baseline.data && matchesScope(baseline.data)
+      ? baseline.data
+      : undefined;
   const pdfScope = JSON.stringify([...scope, selected, window]);
   useLayoutEffect(() => {
     setPdfExporting(false);
@@ -833,17 +837,12 @@ export function MeasurementPeriodReportPanel({
                   samples={visibleSamples}
                   target={selectedTarget}
                   tracked={focusTargets}
-                  baseline={
-                    baseline.isEnabled &&
-                    baseline.data &&
-                    matchesScope(baseline.data)
-                      ? baseline.data.samples.filter(
-                          (sample) =>
-                            !activeQuestion ||
-                            sample.conditions.question === activeQuestion,
-                        )
-                      : undefined
-                  }
+                  baseline={scopedBaseline?.samples.filter(
+                    (sample) =>
+                      !activeQuestion ||
+                      sample.conditions.question === activeQuestion,
+                  )}
+                  baselineOrganic={scopedBaseline?.search?.samples}
                   organic={report.search?.samples}
                   followUp={(page) => (
                     <ReportPageAction

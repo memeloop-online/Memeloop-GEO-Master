@@ -5,6 +5,7 @@ import {
   type LabMode,
   type Draft,
 } from "./simulate";
+import { simulateSearch } from "./search";
 
 export interface RunRequest {
   kind: LabCase;
@@ -20,6 +21,15 @@ export function runExperiment({ kind, en, mode, draft }: RunRequest) {
     ...data,
     before: simulate(kind, en, data.baseline, "normal"),
     after: draft ? simulate(kind, en, draft, mode) : undefined,
+    search: simulateSearch(
+      kind,
+      en,
+      draft ?? data.baseline,
+      draft ? mode : "normal",
+    ),
+    baselineSearch: draft
+      ? simulateSearch(kind, en, data.baseline, "normal")
+      : undefined,
   };
 }
 

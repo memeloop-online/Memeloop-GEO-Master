@@ -17,6 +17,8 @@
 
 报告追问通过 `metadata.measurement_report` 传递证据定位，`recommendation.citation_index` 从保存的推荐项 `citation_urls` 取零基下标。部署时先更新携带最新运行时脚本的 API，再更新 Web。真实模型验收核对当前关注对象、原句、具体引用页和后续改写建议。
 
+搜索对照由 `searchComparison.ts` 使用周期报告的搜索样本和同题推荐证据生成。演练 `lab/search.ts` 单独检索示例页面；离线包、工作台与 Mock 服务共用 `runExperiment`。用例和指标口径见[自然搜索与 AI 引用](measurement-impact.md#自然搜索与-ai-引用)。
+
 当前优先交付测量产品体验与真实浏览器验收；发布开发与真实发布测试暂停。演示环境已按授权初始化新空库并恢复既有 bootstrap 身份，停用原卷保留；旧业务样本仅作历史证据。恢复发布测试前核对既有待执行请求，避免意外重发。
 
 PR #176 已交付默认问题输入、提交后同页结论、首页可编辑示例及精确计划对话接续。PR #177 的聊天 Markdown 与手机排版、#178 的同页引用关联、#179 的聊天测量结果及后续追问关联均已合并，并随 #179 精确 API／Web 来源部署 Ready。实际 API 二进制、两份 bundle 及组件镜像已核验；账号与会话指纹、密钥和存储保持不变。部署就绪与真实业务验收分别记录，后者接续进行。可复用交互要求见 [ux-consolidation.md](ux-consolidation.md#首次价值与同页结论)。
