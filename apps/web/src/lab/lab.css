@@ -69,6 +69,18 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.geo-lab .lab-check {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 12px;
+  background: #f3f6f9;
+  border-radius: 8px;
+}
+.geo-lab .lab-check span {
+  color: #105b95;
+  font-weight: 600;
+}
 .geo-lab fieldset {
   border: 0;
   padding: 0;

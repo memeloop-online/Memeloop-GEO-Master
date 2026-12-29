@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import i18n from "../i18n";
@@ -72,4 +73,26 @@ it("keeps manual edits when completing both pages for a retest", async () => {
   expect(screen.getByRole("heading", { name: "演练结果" })).toHaveFocus();
   expect(page.value).toContain(edited);
   expect(screen.queryByRole("button", { name: "补齐两页并复测" })).toBeNull();
+});
+
+it("compares the same listing answer before and after an isolated correction", async () => {
+  openLab();
+  const card = within(
+    await screen.findByRole("region", { name: "目录信息核对" }),
+  );
+  expect(card.getByText("回答引用了旧信息")).toBeVisible();
+  expect(card.getByText(/第 2 版/)).toHaveTextContent("22:45");
+  const listing = screen.getByLabelText<HTMLTextAreaElement>("第三方目录");
+  fireEvent.change(listing, {
+    target: { value: `${listing.value}\n保留备注` },
+  });
+  fireEvent.click(card.getByRole("button", { name: "更正目录并复测" }));
+  expect(await card.findByText("回答与资料一致")).toBeVisible();
+  expect(screen.getByRole("region", { name: "目录信息核对" })).toHaveFocus();
+  expect(card.getByText(/^基线 · /)).toHaveTextContent("22:15");
+  expect(card.getByText(/^本次 · /)).toHaveTextContent("22:45");
+  expect(listing.value).toContain("保留备注");
+  expect(listing.value).not.toContain("22:15");
+  fireEvent.click(screen.getByRole("button", { name: "上一次结果" }));
+  expect(await card.findByText("回答引用了旧信息")).toBeVisible();
 });

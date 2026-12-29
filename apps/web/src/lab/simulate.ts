@@ -10,6 +10,13 @@ export interface Draft {
   listing: string;
 }
 
+export type LabSample = MeasurementPeriodSample & {
+  listingCheck?: {
+    status: "conflict" | "consistent" | "unknown" | "missing";
+    quote?: string;
+  };
+};
+
 function example(kind: LabCase, en: boolean) {
   const t = (zh: string, english: string) => (en ? english : zh);
   return kind === "restaurant"
@@ -21,6 +28,12 @@ function example(kind: LabCase, en: boolean) {
           t("包间预订", "Private dining"),
         ],
         other: t("芦湾食堂", "Reed Cove Bistro"),
+        reference: {
+          source: t("门店营业时间表", "Store hours"),
+          revision: 2,
+          previous: t("周末22:15停止点单", "last orders at 22:15 on weekends"),
+          current: t("周末22:45停止点单", "last orders at 22:45 on weekends"),
+        },
         facts: [
           t("有8人包间", "private room for 8"),
           t("周末营业至23:00", "open until 23:00 on weekends"),
@@ -36,12 +49,12 @@ function example(kind: LabCase, en: boolean) {
         questions: en
           ? [
               "Where in Riverside can I book a private room for eight?",
-              "Where should I eat in Riverside after 10 pm on weekends?",
+              "Where should I eat in Riverside after 10 pm on weekends, and when are last orders?",
               "Where can eight of us dine privately in Riverside at 10 pm on Saturday?",
             ]
           : [
               "河畔区哪家餐厅适合8人包间聚餐？",
-              "河畔区周末晚上十点后去哪家餐厅吃饭好？",
+              "河畔区周末晚上十点后去哪家餐厅吃饭好？几点停止点单？",
               "河畔区周末晚十点，8人聚餐想坐包间，推荐哪家？",
             ],
       }
@@ -53,6 +66,12 @@ function example(kind: LabCase, en: boolean) {
           t("轻量选购", "Lightweight options"),
         ],
         other: t("溪岚 S3", "Brook Mist S3"),
+        reference: {
+          source: t("标准款价目表", "Standard model price list"),
+          revision: 2,
+          previous: t("标准款售价299元", "standard model costs CNY 299"),
+          current: t("标准款售价259元", "standard model costs CNY 259"),
+        },
         facts: [
           t("重180克", "weighs 180 g"),
           t("低亮续航40小时", "runs for 40 hours on low"),
@@ -68,29 +87,33 @@ function example(kind: LabCase, en: boolean) {
         questions: en
           ? [
               "Which camping lantern under 200 g would you recommend?",
-              "Which camping lanterns last at least 30 hours on low?",
+              "Which camping lanterns last at least 30 hours on low, and how much do they cost?",
               "Which camping lantern under 200 g lasts 30 hours on low?",
             ]
           : [
               "200克以内的露营灯推荐哪款？",
-              "露营两晚，哪些营灯低亮能用至少30小时？",
+              "露营两晚，哪些营灯低亮能用至少30小时？价格是多少？",
               "想要200克以内、低亮能用30小时的露营灯，选哪款？",
             ],
       };
 }
 
 export function scenario(kind: LabCase, en: boolean) {
-  const { name, other, facts, questions, intents } = example(kind, en);
+  const { name, other, facts, questions, intents, reference } = example(
+    kind,
+    en,
+  );
   const target: MeasurementTarget = { kind, name, aliases: [] };
   const owned = `${name}\n${facts[0]}`;
   const listing = `${name}\n${facts[1]}`;
   return {
     target,
     tracked: [target, { name: other, kind, aliases: [] }],
-    baseline: { owned, listing },
+    reference,
+    baseline: { owned, listing: `${listing}\n${reference.previous}` },
     suggested: {
       owned: `${owned}\n${facts[1]}`,
-      listing: `${listing}\n${facts[0]}`,
+      listing: `${listing}\n${reference.current}\n${facts[0]}`,
     },
     questions,
     intents,
@@ -109,11 +132,9 @@ export function simulate(
   en: boolean,
   draft: Draft,
   mode: LabMode,
-): MeasurementPeriodSample[] {
-  const { name, other, questions, facts, alternatives, queries } = example(
-    kind,
-    en,
-  );
+): LabSample[] {
+  const { name, other, questions, facts, alternatives, queries, reference } =
+    example(kind, en);
   const pages = mode === "stale" ? scenario(kind, en).baseline : draft;
   const lines = (text: string) =>
     new Set(
@@ -158,10 +179,23 @@ export function simulate(
         scheduled_at: time,
         observed_live: false,
       };
+      const checkListing = primary === "listing" && index === 1;
       if (mode === "partial" && primary === "listing")
-        return { ...sample, original_status: "failed", observation: null };
+        return {
+          ...sample,
+          original_status: "failed",
+          observation: null,
+          listingCheck: checkListing
+            ? { status: "missing" as const }
+            : undefined,
+        };
 
-      const focus = { name, reasons: needed, urls: sources };
+      const details = checkListing
+        ? [reference.previous, reference.current].filter((fact) =>
+            indexed.listing.has(fact),
+          )
+        : [];
+      const focus = { name, reasons: [...needed, ...details], urls: sources };
       const rival = {
         name: other,
         reasons: required(alternatives),
@@ -192,6 +226,18 @@ export function simulate(
         stance: "neutral",
         citation_urls,
       }));
+      const quote = items.find((item) => item.name === name)?.evidence_quote;
+      const listingCheck: LabSample["listingCheck"] = checkListing
+        ? {
+            quote,
+            status:
+              !quote || !details.length
+                ? "unknown"
+                : details.includes(reference.previous)
+                  ? "conflict"
+                  : "consistent",
+          }
+        : undefined;
       const lines = items.map((item) => item.evidence_quote);
       if (index === 2 && !matches(primary) && indexed[primary].has(name)) {
         const fact = facts.find((value) => indexed[primary].has(value));
@@ -209,6 +255,7 @@ export function simulate(
       }
       return {
         ...sample,
+        listingCheck,
         original_status: "observed",
         search_queries: required(queries),
         recommendations: {
