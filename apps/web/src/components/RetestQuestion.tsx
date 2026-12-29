@@ -114,6 +114,7 @@ export function RetestQuestion({
           </Link>
         </div>
         {children(retest.data)}
+        <h4>{t("previousAnswer")}</h4>
       </section>
     );
   }

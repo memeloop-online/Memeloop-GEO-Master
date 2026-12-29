@@ -40,6 +40,7 @@ import {
 import { MeasurementQuestionSource } from "./MeasurementQuestionSource";
 import { ObservationAnswer } from "./ObservationAnswer";
 import { RetestQuestion } from "./RetestQuestion";
+import { recommendationFrequency } from "./recommendationComparison";
 import { ObservedQueries } from "./ObservedQueries";
 import {
   ChannelStatusLabel,
@@ -352,6 +353,7 @@ type AskSource = (host: string, source: MeasurementSource) => void;
 
 function AttemptSummary({
   planId,
+  baseline,
   retest,
   askSource,
   inChat,
@@ -365,7 +367,8 @@ function AttemptSummary({
   canSuggestContent,
 }: {
   planId: string;
-  retest?: ReactNode;
+  baseline?: RecommendationItem[] | null;
+  retest?: (items: RecommendationItem[] | null) => ReactNode;
   tenantId: string;
   projectId: string;
   targetId: string;
@@ -500,7 +503,8 @@ function AttemptSummary({
     canSuggestContent ? mentions : null,
     focusTargets,
   );
-  const foldEvidence = inChat && priorities.length > 0;
+  const foldEvidence =
+    (inChat && priorities.length > 0) || baseline !== undefined;
   const Evidence = foldEvidence ? "details" : "div";
   return (
     <div className="measurement-outcome-column">
@@ -510,6 +514,7 @@ function AttemptSummary({
           <Button onClick={() => void history.refetch()}>{t("retry")}</Button>
         </>
       )}
+      {retest?.(items)}
       <p className="measurement-outcome-scope">
         {t("observed", {
           value: new Date(
@@ -517,7 +522,6 @@ function AttemptSummary({
           ).toLocaleString(i18n.resolvedLanguage),
         })}
       </p>
-      {retest}
       <div className="measurement-outcome-grid">
         <section
           className="measurement-outcome-column measurement-verdict"
@@ -555,19 +559,29 @@ function AttemptSummary({
                           : `kind_${focus.kind}`,
                       )}
                     </span>
-                    <strong>
-                      {items === null
-                        ? t("noConclusion")
-                        : matches.length
-                          ? t("recommended")
-                          : t("absent", { name: focus.name })}
-                    </strong>
-                    {matches.length === 1 && (
-                      <span className="measurement-rank">
-                        {matches[0].rank === null
-                          ? t("unranked")
-                          : t("ranked", { rank: matches[0].rank })}
-                      </span>
+                    {baseline !== undefined ? (
+                      <RetestRank
+                        focus={focus}
+                        before={baseline}
+                        after={items}
+                      />
+                    ) : (
+                      <>
+                        <strong>
+                          {items === null
+                            ? t("noConclusion")
+                            : matches.length
+                              ? t("recommended")
+                              : t("absent", { name: focus.name })}
+                        </strong>
+                        {matches.length === 1 && (
+                          <span className="measurement-rank">
+                            {matches[0].rank === null
+                              ? t("unranked")
+                              : t("ranked", { rank: matches[0].rank })}
+                          </span>
+                        )}
+                      </>
                     )}
                   </div>
                   <FocusMentions
@@ -752,8 +766,34 @@ function AttemptSummary({
   );
 }
 
+function RetestRank({
+  focus,
+  before,
+  after,
+}: {
+  focus: MeasurementTarget;
+  before: RecommendationItem[] | null;
+  after: RecommendationItem[] | null;
+}) {
+  const { t } = useTranslation("measurementOutcome");
+  function result(items: RecommendationItem[] | null) {
+    const sample = recommendationFrequency([{ items }], focus);
+    if (!sample.valid) return t("unknownRank");
+    if (!sample.recommended) return t("outsideList");
+    const [rank] = sample.ranks.keys();
+    return rank ? t("ranked", { rank }) : t("recommended");
+  }
+  return (
+    <strong className="measurement-rank">
+      {t("previousResult", { value: result(before) })} →{" "}
+      <span>{result(after)}</span>
+    </strong>
+  );
+}
+
 function TargetSummary({
   planId,
+  baseline,
   canRetest = false,
   askSource,
   inChat,
@@ -764,6 +804,7 @@ function TargetSummary({
   active,
 }: {
   planId: string;
+  baseline?: RecommendationItem[] | null;
   canRetest?: boolean;
   tenantId: string;
   projectId: string;
@@ -812,38 +853,49 @@ function TargetSummary({
     inChat,
   };
   return (
-    <section className="measurement-outcome-target" aria-label={input.question}>
-      <h3>{input.question}</h3>
-      <div className="measurement-outcome-conditions">
-        {input.question_binding?.purpose === "optimization" && (
-          <MeasurementQuestionSource
-            tenantId={tenantId}
-            projectId={projectId}
-            binding={input.question_binding}
-            active={active}
-          />
-        )}
-        <strong>{input.provider}</strong>
-        <span>{t("model", { value: input.model })}</span>
-        <span>
-          {t("search", {
-            value:
-              input.search_mode === "web_search"
-                ? measurementT("resultWebSearch")
-                : input.search_mode,
-          })}
-        </span>
-        <span>
-          {t("surface", {
-            value:
-              input.surface === "consumer_web"
-                ? measurementT("resultConsumerWeb")
-                : input.surface,
-          })}
-        </span>
-        <span>{t("market", { value: input.market })}</span>
-        <span>{t("language", { value: input.language })}</span>
-      </div>
+    <section
+      className={
+        baseline === undefined
+          ? "measurement-outcome-target"
+          : "measurement-outcome-column"
+      }
+      aria-label={baseline === undefined ? input.question : t("retestResult")}
+    >
+      {baseline === undefined && (
+        <>
+          <h3>{input.question}</h3>
+          <div className="measurement-outcome-conditions">
+            {input.question_binding?.purpose === "optimization" && (
+              <MeasurementQuestionSource
+                tenantId={tenantId}
+                projectId={projectId}
+                binding={input.question_binding}
+                active={active}
+              />
+            )}
+            <strong>{input.provider}</strong>
+            <span>{t("model", { value: input.model })}</span>
+            <span>
+              {t("search", {
+                value:
+                  input.search_mode === "web_search"
+                    ? measurementT("resultWebSearch")
+                    : input.search_mode,
+              })}
+            </span>
+            <span>
+              {t("surface", {
+                value:
+                  input.surface === "consumer_web"
+                    ? measurementT("resultConsumerWeb")
+                    : input.surface,
+              })}
+            </span>
+            <span>{t("market", { value: input.market })}</span>
+            <span>{t("language", { value: input.language })}</span>
+          </div>
+        </>
+      )}
       {detail.isError && (
         <>
           <p role="alert">{t(detail.data ? "updateFailed" : "loadFailed")}</p>
@@ -862,13 +914,14 @@ function TargetSummary({
             key={attempt.attempt_id}
             {...context}
             planId={planId}
+            baseline={baseline}
             targetId={target.target_id}
             attempt={attempt}
             evaluationOnly={
               input.question_binding?.purpose === "frozen_evaluation"
             }
             canSuggestContent={canSuggestContent}
-            retest={
+            retest={(items) =>
               canRetest &&
               canSuggestContent &&
               attempt === attempts.at(-1) && (
@@ -881,6 +934,7 @@ function TargetSummary({
                   {(plan) => (
                     <TargetSummary
                       {...context}
+                      baseline={items}
                       planId={plan.plan_id}
                       target={plan.targets[0]}
                     />

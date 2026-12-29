@@ -486,6 +486,46 @@ describe("same-measurement outcome summary", () => {
     });
   });
 
+  it.each([
+    [
+      [{ ...item, rank: 2 }],
+      [{ ...item, rank: 1 }],
+      "上次推荐第 2 位 → 推荐第 1 位",
+    ],
+    [[item], [], "上次已推荐 → 未上榜"],
+    [[], null, "上次未上榜 → 待确认"],
+    [null, [{ ...item, rank: 3 }], "上次待确认 → 推荐第 3 位"],
+  ] as const)(
+    "compares only explicit ranks: %s, %s",
+    async (before, after, expected) => {
+      focusTargets = [
+        { name: "Tracked", kind: "product", aliases: [item.name] },
+      ];
+      const { plan, list } = setup({
+        revisions: [analysis(before && [...before])],
+      });
+      vi.spyOn(jobs, "getMeasurementOptions").mockResolvedValue({
+        models: [{ id: "Sample model", label: "Sample" }],
+        selected_model: null,
+      });
+      vi.spyOn(jobs, "createMeasurementPlan").mockResolvedValueOnce({
+        ...plan,
+        plan_id: "second-plan",
+        targets: [{ ...target, target_id: "second-target" }],
+      });
+      const button = await screen.findByRole("button", { name: "按原题复测" });
+      list.mockResolvedValueOnce(page([analysis(after && [...after])]));
+      fireEvent.click(button);
+      const result = await screen.findByRole("region", { name: "复测结果" });
+      await waitFor(() => expect(result).toHaveTextContent(expected));
+      expect(
+        screen.getAllByRole("heading", {
+          name: "Which purifier is suitable for a small room?",
+        }),
+      ).toHaveLength(1);
+    },
+  );
+
   it("lets viewers read the answer without a retest action", async () => {
     role = "viewer";
     setup();

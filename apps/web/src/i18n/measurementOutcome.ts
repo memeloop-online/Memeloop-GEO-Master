@@ -6,6 +6,10 @@ const translations = {
     retest: "按原题复测",
     retesting: "正在发起复测",
     retestResult: "复测结果",
+    previousResult: "上次{{value}}",
+    previousAnswer: "上次回答",
+    unknownRank: "待确认",
+    outsideList: "未上榜",
     openRetest: "查看复测记录",
     modelUnavailable:
       "原账号当前可选模型已变更，请在测量页查看「{{model}}」的可用状态。",
@@ -101,6 +105,10 @@ const translations = {
     retest: "Retest this question",
     retesting: "Starting retest",
     retestResult: "Retest result",
+    previousResult: "Previously: {{value}}",
+    previousAnswer: "Previous answer",
+    unknownRank: "Unknown",
+    outsideList: "Outside the list",
     openRetest: "Open retest record",
     modelUnavailable:
       "The available models changed. Check {{model}} on the measurement page.",
