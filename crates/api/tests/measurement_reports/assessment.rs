@@ -7,7 +7,7 @@ use serde_json::Value;
 
 const UPDATED: &str = "Synthetic product came third in the current test.";
 
-struct Reviewer;
+struct Reviewer(DateTime<Utc>, DateTime<Utc>);
 
 #[async_trait::async_trait]
 impl geo_api::ModelProviderBridge for Reviewer {
@@ -17,6 +17,8 @@ impl geo_api::ModelProviderBridge for Reviewer {
         request: &ModelCompletionRequest,
     ) -> Result<ModelCompletion, HostOpError> {
         let prompt: Value = serde_json::from_str(&request.prompt).unwrap();
+        assert_eq!(prompt["original_observed_at"], json!(self.0));
+        assert_eq!(prompt["retest_observed_at"], json!(self.1));
         assert_eq!(prompt["source_quote"], "third in the current test");
         assert_eq!(
             prompt["original_claim"],
@@ -81,7 +83,10 @@ pub(super) async fn verify(
         .unwrap();
     state.project_ai_settings().with_inherited_provider(
         ProjectAiUsage::ObservationAnalysis,
-        Some(Arc::new(Reviewer)),
+        Some(Arc::new(Reviewer(
+            report.samples[0].observation.as_ref().unwrap().observed_at,
+            start_at,
+        ))),
         Some("reviewer".into()),
     );
     let call = async |after: &MeasurementPeriodReport| {
