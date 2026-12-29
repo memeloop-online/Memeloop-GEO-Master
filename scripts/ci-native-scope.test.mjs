@@ -219,6 +219,32 @@ test("native tests run on business changes; V8 archives follow their inputs", (t
   });
 });
 
+test("main always runs native checks and archives V8 for input changes across a push", (t) => {
+  const repo = repository(t);
+  const push = (before, after) =>
+    determineNativeScope({
+      eventName: "push",
+      event: { before, after },
+      cwd: repo.cwd,
+    });
+  repo.write("README.md", "base");
+  const base = repo.commit();
+  repo.write("Cargo.lock", "changed");
+  const lock = repo.commit();
+  repo.write("README.md", "docs");
+  const docs = repo.commit();
+  assert.deepEqual(push(base, docs), { required: true, archive: true });
+  assert.deepEqual(push(lock, docs), { required: true, archive: false });
+  repo.write("crates/api/src/lib.rs", "native");
+  const native = repo.commit();
+  assert.deepEqual(push(docs, native), { required: true, archive: false });
+  repo.git("mv", "Cargo.lock", "old.lock");
+  assert.deepEqual(push(native, repo.commit()), {
+    required: true,
+    archive: true,
+  });
+});
+
 test("whole PR retains an earlier native change followed by a safe commit", (t) => {
   const repo = repository(t);
   repo.write("README.md", "base");
@@ -319,9 +345,6 @@ test("missing or unavailable SHAs fail instead of producing a successful skip", 
   const repo = repository(t);
   repo.write("README.md", "base");
   const base = repo.commit();
-  assert.throws(
-    () => repo.scope(undefined, base),
-    /complete pull request commit SHAs/,
-  );
+  assert.throws(() => repo.scope(undefined, base), /complete commit SHAs/);
   assert.throws(() => repo.scope(base, "f".repeat(40)));
 });
