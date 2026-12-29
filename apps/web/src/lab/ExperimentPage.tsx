@@ -4,7 +4,13 @@ import { useTranslation } from "react-i18next";
 import { MeasurementImpact } from "../components/MeasurementImpact";
 import { PageFollowUp } from "../components/PageFollowUp";
 import { compareMeasurements, visibility } from "../components/impactMetrics";
-import { type RunRequest, runExperiment, addFacts } from "./experiment";
+import {
+  type RunRequest,
+  runExperiment,
+  addFacts,
+  correctListing,
+} from "./experiment";
+import { ListingCheck } from "./ListingCheck";
 import type { Draft, LabCase, LabMode } from "./simulate";
 import "./messages";
 import "./lab.css";
@@ -92,9 +98,10 @@ function Scenario({
       <p role="status">{t("progress")}</p>
     );
   const previous = saved.request.draft ?? result.baseline;
+  const corrected = correctListing(draft.listing, result.reference);
   const completed = {
     owned: addFacts(draft.owned, result.suggested.owned),
-    listing: addFacts(draft.listing, result.suggested.listing),
+    listing: addFacts(corrected, result.suggested.listing),
   };
   const changed =
     previous.owned !== draft.owned ||
@@ -170,6 +177,15 @@ function Scenario({
         </section>
         <section className="lab-panel">
           <h2>{t("edit")}</h2>
+          <ListingCheck
+            result={result}
+            onCorrect={
+              corrected !== draft.listing
+                ? () => void measure({ ...draft, listing: corrected })
+                : undefined
+            }
+            busy={busy}
+          />
           <p>
             {t("facts")} · {result.facts.join(" / ")}
           </p>

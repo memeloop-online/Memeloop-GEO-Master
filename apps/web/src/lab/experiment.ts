@@ -42,3 +42,19 @@ export function addFacts(current: string, suggested: string) {
     .filter(Boolean)
     .join("\n");
 }
+
+export function correctListing(
+  text: string,
+  reference: ReturnType<typeof scenario>["reference"],
+) {
+  const lines = text.split("\n");
+  let present = lines.some((line) => line.trim() === reference.current);
+  return lines
+    .flatMap((line) => {
+      if (line.trim() !== reference.previous) return [line];
+      if (present) return [];
+      present = true;
+      return [reference.current];
+    })
+    .join("\n");
+}

@@ -2,8 +2,55 @@ import { expect, it } from "vitest";
 import { decodeVerifiedRecommendations } from "../api/recommendations";
 import { comparisonKey } from "../components/recommendationComparison";
 import { scenario, simulate, type Draft, type LabMode } from "./simulate";
+import { correctListing, runExperiment } from "./experiment";
 
 for (const kind of ["restaurant", "product"] as const) {
+  it.each([false, true])(
+    `${kind}: isolates listing accuracy from recommendation rate (en=%s)`,
+    (en) => {
+      const { reference, baseline } = scenario(kind, en);
+      const check = (listing: string, mode: LabMode = "normal") => {
+        const run = runExperiment({
+          kind,
+          en,
+          mode,
+          draft: { ...baseline, listing },
+        });
+        const original = run.before.find((sample) => sample.listingCheck)!;
+        const current = run.after!.find(
+          (sample) => sample.target_id === original.target_id,
+        )!;
+        expect(original.listingCheck?.status).toBe("conflict");
+        expect(original.listingCheck?.quote).toContain(reference.previous);
+        if (current.listingCheck?.quote)
+          expect(current.observation?.raw_answer).toContain(
+            current.listingCheck.quote,
+          );
+        return current.listingCheck!;
+      };
+      const both = `${baseline.listing}\n${reference.current}`;
+      const corrected = correctListing(baseline.listing, reference);
+      expect(correctListing(both, reference)).toBe(corrected);
+      expect(check(both).status).toBe("conflict");
+      expect(check(corrected).status).toBe("consistent");
+      expect(check(corrected).quote).toContain(reference.current);
+      expect(check(corrected, "stale").status).toBe("conflict");
+      expect(check(corrected, "partial").status).toBe("missing");
+      expect(check(corrected.replace(reference.current, "")).status).toBe(
+        "unknown",
+      );
+      expect(check(reference.current).status).toBe("unknown");
+      const ranks = (listing: string) =>
+        simulate(kind, en, { ...baseline, listing }, "normal").map((sample) =>
+          decodeVerifiedRecommendations(sample.recommendations)?.map((item) => [
+            item.name,
+            item.rank,
+          ]),
+        );
+      expect(ranks(corrected)).toEqual(ranks(baseline.listing));
+    },
+  );
+
   it.each([false, true])(`${kind}: paired evidence (en=%s)`, (en) => {
     const { baseline, suggested, target, facts } = scenario(kind, en);
     const run = (draft: Draft, mode: LabMode = "normal") =>
