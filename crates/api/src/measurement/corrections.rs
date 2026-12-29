@@ -7,8 +7,8 @@ use axum::{
     extract::{Extension, Path, Query, State},
 };
 use geo_domain::{
-    AppError, CorrectionRequest, KnowledgePurpose, MeasurementCorrection, ProjectId, SourceState,
-    TenantScope,
+    AppError, CorrectionAssessment, CorrectionRequest, KnowledgePurpose, MeasurementCorrection,
+    ProjectId, SourceState, TenantScope,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -16,6 +16,34 @@ use uuid::Uuid;
 #[derive(Deserialize)]
 pub(crate) struct Filter {
     report_id: Uuid,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Comparison {
+    report_id: Uuid,
+    retest_report_id: Uuid,
+}
+
+#[utoipa::path(get, path="/api/v1/projects/{id}/measurement-corrections/assess",
+    security(("sessionCookie"=[])), params(("id"=ProjectId,Path),("report_id"=Uuid,Query),("retest_report_id"=Uuid,Query)),
+    responses((status=200,body=[CorrectionAssessment]),(status=404,body=ErrorResponse)))]
+pub(crate) async fn assessments(
+    State(state): State<AppState>,
+    Path(id): Path<ProjectId>,
+    Query(pair): Query<Comparison>,
+    Extension(tenant): Extension<TenantScope>,
+    Extension(context): Extension<RequestContext>,
+) -> Result<Json<Vec<CorrectionAssessment>>, ApiError> {
+    async {
+        let scope = channel_jobs::scope(&state, &tenant, id).await?;
+        state
+            .report_repository
+            .list_correction_assessments(&scope, pair.report_id, pair.retest_report_id)
+            .await
+    }
+    .await
+    .map(Json)
+    .map_err(|error| api_error(error, context.request_id))
 }
 
 #[utoipa::path(get, path="/api/v1/projects/{id}/measurement-corrections",

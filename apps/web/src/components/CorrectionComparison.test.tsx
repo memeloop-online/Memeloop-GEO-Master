@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import i18n from "../i18n";
 import { scenario, simulate } from "../lab/simulate";
 import { setCsrfToken } from "../api/client";
@@ -40,13 +40,24 @@ const task = {
   source_quote: "Original fact",
   suggestion: "Corrected listing",
 };
+const result = {
+  correction_id: task.id,
+  retest_report_id: "retest",
+  retest_target_id: retest.target_id,
+  assessed_at: "2026-01-03T10:00:00Z",
+  verdict: "corrected",
+  reason: "Compared with the catalog.",
+  evidence_quote: mention(retest).description_quote,
+};
+const http = vi.fn();
+let notes = [task];
 vi.mock("./ReportCorrection", () => ({
   useReportCorrections: () => ({
     queryKey: ["measurement-corrections", "tenant", "project", "baseline"],
     path: "/projects/project/measurement-corrections",
     tasks: {
       data: [
-        task,
+        ...notes,
         { ...task, id: "brand", kind: "brand", source_quote: "Wrong kind" },
         {
           ...task,
@@ -58,6 +69,13 @@ vi.mock("./ReportCorrection", () => ({
     },
   }),
 }));
+beforeEach(() => {
+  notes = [task];
+  vi.stubGlobal(
+    "fetch",
+    http.mockReset().mockImplementation(async () => Response.json([])),
+  );
+});
 afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
@@ -68,7 +86,7 @@ afterEach(async () => {
 function show(sample: typeof current, { canWrite = true, saved = true } = {}) {
   const client = new QueryClient();
   const { matched } = compareMeasurements([previous], [sample], target);
-  const view = (report: string, focus = target) => (
+  const view = (report: string) => (
     <QueryClientProvider client={client}>
       <CorrectionComparison
         tenantId="tenant"
@@ -77,29 +95,30 @@ function show(sample: typeof current, { canWrite = true, saved = true } = {}) {
         retestReportId={saved ? report : undefined}
         canWrite={canWrite}
         at={(time) => time}
-        target={focus}
+        target={target}
         original={[previous]}
         pairs={matched}
       />
     </QueryClientProvider>
   );
   const { rerender } = render(view("retest"));
-  fireEvent.click(
-    screen.getByText(/核对 1 条纠错建议与同题回答|Compare 1 correction/),
+  const summary = screen.queryByText(
+    /核对 \d+ 条纠错建议与同题回答|Compare 1 correction/,
   );
-  return (report: string, focus = target) => rerender(view(report, focus));
+  if (summary) fireEvent.click(summary);
+  return (report: string) => rerender(view(report));
 }
 
 it.each([
   ["2025-12-31T23:00:00Z", "记录建议时已有的回答"],
   [task.created_at, "记录建议时已有的回答"],
   ["2026-01-01T01:00:00Z", "记录建议后的回答"],
-])("distinguishes observation timing at %s", (observed_at, label) => {
+])("distinguishes observation timing at %s", async (observed_at, label) => {
   show({ ...current, observation: { ...current.observation!, observed_at } });
   expect(screen.getByText(label)).toBeVisible();
-  expect(Boolean(screen.queryByRole("button"))).toBe(
-    label === "记录建议后的回答",
-  );
+  if (label === "记录建议后的回答")
+    expect(await screen.findByRole("button")).toBeVisible();
+  else expect(screen.queryByRole("button")).toBeNull();
 });
 
 it("matches only the selected subject and slot, including aliases", async () => {
@@ -125,7 +144,7 @@ it("matches only the selected subject and slot, including aliases", async () => 
   expect(screen.getByText(/Corrected listing/)).toBeVisible();
   expect(screen.getByText(quote)).toBeVisible();
   expect(
-    screen.getByRole("button", { name: "用 AI 核对复测结果" }),
+    await screen.findByRole("button", { name: "用 AI 核对复测结果" }),
   ).toBeVisible();
   expect(screen.queryByText(/^Wrong /)).toBeNull();
 });
@@ -136,6 +155,7 @@ it("keeps a different model outside the matching evidence", () => {
   });
   expect(screen.getByText(/待补充同条件/)).toBeVisible();
   expect(screen.queryByRole("button")).toBeNull();
+  expect(http).not.toHaveBeenCalled();
 });
 it("keeps the original quote visible for identical descriptions", () => {
   show(previous);
@@ -164,6 +184,7 @@ it.each([{ canWrite: false }, { saved: false }])(
     show(retest, options);
     expect(screen.getByText(mention(retest).description_quote)).toBeVisible();
     expect(screen.queryByRole("button")).toBeNull();
+    expect(http).toHaveBeenCalledTimes(options.saved === false ? 0 : 1);
   },
 );
 
@@ -181,34 +202,96 @@ it("shows partial quotes without offering a verdict", () => {
   expect(screen.queryByRole("button")).toBeNull();
 });
 
+it("skips the list if no suggestion belongs to the selected subject and question", () => {
+  notes = [];
+  show(retest);
+  expect(screen.queryByRole("article")).toBeNull();
+  expect(http).not.toHaveBeenCalled();
+});
+
+it("restores only matching checks for a reader in one scoped GET", async () => {
+  notes = [task, { ...task, id: "another" }];
+  http.mockResolvedValueOnce(
+    Response.json([
+      { ...result, correction_id: "unrelated", reason: "Wrong note" },
+      { ...result, retest_report_id: "other", reason: "Wrong report" },
+      { ...result, retest_target_id: "other", reason: "Wrong answer" },
+      result,
+      {
+        ...result,
+        correction_id: "another",
+        verdict: "still_inaccurate",
+        reason: "Price differs.",
+      },
+    ]),
+  );
+  show(retest, { canWrite: false });
+  expect(await screen.findByText("AI 核对：已纠正")).toBeVisible();
+  expect(screen.getByText("AI 核对：仍有偏差")).toBeVisible();
+  expect(screen.getByText(result.reason)).toBeVisible();
+  expect(screen.getByText("Price differs.")).toBeVisible();
+  expect(screen.getAllByText(result.evidence_quote)).toHaveLength(2);
+  expect(screen.getAllByText(`核对时间：${result.assessed_at}`)).toHaveLength(
+    2,
+  );
+  expect(screen.queryByText(/^Wrong /)).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(http).toHaveBeenCalledTimes(1);
+  expect(http).toHaveBeenCalledWith(
+    "/api/v1/projects/project/measurement-corrections/assess?report_id=baseline&retest_report_id=retest&tenant_id=tenant&project_id=project",
+    expect.objectContaining({ method: "GET" }),
+  );
+});
+
+it("retries a failed read without offering to run the model again", async () => {
+  http
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json([result]));
+  show(retest);
+  const reload = await screen.findByRole("button", {
+    name: "重新读取核对结果",
+  });
+  expect(screen.queryByText("用 AI 核对复测结果")).toBeNull();
+  fireEvent.click(reload);
+  expect(await screen.findByText(result.reason)).toBeVisible();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(http.mock.calls.map(([, init]) => init.method)).toEqual([
+    "GET",
+    "GET",
+  ]);
+});
+
 it.each([
   ["corrected", "AI 核对：已纠正"],
   ["still_inaccurate", "AI 核对：仍有偏差"],
   ["insufficient_evidence", "AI 核对：证据不足"],
 ])("checks the saved pair only on demand: %s", async (verdict, label) => {
-  const quote = mention(retest).description_quote;
-  const post = vi.fn().mockResolvedValueOnce(
-    Response.json({
-      verdict,
-      reason: "Compared with the catalog.",
-      evidence_quote: verdict === "insufficient_evidence" ? null : quote,
-    }),
-  );
-  vi.stubGlobal("fetch", post);
   setCsrfToken("fixture");
-  const change = show(retest);
-  expect(post).not.toHaveBeenCalled();
+  show(retest);
+  const button = await screen.findByRole("button", {
+    name: "用 AI 核对复测结果",
+  });
+  expect(http).toHaveBeenCalledTimes(1);
   expect(screen.getByText(/lab-listing · Dune Lab/)).toBeVisible();
   expect(screen.getByText(retest.observation.observed_at)).toBeVisible();
   expect(screen.getByText(/依据资料 · Catalog/)).toBeVisible();
   expect(screen.getByTitle(task.source_version_id)).toHaveTextContent(
     "版本 de123456",
   );
-  fireEvent.click(screen.getByRole("button", { name: "用 AI 核对复测结果" }));
+  http.mockResolvedValueOnce(
+    Response.json({
+      ...result,
+      verdict,
+      evidence_quote:
+        verdict === "insufficient_evidence" ? null : result.evidence_quote,
+    }),
+  );
+  fireEvent.click(button);
   expect(await screen.findByText(label)).toBeVisible();
-  expect(screen.getByText("Compared with the catalog.")).toBeVisible();
-  expect(screen.getByText(quote)).toBeVisible();
-  const [path, request] = post.mock.calls[0];
+  expect(screen.getByText(result.reason)).toBeVisible();
+  expect(screen.getByText(result.evidence_quote)).toBeVisible();
+  expect(screen.getByText(`核对时间：${result.assessed_at}`)).toBeVisible();
+  const [path, request] = http.mock.calls[1];
   expect(path).toBe(
     "/api/v1/projects/project/measurement-corrections/assess?tenant_id=tenant&project_id=project",
   );
@@ -221,15 +304,37 @@ it.each([
     retest_report_id: "retest",
     retest_target_id: retest.target_id,
   });
+  expect(http).toHaveBeenCalledTimes(2);
+});
+
+it("keeps a pending check and its result with the original pair across switches", async () => {
+  const change = show(retest);
+  const button = await screen.findByRole("button");
+  let finish!: (reply: Response) => void;
+  http.mockReturnValueOnce(
+    new Promise<Response>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  fireEvent.click(button);
+  expect(await screen.findByText("正在核对…")).toBeVisible();
   change("other");
-  expect(screen.queryByText(label)).toBeNull();
-  change("retest", { ...target, name: "Another item", aliases: [target.name] });
   expect(
-    screen.getByRole("button", { name: "用 AI 核对复测结果" }),
-  ).toBeVisible();
+    await screen.findByRole("button", { name: "用 AI 核对复测结果" }),
+  ).toBeEnabled();
   change("retest");
-  expect(screen.getByText(label)).toBeVisible();
-  expect(post).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button")).toBeDisabled();
+  finish(Response.json(result));
+  expect(await screen.findByText(result.reason)).toBeVisible();
+  change("other");
+  expect(screen.queryByText(result.reason)).toBeNull();
+  change("retest");
+  expect(screen.getByText(result.reason)).toBeVisible();
+  expect(http.mock.calls.map(([, init]) => init.method)).toEqual([
+    "GET",
+    "POST",
+    "GET",
+  ]);
 });
 
 it.each([
@@ -240,45 +345,42 @@ it.each([
   ],
 ])("explains changed source versions in %s", async (language, message) => {
   await i18n.changeLanguage(language);
-  vi.stubGlobal(
-    "fetch",
-    vi.fn().mockResolvedValueOnce(
-      Response.json({
+  http.mockResolvedValueOnce(
+    Response.json([
+      {
+        ...result,
         verdict: "insufficient_evidence",
         reason: "source_changed",
         evidence_quote: null,
-      }),
-    ),
+      },
+    ]),
   );
   show(retest);
-  fireEvent.click(screen.getByRole("button"));
   expect(await screen.findByText(message)).toBeVisible();
   expect(screen.queryByText("source_changed")).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
 });
 
 it("allows an explicit retry after failure and shows the returned excerpt", async () => {
   await i18n.changeLanguage("en");
-  const post = vi
-    .fn()
+  show(retest);
+  const button = await screen.findByRole("button", {
+    name: "Check retest with AI",
+  });
+  http
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
     .mockResolvedValueOnce(
       Response.json({
-        verdict: "corrected",
+        ...result,
         reason: "The price now matches.",
         evidence_quote: target.name,
       }),
     );
-  vi.stubGlobal("fetch", post);
-  show(retest);
-  const check = () =>
-    fireEvent.click(
-      screen.getByRole("button", { name: "Check retest with AI" }),
-    );
-  check();
+  fireEvent.click(button);
   expect(await screen.findByRole("alert")).toBeVisible();
-  expect(post).toHaveBeenCalledTimes(1);
-  check();
+  expect(http).toHaveBeenCalledTimes(2);
+  fireEvent.click(button);
   expect(await screen.findByText("AI check: Corrected")).toBeVisible();
   expect(screen.getByText(target.name)).toBeVisible();
-  expect(post).toHaveBeenCalledTimes(2);
+  expect(http).toHaveBeenCalledTimes(3);
 });

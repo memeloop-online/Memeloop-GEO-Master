@@ -4,10 +4,11 @@ use geo_domain::{
 };
 use geo_worker::{HostOpError, ModelCompletion, ModelCompletionRequest};
 use serde_json::Value;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const UPDATED: &str = "Synthetic product came third in the current test.";
 
-struct Reviewer(DateTime<Utc>, DateTime<Utc>);
+struct Reviewer(DateTime<Utc>, DateTime<Utc>, AtomicUsize);
 
 #[async_trait::async_trait]
 impl geo_api::ModelProviderBridge for Reviewer {
@@ -16,6 +17,8 @@ impl geo_api::ModelProviderBridge for Reviewer {
         _: &TenantScope,
         request: &ModelCompletionRequest,
     ) -> Result<ModelCompletion, HostOpError> {
+        self.2.fetch_add(1, Ordering::SeqCst);
+        tokio::task::yield_now().await;
         let prompt: Value = serde_json::from_str(&request.prompt).unwrap();
         assert_eq!(prompt["original_observed_at"], json!(self.0));
         assert_eq!(prompt["retest_observed_at"], json!(self.1));
@@ -81,12 +84,14 @@ pub(super) async fn verify(
         .create_measurement_period(scope, retest)
         .await
         .unwrap();
+    let reviewer = Arc::new(Reviewer(
+        report.samples[0].observation.as_ref().unwrap().observed_at,
+        start_at,
+        AtomicUsize::new(0),
+    ));
     state.project_ai_settings().with_inherited_provider(
         ProjectAiUsage::ObservationAnalysis,
-        Some(Arc::new(Reviewer(
-            report.samples[0].observation.as_ref().unwrap().observed_at,
-            start_at,
-        ))),
+        Some(reviewer.clone()),
         Some("reviewer".into()),
     );
     let call = async |after: &MeasurementPeriodReport| {
@@ -103,12 +108,48 @@ pub(super) async fn verify(
         ).await.unwrap()
     };
     assert!(call(report).await.status().is_client_error());
-    let response = call(&retest).await;
+    let (response, concurrent) = tokio::join!(call(&retest), call(&retest));
+    assert_eq!(reviewer.2.load(Ordering::SeqCst), 1);
+    assert_eq!(concurrent.status(), StatusCode::OK);
     assert_eq!(response.status(), StatusCode::OK);
     let result: Value =
         serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
     assert_eq!(
-        result,
-        json!({"verdict":"corrected","reason":"Both now say third.","evidence_quote":UPDATED})
+        serde_json::from_slice::<Value>(&to_bytes(concurrent.into_body(), 4096).await.unwrap())
+            .unwrap(),
+        result
+    );
+    assert_eq!(result["correction_id"], note["id"]);
+    assert_eq!(result["retest_report_id"], json!(retest.report_id));
+    assert_eq!(
+        result["retest_target_id"],
+        json!(retest.samples[0].target_id)
+    );
+    assert_eq!(result["verdict"], "corrected");
+    assert_eq!(result["evidence_quote"], UPDATED);
+    assert_eq!(result["reason"], "Both now say third.");
+    assert!(result["assessed_at"].is_string());
+
+    state.project_ai_settings().with_inherited_provider(
+        ProjectAiUsage::ObservationAnalysis,
+        None,
+        None,
+    );
+    let replay = call(&retest).await;
+    assert_eq!(replay.status(), StatusCode::OK);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&to_bytes(replay.into_body(), 4096).await.unwrap())
+            .unwrap(),
+        result
+    );
+    let get = Request::get(format!(
+        "/api/v1/projects/{}/measurement-corrections/assess?tenant_id={DEVELOPMENT_TENANT_ID}&report_id={}&retest_report_id={}",
+        report.project_id, report.report_id, retest.report_id
+    )).header("host","localhost:8080").header("cookie", cookie).body(Body::empty()).unwrap();
+    let rows = app.clone().oneshot(get).await.unwrap();
+    assert_eq!(rows.status(), StatusCode::OK);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&to_bytes(rows.into_body(), 4096).await.unwrap()).unwrap(),
+        json!([result])
     );
 }

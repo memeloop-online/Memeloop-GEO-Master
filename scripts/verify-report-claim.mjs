@@ -101,6 +101,34 @@ const preview = {
 
 const reports = "/projects/project/measurement-reports";
 const corrections = "/projects/project/measurement-corrections";
+const assess = `${corrections}/assess`;
+const retestId = "11111111-1111-4111-8111-111111111112";
+const retestTargetId = "22222222-2222-4222-8222-222222222223";
+const updated = `${name}每天上午九点开始营业。`;
+const recorded = "2026-01-03T09:00:00Z";
+const later = "2026-01-04T12:00:00Z";
+const retest = structuredClone(preview);
+Object.assign(retest, {
+  kind: "measurement_period",
+  report_id: retestId,
+  revision: 1,
+  report_window_start_at: preview.report_window_end_at,
+  report_window_end_at: "2026-01-06T00:00:00Z",
+  generated_at: "2026-01-06T00:00:00Z",
+  evidence_as_of: "2026-01-06T00:00:00Z",
+});
+const sample = retest.samples[0];
+sample.target_id = retestTargetId;
+sample.scheduled_at = later;
+sample.observation = {
+  raw_answer: updated,
+  observed_at: later,
+  received_at: later,
+  citations: [],
+};
+sample.mentions.items = [
+  { ...sample.mentions.items[1], description_quote: updated },
+];
 const fact = "每天上午九点开门。\r\n周末照常。";
 const chats = "/agent/conversations";
 const chat = `${chats}/${conversation.id}`;
@@ -146,6 +174,8 @@ async function check(browser, width) {
   const errors = [];
   const assets = [];
   const saved = [];
+  const assessments = [];
+  const fixtures = structuredClone(reads);
   let sourceReads = 0;
   let message;
   page.on("pageerror", (error) => errors.push(error.message));
@@ -165,7 +195,14 @@ async function check(browser, width) {
     const key = path.slice("/api/v1".length);
     if (request.method() === "GET") {
       if (key === reports)
-        return route.fulfill({ json: { items: [writes[reports]] } });
+        return route.fulfill({ json: { items: [retest, writes[reports]] } });
+      if (key === `/measurement-reports/${retestId}`)
+        return route.fulfill({ json: retest });
+      if (key === assess) {
+        assert.equal(url.searchParams.get("report_id"), reportId);
+        assert.equal(url.searchParams.get("retest_report_id"), retestId);
+        return route.fulfill({ json: assessments });
+      }
       if (key === `/measurement-reports/${reportId}`)
         return route.fulfill({ json: writes[reports] });
       if (key === corrections) {
@@ -197,13 +234,14 @@ async function check(browser, width) {
         });
       if (key === `${chat}/events`) return route.fulfill({ status: 204 });
       if (key.endsWith("/cycles/current")) return route.fulfill({ json: null });
-      return route.fulfill({ json: reads[key] ?? { items: [] } });
+      return route.fulfill({ json: fixtures[key] ?? { items: [] } });
     }
     if (key === corrections && request.method() === "POST") {
       posts.push(key);
       const body = request.postDataJSON();
       saved.push({
         ...body,
+        created_at: recorded,
         id: "task",
         name,
         kind: "restaurant",
@@ -211,6 +249,26 @@ async function check(browser, width) {
         source_name: "public",
       });
       return route.fulfill({ json: saved[0] });
+    }
+    if (key === assess && request.method() === "POST") {
+      posts.push(key);
+      const pair = {
+        correction_id: saved[0].id,
+        retest_report_id: retestId,
+        retest_target_id: retestTargetId,
+      };
+      assert.deepEqual(request.postDataJSON(), {
+        report_id: reportId,
+        ...pair,
+      });
+      assessments.push({
+        ...pair,
+        assessed_at: retest.generated_at,
+        verdict: "corrected",
+        reason: "开门时间与营业说明一致。",
+        evidence_quote: updated,
+      });
+      return route.fulfill({ json: assessments[0] });
     }
     if (request.method() !== "POST" || !writes[key]) {
       errors.push(`Unexpected write: ${path}`);
@@ -254,13 +312,14 @@ async function check(browser, width) {
   assert.deepEqual(message.metadata, {
     measurement_report: { report_id: reportId, question_target_id: targetId },
   });
-  async function openClaim() {
+  async function openReport(id) {
     await page.goto(`${workspace}/reports`);
     const details = page.locator(".measurement-report-details");
     await details.locator("summary").first().click();
-    await details
-      .locator(`select:has(option[value="${reportId}"])`)
-      .selectOption(reportId);
+    await details.locator(`select:has(option[value="${id}"])`).selectOption(id);
+  }
+  async function openClaim() {
+    await openReport(reportId);
     await page.getByRole("button", { name: "描述纠错" }).click();
   }
   const before = sourceReads;
@@ -282,6 +341,7 @@ async function check(browser, width) {
   await page.getByRole("button", { name: "保存纠错建议" }).click();
   await page.getByText("已记录纠错建议").waitFor();
   assert.deepEqual(saved[0], {
+    created_at: recorded,
     id: "task",
     name,
     kind: "restaurant",
@@ -299,6 +359,52 @@ async function check(browser, width) {
   await page.getByText(fact, { exact: true }).waitFor();
   assert.equal(sourceReads, before + 1);
   assert.deepEqual(posts, [reports, chats, messages, corrections]);
+  const targets = fixtures["/projects/project"].settings.measurement_targets;
+  targets.unshift({ kind: "brand", name, aliases: [] });
+  await openReport(retestId);
+  await page.waitForURL(
+    (url) => url.searchParams.get("rankReport") === retestId,
+  );
+  const focus = page.getByLabel("查看关注对象");
+  const selectRestaurant = () =>
+    focus.selectOption({ label: `${name} · 餐馆` });
+  if (width === 390) await selectRestaurant();
+  await page.getByLabel("对比早期报告").selectOption(reportId);
+  await page.waitForURL(
+    (url) =>
+      url.searchParams.get("rankReport") === retestId &&
+      url.searchParams.get("baseline") === reportId,
+  );
+  if (width !== 390) await selectRestaurant();
+  for (const first of [true, false]) {
+    if (!first) {
+      targets.splice(1, 0, {
+        kind: "restaurant",
+        name: "示例小馆",
+        aliases: [],
+      });
+      await page.reload();
+    }
+    const link = page.getByText("核对 1 条纠错建议与同题回答");
+    await link.click();
+    assert.equal(await focus.evaluate((el) => el.selectedIndex), first ? 1 : 2);
+    assert.equal(
+      page.url(),
+      `${workspace}/reports?rankReport=${retestId}&baseline=${reportId}`,
+    );
+    const evidence = link.locator("..");
+    const check = evidence.getByRole("button", { name: "用 AI 核对复测结果" });
+    if (first) await check.click();
+    await evidence.getByText("AI 核对：已纠正").waitFor();
+    await evidence.getByText("开门时间与营业说明一致。").waitFor();
+    for (const sentence of [quote, fact, updated])
+      assert.equal(
+        await evidence.getByText(sentence, { exact: true }).count(),
+        1,
+      );
+    assert.equal(await check.count(), 0);
+    assert.deepEqual(posts, [reports, chats, messages, corrections, assess]);
+  }
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

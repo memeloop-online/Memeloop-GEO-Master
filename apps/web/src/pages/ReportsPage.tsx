@@ -7,7 +7,7 @@ import {
   MessageBarBody,
 } from "@fluentui/react-components";
 import { ArrowSyncRegular } from "@fluentui/react-icons";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   useCurrentReportCycleQuery,
@@ -601,6 +601,7 @@ function ReportListPage({
   tenantId: string;
   projectId: string;
 }) {
+  const [search, setSearch] = useSearchParams();
   const { t } = useTranslation("measurementReports");
   const { t: ct } = useTranslation("cycleReports");
   const { session } = useAuth();
@@ -629,6 +630,14 @@ function ReportListPage({
         key={`${tenantId}/${projectId}`}
         tenantId={tenantId}
         projectId={projectId}
+        selectedReportId={search.get("rankReport") || undefined}
+        onSelectReport={(id) => {
+          const next = new URLSearchParams(search);
+          if (id) next.set("rankReport", id);
+          else next.delete("rankReport");
+          next.delete("baseline");
+          setSearch(next);
+        }}
         embedded
       />
       <details className="measurement-report-evidence">

@@ -40,6 +40,7 @@ export function QuestionSetRecommendationTrend({
     if (!reportId) onPreview?.();
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous);
+      next.delete("baseline");
       if (reportId) {
         next.set("set", questionSetId);
         next.set("version", questionSetVersionId);

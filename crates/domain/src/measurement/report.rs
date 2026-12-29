@@ -1,16 +1,21 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    sync::Arc,
+    time::Duration,
+};
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tokio::sync::RwLock;
+use tokio::sync::{OnceCell, RwLock};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
-    AppError, DocumentManifest, DocumentManifestItemState, ErrorCode, FrozenQuestionBinding,
-    MeasurementCorrection, ProjectId, QuestionPurpose, TenantScope,
+    AppError, AssessOnce, AssessmentKey, CorrectionAssessment, DocumentManifest,
+    DocumentManifestItemState, ErrorCode, FrozenQuestionBinding, MeasurementCorrection, ProjectId,
+    QuestionPurpose, TenantScope,
 };
 
 pub const REPORT_REDUCER_VERSION: &str = "geo-report-v1";
@@ -272,6 +277,19 @@ pub trait ReportRepository: Send + Sync {
         scope: &TenantScope,
         report_id: Uuid,
     ) -> Result<Vec<MeasurementCorrection>, AppError>;
+    async fn assess_correction(
+        &self,
+        scope: &TenantScope,
+        key: AssessmentKey,
+        timeout: Duration,
+        assess: AssessOnce<'_>,
+    ) -> Result<CorrectionAssessment, AppError>;
+    async fn list_correction_assessments(
+        &self,
+        scope: &TenantScope,
+        report_id: Uuid,
+        retest_report_id: Uuid,
+    ) -> Result<Vec<CorrectionAssessment>, AppError>;
     async fn create(
         &self,
         scope: &TenantScope,
@@ -321,9 +339,12 @@ pub trait ReportRepository: Send + Sync {
     ) -> Result<crate::MeasurementPeriodReport, AppError>;
 }
 
+type AssessmentCells = HashMap<(TenantScope, AssessmentKey), Arc<OnceCell<CorrectionAssessment>>>;
+
 #[derive(Default)]
 pub struct MemoryReportRepository {
     corrections: RwLock<HashMap<TenantScope, HashMap<String, MeasurementCorrection>>>,
+    assessments: RwLock<AssessmentCells>,
     reports: RwLock<HashMap<(Uuid, Uuid, Uuid), Vec<ReportSnapshot>>>,
     measurement_periods: RwLock<HashMap<(Uuid, Uuid, Uuid), Vec<crate::MeasurementPeriodReport>>>,
 }
@@ -367,6 +388,57 @@ impl ReportRepository for MemoryReportRepository {
             .collect();
         rows.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
         Ok(rows)
+    }
+
+    async fn assess_correction(
+        &self,
+        scope: &TenantScope,
+        key: AssessmentKey,
+        _timeout: Duration,
+        assess: AssessOnce<'_>,
+    ) -> Result<CorrectionAssessment, AppError> {
+        let cell = self
+            .assessments
+            .write()
+            .await
+            .entry((scope.clone(), key.clone()))
+            .or_default()
+            .clone();
+        cell.get_or_try_init(|| async {
+            let finding = assess.await?;
+            Ok(CorrectionAssessment {
+                key,
+                finding,
+                assessed_at: Utc::now(),
+            })
+        })
+        .await
+        .cloned()
+    }
+
+    async fn list_correction_assessments(
+        &self,
+        scope: &TenantScope,
+        report_id: Uuid,
+        retest_report_id: Uuid,
+    ) -> Result<Vec<CorrectionAssessment>, AppError> {
+        let notes = self.corrections.read().await;
+        let Some(notes) = notes.get(scope) else {
+            return Ok(vec![]);
+        };
+        let store = self.assessments.read().await;
+        Ok(store
+            .iter()
+            .filter(|((owner, key), _)| {
+                owner == scope
+                    && key.retest_report_id == retest_report_id
+                    && notes
+                        .get(&key.correction_id)
+                        .is_some_and(|note| note.report_id == report_id)
+            })
+            .filter_map(|(_, cell)| cell.get())
+            .cloned()
+            .collect())
     }
 
     async fn list_measurement_period_summaries(

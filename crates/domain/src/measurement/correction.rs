@@ -1,5 +1,6 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use std::{future::Future, pin::Pin};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -32,6 +33,40 @@ pub struct MeasurementCorrection {
     pub suggestion: String,
     pub created_at: DateTime<Utc>,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CorrectionVerdict {
+    Corrected,
+    StillInaccurate,
+    InsufficientEvidence,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct CorrectionFinding {
+    pub verdict: CorrectionVerdict,
+    pub reason: String,
+    pub evidence_quote: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct CorrectionAssessment {
+    #[serde(flatten)]
+    pub key: AssessmentKey,
+    pub assessed_at: DateTime<Utc>,
+    #[serde(flatten)]
+    pub finding: CorrectionFinding,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+pub struct AssessmentKey {
+    pub correction_id: String,
+    pub retest_report_id: Uuid,
+    pub retest_target_id: Uuid,
+}
+
+pub type AssessOnce<'a> =
+    Pin<Box<dyn Future<Output = Result<CorrectionFinding, AppError>> + Send + 'a>>;
 
 impl CorrectionRequest {
     pub fn resolve(
