@@ -13,9 +13,11 @@
 
 产品版本、[交付里程碑](releases.md)和 [GitHub 进度](https://github.com/memeloop-online/Memeloop-GEO-Master/milestones)按全量交付范围维护。根目录 `pnpm version:check` 核对工作区清单与锁；`pnpm version:set <版本>` 在版本 PR 中统一升版。`1.0.0` 对应完整计划及稳定性验收。
 
-[0.2.0-alpha.11](https://github.com/memeloop-online/Memeloop-GEO-Master/releases/tag/v0.2.0-alpha.11) 已发布。工作台空白对话 → 用样例试一次复测 → 产品或店铺 → 优先站点。切换回答核对检索词、推荐原句和同题自然排名，补齐两页后复测，按平台和提问意图定位变化。「更正目录并复测」单独对比价目或点单时间，推荐分母与纠错结果分开核对。真实平台验收与模拟回归分别记录，详见[测量对照](measurement-impact.md)。
+[0.2.0-alpha.12](https://github.com/memeloop-online/Memeloop-GEO-Master/releases/tag/v0.2.0-alpha.12) 已发布。工作台空白对话 → 用样例试一次复测 → 产品或店铺 → 优先站点。切换回答核对检索词、推荐原句和同题自然排名，补齐两页后复测，按平台和提问意图定位变化。「更正目录并复测」单独对比价目或点单时间，推荐分母与纠错结果分开核对。真实平台验收与模拟回归分别记录，详见[测量对照](measurement-impact.md)。
 
-`0.2.0-alpha.12` 候选版：在测量报告中查看跨问题或跨平台反复出现的优点和顾虑，点击「核实这条描述」进入工作台。固定报告的「描述纠错」保存公开资料选段和建议，工作台追问和同题复测都能查看。离线演练支持查看反馈和对照前后原句；项目纠错记录保存在服务端。详见[从描述核实事实](measurement-impact.md#从描述核实事实)。
+在测量报告中查看跨问题或跨平台反复出现的优点和顾虑，点击「核实这条描述」进入工作台。固定报告的「描述纠错」保存公开资料选段和建议，工作台追问和同题复测都能查看。离线演练支持查看反馈和对照前后原句；项目纠错记录保存在服务端。详见[从描述核实事实](measurement-impact.md#从描述核实事实)。
+
+预览版之后，主分支 #247 加入对话直接保存纠错建议。`geo.hostops.v27` 对应 `measurement_correction_save`；更新 API 时同步构建工作台包，HTTP 与工作台使用同一份纠错记录。#248 拆分浏览器采集的测试用例，故障输出带具体步骤。
 
 数据库迁移 `0071_measurement_corrections.sql` 新增项目纠错记录。`/api/v1/projects/{id}/measurement-corrections` 提供保存和按报告读取，报告快照独立保留。部署时先更新 API 再更新 Web，核对重复保存、重新打开、从报告追问及选择基线后的对照。
 
