@@ -41,7 +41,7 @@ use crate::host::{
 };
 
 macro_rules! project_op {
-    ($name:ident, $variant:ident, $request:ty, $method:ident, $validate:expr) => {
+    ($name:ident, $variant:ident, $request:ty, $method:ident $(, $validate:expr)?) => {
         #[op2]
         #[string]
         pub async fn $name(
@@ -51,8 +51,8 @@ macro_rules! project_op {
             let op = HostOp::$variant;
             let bridge = bridge(&state.borrow())?;
             let request = parse_request::<$request>(op, &payload)?;
-            ($validate)(&request)
-                .map_err(|reason| js_error(HostOpError::invalid_request(op, reason)))?;
+            $(($validate)(&request)
+                .map_err(|reason| js_error(HostOpError::invalid_request(op, reason)))?;)?
             let result = bridge
                 .invoke_recorded(op, &request.clone(), |bridge| async move {
                     bridge.capabilities().$method(bridge.scope(), request).await
@@ -67,8 +67,13 @@ project_op!(
     op_host_project_current_v1,
     ProjectCurrent,
     ProjectCurrentRequest,
-    project_current,
-    |_: &ProjectCurrentRequest| Ok::<(), String>(())
+    project_current
+);
+project_op!(
+    op_host_measurement_correction_save_v1,
+    MeasurementCorrectionSave,
+    geo_domain::CorrectionRequest,
+    measurement_correction_save
 );
 project_op!(
     op_host_serp_create_v1,
@@ -1210,6 +1215,7 @@ pub const PRODUCTION_OP_NAMES: [&str; HostOp::COUNT + 2] = [
     HostOp::KnowledgeImportUrl.op_name(),
     HostOp::ContentCreate.op_name(),
     HostOp::ContentDocumentRevise.op_name(),
+    HostOp::MeasurementCorrectionSave.op_name(),
     // Rust-owned run state: the loop's emit contract and the checkpoint probe.
     "op_host_emit",
     "op_host_checkpoint",

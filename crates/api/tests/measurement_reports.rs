@@ -1458,7 +1458,9 @@ async fn verify_correction_task(
     };
     let id = scope.project_id.unwrap();
     let request = json!({"report_id":report.report_id,"target_id":report.samples[0].target_id,"mention_index":0,"source_id":source.source_id,"source_version_id":source.current_version_id,"source_quote":"third in the current test","suggestion":"Clarify the test position."});
+    let note = save_correction_from_chat(state, scope, &request).await;
     let saved = decode(call(id, Some(request.clone())).await).await;
+    assert_eq!(saved, note);
     assert_eq!(saved["description_quote"], quote);
     assert_eq!(saved["source_name"], source.name);
     assert_eq!(decode(call(id, Some(request.clone())).await).await, saved);
@@ -1478,6 +1480,42 @@ async fn verify_correction_task(
         call(other, Some(request)).await.status(),
         StatusCode::NOT_FOUND
     );
+}
+
+async fn save_correction_from_chat(
+    state: &AppState,
+    scope: &TenantScope,
+    request: &serde_json::Value,
+) -> serde_json::Value {
+    const ENTRY: &str = "memeloop://bundle/correction.js";
+    const BUNDLE: &[(&str, &str)] = &[
+        ("memeloop://bundle/host-ops.js", geo_worker::HOST_OPS_JS),
+        (
+            ENTRY,
+            r#"
+          import { hostOps } from "./host-ops.js";
+          export async function main(request) {
+            const saved = await hostOps.measurementCorrectionSave(request);
+            Deno.core.ops.op_host_emit("saved", JSON.stringify(saved));
+          }
+        "#,
+        ),
+    ];
+    let ops = geo_api::RepositoryHostOps::new(state.knowledge_repository())
+        .with_report_state(state.clone());
+    let runtime =
+        geo_api::EmbeddedAgentRuntime::with_bundle(BUNDLE, ENTRY, std::sync::Arc::new(ops));
+    let mut run = runtime.start(scope, Default::default()).unwrap();
+    run.call_main(
+        ENTRY,
+        &request.to_string(),
+        std::time::Duration::from_secs(30),
+    )
+    .await
+    .unwrap();
+    let events = run.host_state().events;
+    let saved = events.iter().find(|event| event.topic == "saved").unwrap();
+    serde_json::from_str(&saved.payload).unwrap()
 }
 
 async fn authenticated(app: &axum::Router) -> (String, String) {

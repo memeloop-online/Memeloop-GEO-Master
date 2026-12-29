@@ -766,6 +766,7 @@ test("the current Rust op registration starts the bundle and serves explicit sou
   assert.ok(registeredOps, "Rust must declare its production op registration");
   const opNames = registeredOps.match(/op_host_\w+/gu);
   assert.ok(opNames.includes("op_host_knowledge_text_read_v1"));
+  assert.ok(opNames.includes("op_host_measurement_correction_save_v1"));
   assert.ok(opNames.includes("op_host_content_create_v1"));
   assert.ok(opNames.includes("op_host_content_items_read_v1"));
   assert.ok(opNames.includes("op_host_content_document_revise_v1"));
@@ -1607,6 +1608,7 @@ test("report reduction and immutable read are exposed as separate scoped host to
         "report_get",
         "report_preview",
         "report_reduce",
+        "measurement_correction_save",
         "knowledge_import_url",
         "serp_create",
         "serp_read",
@@ -1938,7 +1940,13 @@ test("measurement_report follow-ups keep recommendation selectors out of report_
   }
 });
 
-test("report fact-checks distinguish namesakes in the selected answer and saved corrections from current evidence", async () => {
+test("report fact-checks distinguish namesakes and stay read-only when drafting", () =>
+  checkReportClaim(false));
+
+test("an explicit correction save uses the original mention index and current public source", () =>
+  checkReportClaim(true));
+
+async function checkReportClaim(save) {
   const anchor = {
     report_id: "00000000-0000-4000-8000-000000000041",
     question_target_id: "00000000-0000-4000-8000-000000000042",
@@ -1984,12 +1992,32 @@ test("report fact-checks distinguish namesakes in the selected answer and saved 
       created_at: "2026-10-09T00:00:00Z",
     },
   ];
-  const prompt = `请用企业资料核实 AI 对产品「Sample One」的这条描述：${JSON.stringify(quote)}。列出依据、需要补充的资料和建议改写。\n\n[Application measurement resources]\nmeasurement_report: ${JSON.stringify(anchor)}`;
+  const intent = save
+    ? "核实后保存纠错建议。"
+    : "列出依据、需要补充的资料和建议改写。";
+  const prompt = `请用企业资料核实 AI 对产品「Sample One」的这条描述：${JSON.stringify(quote)}。${intent}\n\n[Application measurement resources]\nmeasurement_report: ${JSON.stringify(anchor)}`;
+  const correction = {
+    report_id: anchor.report_id,
+    target_id: anchor.question_target_id,
+    mention_index: 1,
+    ...manualReference,
+    source_quote: "Sample One: two years.",
+    suggestion: "Sample One has a two-year warranty.",
+  };
+  const receipt = {
+    ...savedCorrections[0],
+    ...manualReference,
+    id: "b".repeat(64),
+    source_quote: correction.source_quote,
+    suggestion: correction.suggestion,
+    created_at: "2026-10-10T00:00:00Z",
+  };
   const steps = [
     ["report_get", { kind: "measurement_period", ...anchor }],
     ["channel_discover", { kind: "public_sources" }],
     ["knowledge_text_read", manualReference],
   ];
+  if (save) steps.push(["measurement_correction_save", correction]);
   const calls = [];
   globalThis.__GEO_AGENT_TEST_HOST__ = {
     async emit() {},
@@ -2012,8 +2040,15 @@ test("report fact-checks distinguish namesakes in the selected answer and saved 
     async knowledgeTextRead(request) {
       calls.push(["knowledge_text_read", request]);
       return {
-        content: { text_basis: "exact", text: "Sample One: two years." },
+        content: {
+          text_basis: "exact",
+          text: `Warranty: ${correction.source_quote}`,
+        },
       };
+    },
+    async measurementCorrectionSave(request) {
+      calls.push(["measurement_correction_save", request]);
+      return receipt;
     },
     async modelComplete({ messages, tools }) {
       const rules = messages[0].content;
@@ -2047,11 +2082,31 @@ test("report fact-checks distinguish namesakes in the selected answer and saved 
         assert.match(rules, /stop and ask.*never substitute another answer/u);
         assert.match(
           rules,
-          /Only after that match.*channel_discover \(kind public_sources\).*knowledge_text_read.*source_id and source_version_id/u,
+          /only for a supported discrepancy.*check or draft alone stays read-only/u,
         );
         assert.match(
           rules,
-          /only for a supported discrepancy.*Never write, publish or remeasure/u,
+          /explicitly asks to save or record.*after verifying the discrepancy call measurement_correction_save/u,
+        );
+        const tool = tools.find(
+          (entry) => entry.function.name === "measurement_correction_save",
+        ).function;
+        assert.match(
+          tool.description,
+          /report_get.*verbatim.*knowledge_text_read/u,
+        );
+        const schema = tool.parameters;
+        assert.equal(schema.additionalProperties, false);
+        assert.deepEqual(
+          new Set(schema.required),
+          new Set(Object.keys(correction)),
+        );
+        const index = schema.properties.mention_index;
+        assert.equal(index.type, "integer");
+        assert.equal(index.minimum, 0);
+        assert.match(
+          index.description,
+          /original, unfiltered mentions\.items/u,
         );
       } else if (calls.length === 1) {
         const report = JSON.parse(messages.at(-1).content);
@@ -2064,11 +2119,16 @@ test("report fact-checks distinguish namesakes in the selected answer and saved 
           source.source_version_id,
           manualReference.source_version_id,
         );
+      } else if (calls.length === 3) {
+        assert.match(messages.at(-1).content, /Sample One: two years/u);
       }
       const step = steps[calls.length];
       if (!step) {
-        assert.match(messages.at(-1).content, /Sample One: two years/u);
-        return finalModelAnswer("Draft: Sample One has a two-year warranty.");
+        if (save)
+          assert.deepEqual(JSON.parse(messages.at(-1).content), receipt);
+        return finalModelAnswer(
+          `${save ? "Saved" : "Draft"}: ${correction.suggestion}`,
+        );
       }
       return {
         ...finalModelAnswer(""),
@@ -2087,10 +2147,23 @@ test("report fact-checks distinguish namesakes in the selected answer and saved 
     const { main } = await import(`${bundlePath.href}?factCheck=${Date.now()}`);
     await main({ ...historyTurn, prompt });
     assert.deepEqual(calls, steps);
+    const writes = calls.filter(
+      ([name]) => name === "measurement_correction_save",
+    );
+    assert.equal(writes.length, save ? 1 : 0);
+    if (save) {
+      const saved = writes[0][1];
+      assert.equal(saved.source_version_id, calls[2][1].source_version_id);
+      assert.equal(saved.source_quote, "Sample One: two years.");
+      const answer = samples.find((item) => item.target_id === saved.target_id);
+      const mention = answer.mentions.items[saved.mention_index];
+      assert.equal(mention.kind, "product");
+      assert.equal(mention.description_quote, quote);
+    }
   } finally {
     delete globalThis.__GEO_AGENT_TEST_HOST__;
   }
-});
+}
 
 test("cycle-free reports use existing tools and the exact preview window", async () => {
   const reportId = "00000000-0000-4000-8000-000000000042";
@@ -2551,6 +2624,7 @@ test("attachment-only turn imports bound items, reads its exact source version, 
         "report_get",
         "report_preview",
         "report_reduce",
+        "measurement_correction_save",
         "knowledge_import_url",
         "serp_create",
         "serp_read",

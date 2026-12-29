@@ -53,13 +53,26 @@ pub(crate) async fn save(
     async {
         require_project_writer(&auth)?;
         let scope = channel_jobs::scope(&state, &auth.scope, id).await?;
-        let report = state
+        state.save_correction(&scope, request).await
+    }
+    .await
+    .map(Json)
+    .map_err(|error| api_error(error, context.request_id))
+}
+
+impl AppState {
+    pub(crate) async fn save_correction(
+        &self,
+        scope: &TenantScope,
+        request: CorrectionRequest,
+    ) -> Result<MeasurementCorrection, AppError> {
+        let report = self
             .report_repository
-            .get_measurement_period(&scope, request.report_id)
+            .get_measurement_period(scope, request.report_id)
             .await?;
-        let knowledge = &state.knowledge_repository;
+        let knowledge = &self.knowledge_repository;
         let source = knowledge
-            .get_source(&scope, request.source_id)
+            .get_source(scope, request.source_id)
             .await?
             .filter(|s| {
                 s.state == SourceState::Active
@@ -68,16 +81,12 @@ pub(crate) async fn save(
             })
             .ok_or_else(|| AppError::not_found("current public source not found"))?;
         let content = knowledge
-            .get_source_version_content(&scope, request.source_id, request.source_version_id)
+            .get_source_version_content(scope, request.source_id, request.source_version_id)
             .await?
             .ok_or_else(|| AppError::not_found("source text not found"))?;
         let task = request.resolve(&report, source.name, &content.text)?;
-        state
-            .report_repository
-            .save_measurement_correction(&scope, task)
+        self.report_repository
+            .save_measurement_correction(scope, task)
             .await
     }
-    .await
-    .map(Json)
-    .map_err(|error| api_error(error, context.request_id))
 }

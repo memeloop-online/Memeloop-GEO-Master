@@ -678,37 +678,15 @@ fn error_code_for_host_op(code: HostOpErrorCode) -> ErrorCode {
 pub struct RepositoryHostOps {
     knowledge: Arc<dyn KnowledgeRepository>,
     model_provider: Option<SharedModelProvider>,
-    report_service: Option<Arc<dyn ReportService>>,
+    report_state: Option<AppState>,
     channel_service: Option<Arc<dyn ChannelToolService>>,
     question_service: Option<Arc<dyn QuestionToolService>>,
     content_state: Option<AppState>,
     serp_state: Option<AppState>,
 }
 
-#[async_trait]
-trait ReportService: Send + Sync {
-    async fn get(
-        &self,
-        scope: &TenantScope,
-        request: ReportGetRequest,
-    ) -> Result<ReportResult, AppError>;
-    async fn preview(
-        &self,
-        scope: &TenantScope,
-        request: ReportPreviewRequest,
-        now: DateTime<Utc>,
-    ) -> Result<ReportPreviewResult, AppError>;
-    async fn reduce(
-        &self,
-        scope: &TenantScope,
-        request: ReportReduceRequest,
-        now: DateTime<Utc>,
-    ) -> Result<ReportResult, AppError>;
-}
-
-#[async_trait]
-impl ReportService for AppState {
-    async fn get(
+impl AppState {
+    async fn get_agent_report(
         &self,
         scope: &TenantScope,
         request: ReportGetRequest,
@@ -781,7 +759,7 @@ impl ReportService for AppState {
         }
     }
 
-    async fn preview(
+    async fn preview_agent_report(
         &self,
         scope: &TenantScope,
         request: ReportPreviewRequest,
@@ -819,7 +797,7 @@ impl ReportService for AppState {
             .map(|preview| ReportPreviewResult::Cycle(Box::new(preview)))
     }
 
-    async fn reduce(
+    async fn reduce_agent_report(
         &self,
         scope: &TenantScope,
         request: ReportReduceRequest,
@@ -871,7 +849,7 @@ impl RepositoryHostOps {
         Self {
             knowledge,
             model_provider: None,
-            report_service: None,
+            report_state: None,
             channel_service: None,
             question_service: None,
             content_state: None,
@@ -889,8 +867,14 @@ impl RepositoryHostOps {
     /// Grants report reads/reduction through the same scoped API service as
     /// HTTP. A runtime without this adapter returns `capability_missing`.
     pub fn with_report_state(mut self, state: AppState) -> Self {
-        self.report_service = Some(Arc::new(state));
+        self.report_state = Some(state);
         self
+    }
+
+    fn reports(&self, op: HostOp) -> Result<&AppState, HostOpError> {
+        self.report_state
+            .as_ref()
+            .ok_or_else(|| HostOpError::capability_missing(op, "report service is not configured"))
     }
 
     /// Attaches project-scoped channel discovery, planning, frozen reads and
@@ -2066,11 +2050,8 @@ impl HostOps for RepositoryHostOps {
         scope: &TenantScope,
         request: ReportGetRequest,
     ) -> Result<ReportResult, HostOpError> {
-        let service = self.report_service.as_ref().ok_or_else(|| {
-            HostOpError::capability_missing(HostOp::ReportGet, "report service is not configured")
-        })?;
-        service
-            .get(scope, request)
+        self.reports(HostOp::ReportGet)?
+            .get_agent_report(scope, request)
             .await
             .map_err(|error| worker_error(HostOp::ReportGet, error))
     }
@@ -2080,14 +2061,8 @@ impl HostOps for RepositoryHostOps {
         scope: &TenantScope,
         request: ReportPreviewRequest,
     ) -> Result<ReportPreviewResult, HostOpError> {
-        let service = self.report_service.as_ref().ok_or_else(|| {
-            HostOpError::capability_missing(
-                HostOp::ReportPreview,
-                "report service is not configured",
-            )
-        })?;
-        service
-            .preview(scope, request, Utc::now())
+        self.reports(HostOp::ReportPreview)?
+            .preview_agent_report(scope, request, Utc::now())
             .await
             .map_err(|error| worker_error(HostOp::ReportPreview, error))
     }
@@ -2097,16 +2072,22 @@ impl HostOps for RepositoryHostOps {
         scope: &TenantScope,
         request: ReportReduceRequest,
     ) -> Result<ReportResult, HostOpError> {
-        let service = self.report_service.as_ref().ok_or_else(|| {
-            HostOpError::capability_missing(
-                HostOp::ReportReduce,
-                "report service is not configured",
-            )
-        })?;
-        service
-            .reduce(scope, request, Utc::now())
+        self.reports(HostOp::ReportReduce)?
+            .reduce_agent_report(scope, request, Utc::now())
             .await
             .map_err(|error| worker_error(HostOp::ReportReduce, error))
+    }
+
+    async fn measurement_correction_save(
+        &self,
+        scope: &TenantScope,
+        request: geo_domain::CorrectionRequest,
+    ) -> Result<geo_domain::MeasurementCorrection, HostOpError> {
+        let op = HostOp::MeasurementCorrectionSave;
+        self.reports(op)?
+            .save_correction(scope, request)
+            .await
+            .map_err(|error| worker_error(op, error))
     }
 
     async fn knowledge_import_attachments(

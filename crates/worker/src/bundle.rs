@@ -66,7 +66,7 @@ pub const MAIN_MODULE: &str = "memeloop://bundle/geo-loop.js";
 /// are parsed once, so call sites never see a raw JSON string, and every
 /// failure is the structured `GeoHostOpError` the Rust side produced.
 pub const HOST_OPS_JS: &str = r#"
-export const HOST_OPS_VERSION = "geo.hostops.v26";
+export const HOST_OPS_VERSION = "geo.hostops.v27";
 
 const OPS = {
   modelComplete: "op_host_model_complete_v1",
@@ -80,6 +80,7 @@ const OPS = {
   reportGet: "op_host_report_get_v1",
   reportPreview: "op_host_report_preview_v1",
   reportReduce: "op_host_report_reduce_v1",
+  measurementCorrectionSave: "op_host_measurement_correction_save_v1",
   channelDiscover: "op_host_channel_discover_v1",
   channelPlan: "op_host_channel_plan_v1",
   questionDiscover: "op_host_question_discover_v1",
@@ -145,6 +146,7 @@ export const hostOps = {
   reportGet: (request) => callOp(OPS.reportGet, request),
   reportPreview: (request) => callOp(OPS.reportPreview, request),
   reportReduce: (request) => callOp(OPS.reportReduce, request),
+  measurementCorrectionSave: (request) => callOp(OPS.measurementCorrectionSave, request),
   channelDiscover: (request) => callOp(OPS.channelDiscover, request),
   channelPlan: (request) => callOp(OPS.channelPlan, request),
   questionDiscover: (request) => callOp(OPS.questionDiscover, request),
