@@ -142,6 +142,7 @@ async function check(browser, width) {
   });
   const posts = [];
   const errors = [];
+  const assets = [];
   let message;
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/*", (route) => {
@@ -152,6 +153,7 @@ async function check(browser, width) {
       return route.abort();
     }
     const path = url.pathname;
+    if (path.startsWith("/assets/")) assets.push(path);
     if (request.method() === "GET" && !path.startsWith("/api/"))
       return route.fulfill({
         path: join(dist, request.isNavigationRequest() ? "index.html" : path),
@@ -171,6 +173,20 @@ async function check(browser, width) {
     return route.fulfill({ status: 201, json: writes[key] });
   });
 
+  await page.goto(`${workspace}/measurement?tab=records`);
+  await page.getByText("还没有独立测量计划。", { exact: true }).waitFor();
+  assert.ok(assets.length > 0);
+  assert.deepEqual(
+    assets.filter((path) =>
+      /\/(ChannelJobsPage|QuestionSetRecommendationTrend|MeasurementPeriodReportPanel)-/.test(
+        path,
+      ),
+    ),
+    [],
+  );
+  console.log(
+    `Empty measurement history: ${assets.length} assets at ${width}px`,
+  );
   await page.goto(`${workspace}/reports`);
   await page.getByRole("button", { name: "核实这条描述" }).click();
   await page.waitForFunction(() => document.querySelector("textarea")?.value);
