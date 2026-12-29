@@ -549,11 +549,11 @@ jobs:
         run: cargo fetch --locked
 
       - name: Upload dependency archives for offline local development
-        if: steps.native-scope.outputs.required == 'true'
+        if: github.event_name == 'workflow_dispatch' && steps.native-scope.outputs.required == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: cargo-registry-windows-${{ github.sha }}
-          retention-days: ${{ github.event_name == 'pull_request' && 1 || 7 }}
+          retention-days: 3
           include-hidden-files: true
           if-no-files-found: error
           path: |
