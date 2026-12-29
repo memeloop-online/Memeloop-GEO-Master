@@ -3659,10 +3659,10 @@ pub struct MeasurementPeriodPreviewProjection {
 }
 
 fn report_sample_allowed(sample: &geo_domain::MeasurementPeriodSample) -> bool {
-    sample
-        .question_binding
-        .as_ref()
-        .is_some_and(|binding| binding.purpose == geo_domain::QuestionPurpose::Optimization)
+    geo_domain::question_visible_to_agent(
+        sample.question_binding.as_ref(),
+        &sample.conditions.question_set_version,
+    )
 }
 
 fn report_projection_safe(

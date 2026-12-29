@@ -272,6 +272,7 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
     let samples = [
         (Some(QuestionPurpose::Optimization), "allowed"),
         (Some(QuestionPurpose::Optimization), "allowed_other_model"),
+        (None, "allowed_adhoc"),
         (Some(QuestionPurpose::Optimization), "other_topic"),
         (Some(QuestionPurpose::FrozenEvaluation), "heldout_canary"),
         (None, "unclassified_canary"),
@@ -297,7 +298,11 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
                 surface: "consumer_web".into(),
                 search_mode: "web_search".into(),
                 protocol_version: "v1".into(),
-                question_set_version: "synthetic.v1".into(),
+                question_set_version: match canary {
+                    "allowed_adhoc" | "heldout_canary" => geo_domain::AD_HOC_QUESTION_VERSION,
+                    _ => "synthetic.v1",
+                }
+                .into(),
                 market: "generic".into(),
                 language: "en".into(),
                 sample_ordinal: 0,
@@ -373,6 +378,7 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
         let text = serde_json::to_string(&result).unwrap();
         assert!(text.contains("allowed_answer"));
         assert!(text.contains("allowed_other_model_answer"));
+        assert!(text.contains("allowed_adhoc_answer"));
         assert!(!text.contains("heldout_canary"));
         assert!(!text.contains("unclassified_canary"));
         assert!(!text.contains("search_heldout_canary"));
@@ -399,10 +405,8 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
             panic!("selected measurement report required")
         };
         let selection = projection.question_selection.as_ref().unwrap();
-        let allowed = anchor
-            .question_binding
-            .as_ref()
-            .is_some_and(|binding| binding.purpose == QuestionPurpose::Optimization);
+        let allowed = anchor.conditions.model.starts_with("allowed")
+            || anchor.conditions.model == "other_topic";
         let selected = stored
             .samples
             .iter()
@@ -410,7 +414,10 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
             .count();
         assert_eq!(selection.question_target_id, anchor.target_id);
         assert_eq!(selection.selected_sample_count, selected);
-        assert_eq!(selection.excluded_sample_count, 5 - selected);
+        assert_eq!(
+            selection.excluded_sample_count,
+            stored.samples.len() - selected
+        );
         assert_eq!(selection.coverage.planned, selected as u64);
         assert_eq!(projection.report.coverage, stored.coverage);
         assert_eq!(projection.report.input_hash, stored.input_hash);
@@ -446,6 +453,7 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
             assert!(!text.contains("allowed_other_model_answer"));
         }
         if anchor.conditions.question == "Synthetic question" {
+            assert!(text.contains("allowed_adhoc_answer"));
             assert!(!text.contains("other_topic_answer"));
         }
     }
@@ -481,6 +489,7 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
     );
     let projection = geo_worker::MeasurementPeriodPreviewProjection::from(preview);
     let text = serde_json::to_string(&projection).unwrap();
+    assert!(text.contains("allowed_adhoc_answer"));
     assert!(!text.contains("heldout_canary"));
     assert!(!text.contains("unclassified_canary"));
     assert!(!text.contains("search_heldout_canary"));

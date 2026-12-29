@@ -185,6 +185,16 @@ pub struct FrozenQuestionBinding {
     pub split_policy_version: String,
 }
 
+pub const AD_HOC_QUESTION_VERSION: &str = "ad_hoc.v1";
+
+/// The workbench can discuss routine questions and explicitly ad hoc measurements.
+pub fn question_visible_to_agent(binding: Option<&FrozenQuestionBinding>, version: &str) -> bool {
+    match binding {
+        Some(binding) => binding.purpose == QuestionPurpose::Optimization,
+        None => version == AD_HOC_QUESTION_VERSION,
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ResolvedQuestion {

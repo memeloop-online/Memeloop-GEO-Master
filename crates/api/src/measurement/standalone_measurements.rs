@@ -5,9 +5,10 @@ use axum::{
 };
 use chrono::Utc;
 use geo_domain::{
-    AppError, ChannelTarget, ChannelTargetInput, MeasurementReportConditions,
-    ObservationAnalysisOutcome, ProjectId, ProjectStatus, QuestionPurpose,
-    StandaloneMeasurementPlan, TenantScope, effective_observation, sha256_hex,
+    AD_HOC_QUESTION_VERSION, AppError, ChannelTarget, ChannelTargetInput,
+    MeasurementReportConditions, ObservationAnalysisOutcome, ProjectId, ProjectStatus,
+    StandaloneMeasurementPlan, TenantScope, effective_observation, question_visible_to_agent,
+    sha256_hex,
 };
 use geo_worker::{
     MeasurementModelOption, MeasurementOptionsRequest, MeasurementOptionsResult,
@@ -218,7 +219,7 @@ pub async fn create_agent_plan(
                 surface: "consumer_web".into(),
                 search_mode: "web_search".into(),
                 protocol_version: "v1".into(),
-                question_set_version: "ad_hoc.v1".into(),
+                question_set_version: AD_HOC_QUESTION_VERSION.into(),
                 question: request.question,
                 market: "CN".into(),
                 language: "zh-CN".into(),
@@ -314,10 +315,7 @@ pub async fn read_agent_plan(
         matches!(
             input,
             ChannelTargetInput::Measure { question_binding, question_set_version, .. }
-                if question_binding.as_ref().map_or(
-                    question_set_version == "ad_hoc.v1",
-                    |binding| binding.purpose == QuestionPurpose::Optimization,
-                )
+                if question_visible_to_agent(question_binding.as_ref(), question_set_version)
         )
     };
     let eligible_views = views

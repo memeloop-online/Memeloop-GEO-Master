@@ -4,7 +4,7 @@ const translations = {
   "zh-CN": {
     analysisScopeError:
       "已保存的报告中未找到所选问题。请刷新报告后重新选择问题。",
-    analysisPurposeLimitation: "优化建议仅使用问题集中的优化题。",
+    analysisPurposeLimitation: "选择临时问题或优化题，查看改进建议。",
     analyzeReport: "用 AI 分析这份报告",
     reportDetails: "报告详情",
     allRecommendedEntities: "全部推荐对象（{{count}}）",
@@ -115,7 +115,7 @@ const translations = {
     analysisScopeError:
       "The selected question was not found in the saved report. Refresh the report and select the question again.",
     analysisPurposeLimitation:
-      "Advice uses only questions marked for optimization in a question set.",
+      "Choose an ad hoc or optimization question for suggestions.",
     analyzeReport: "Analyze this report with AI",
     reportDetails: "Report details",
     allRecommendedEntities: "All recommended entities ({{count}})",

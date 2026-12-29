@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth/AuthProvider";
 import {
+  canDiscussSample,
   getMeasurementReport,
   getMeasurementReportPreview,
   listMeasurementReports,
@@ -233,9 +234,7 @@ export function MeasurementPeriodReportPanel({
   const questionTargetId = activeQuestion
     ? visibleSamples[0]?.target_id
     : undefined;
-  const hasOptimizationSamples = visibleSamples.some(
-    (sample) => sample.question_binding?.purpose === "optimization",
-  );
+  const hasOptimizationSamples = visibleSamples.some(canDiscussSample);
   const measuredQuestion = useMeasuredQuestions(
     tenantId,
     projectId,
