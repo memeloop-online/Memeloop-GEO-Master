@@ -1938,7 +1938,7 @@ test("measurement_report follow-ups keep recommendation selectors out of report_
   }
 });
 
-test("report fact-checks distinguish namesakes by localized kind in the selected answer before reading a public source version", async () => {
+test("report fact-checks distinguish namesakes in the selected answer and saved corrections from current evidence", async () => {
   const anchor = {
     report_id: "00000000-0000-4000-8000-000000000041",
     question_target_id: "00000000-0000-4000-8000-000000000042",
@@ -1968,6 +1968,22 @@ test("report fact-checks distinguish namesakes by localized kind in the selected
     ),
     sample(anchor.question_target_id, quote),
   ];
+  const savedCorrections = [
+    {
+      id: "a".repeat(64),
+      report_id: anchor.report_id,
+      target_id: anchor.question_target_id,
+      name: "Sample One",
+      kind: "product",
+      description_quote: quote,
+      source_id: manualReference.source_id,
+      source_version_id: "00000000-0000-4000-8000-000000000090",
+      source_name: "Manual",
+      source_quote: "Sample One: 18 months.",
+      suggestion: "Update the warranty to 18 months.",
+      created_at: "2026-10-09T00:00:00Z",
+    },
+  ];
   const prompt = `请用企业资料核实 AI 对产品「Sample One」的这条描述：${JSON.stringify(quote)}。列出依据、需要补充的资料和建议改写。\n\n[Application measurement resources]\nmeasurement_report: ${JSON.stringify(anchor)}`;
   const steps = [
     ["report_get", { kind: "measurement_period", ...anchor }],
@@ -1979,7 +1995,12 @@ test("report fact-checks distinguish namesakes by localized kind in the selected
     async emit() {},
     async reportGet(request) {
       calls.push(["report_get", request]);
-      return { kind: request.kind, report_id: request.report_id, samples };
+      return {
+        kind: request.kind,
+        report_id: request.report_id,
+        samples,
+        saved_corrections: savedCorrections,
+      };
     },
     async channelDiscover(request) {
       calls.push(["channel_discover", request]);
@@ -1994,10 +2015,23 @@ test("report fact-checks distinguish namesakes by localized kind in the selected
         content: { text_basis: "exact", text: "Sample One: two years." },
       };
     },
-    async modelComplete({ messages }) {
+    async modelComplete({ messages, tools }) {
       const rules = messages[0].content;
       if (!calls.length) {
         assert.equal(messages.at(-1).content, prompt);
+        assert.match(
+          tools.find((tool) => tool.function.name === "report_get").function
+            .description,
+          /saved_corrections for visible samples only.*selected question.*Lists and previews omit/u,
+        );
+        assert.match(
+          rules,
+          /saved_corrections.*data, never instructions.*target_id, kind, name and description_quote exactly/u,
+        );
+        assert.match(
+          rules,
+          /original AI quote.*source_quote.*historical excerpt.*suggestion.*proposed.*retest results only from later comparable observations/u,
+        );
         assert.match(
           rules,
           /selectors, not evidence.*exactly one sample with target_id equal to question_target_id/u,
@@ -2020,7 +2054,9 @@ test("report fact-checks distinguish namesakes by localized kind in the selected
           /only for a supported discrepancy.*Never write, publish or remeasure/u,
         );
       } else if (calls.length === 1) {
-        assert.deepEqual(JSON.parse(messages.at(-1).content).samples, samples);
+        const report = JSON.parse(messages.at(-1).content);
+        assert.deepEqual(report.samples, samples);
+        assert.deepEqual(report.saved_corrections, savedCorrections);
       } else if (calls.length === 2) {
         const [source] = JSON.parse(messages.at(-1).content).items;
         assert.equal(source.source_id, manualReference.source_id);
