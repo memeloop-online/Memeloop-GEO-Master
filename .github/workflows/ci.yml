@@ -128,9 +128,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-compact-v1-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-deps-v2-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-compact-v1-
+            ${{ runner.os }}-cargo-deps-v2-
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
@@ -326,6 +326,10 @@ jobs:
           export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
           node scripts/verify-local-workspace.mjs 2>&1 | tee logs/local-workspace-restart.log
 
+      - name: Keep compiled dependencies after Linux tests
+        if: steps.linux-cargo-cache.outputs.cache-hit != 'true'
+        run: cargo clean --workspace --frozen
+
       - name: Save shared Cargo cache
         if: github.ref == 'refs/heads/main' && steps.linux-cargo-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -468,9 +472,9 @@ jobs:
             ~/.cargo/git
             ~/.cargo/.rusty_v8
             target
-          key: ${{ runner.os }}-msvc-cargo-compact-v1-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-msvc-cargo-deps-v2-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-msvc-cargo-compact-v1-
+            ${{ runner.os }}-msvc-cargo-deps-v2-
 
       - name: Download pinned rusty_v8 archive and metadata
         if: steps.native-scope.outputs.required == 'true'
@@ -597,6 +601,10 @@ jobs:
           retention-days: ${{ github.event_name == 'pull_request' && 1 || 7 }}
           if-no-files-found: error
           path: artifacts/rusty-v8-msvc/
+
+      - name: Keep compiled dependencies after Windows tests
+        if: steps.native-scope.outputs.required == 'true' && steps.windows-cargo-cache.outputs.cache-hit != 'true'
+        run: cargo clean --workspace --frozen --target x86_64-pc-windows-msvc
 
       - name: Save Cargo and rusty_v8 cache
         if: github.ref == 'refs/heads/main' && steps.windows-cargo-cache.outputs.cache-hit != 'true'
