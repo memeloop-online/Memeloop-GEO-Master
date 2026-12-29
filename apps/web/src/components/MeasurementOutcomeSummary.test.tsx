@@ -22,9 +22,14 @@ import { MeasurementOutcomeSummary } from "./MeasurementOutcomeSummary";
 import { matchSourceChannel } from "./SourceChannelStatus";
 import i18n from "../i18n";
 
+let role: "member" | "viewer";
 vi.mock("../auth/AuthProvider", () => ({
   useAuth: () => ({
-    session: { user: { id: "user" }, operator: { id: "operator" } },
+    session: {
+      user: { id: "user" },
+      operator: { id: "operator" },
+      memberships: [{ tenant_id: "tenant", role }],
+    },
   }),
 }));
 
@@ -208,10 +213,11 @@ function setup({
       </QueryClientProvider>
     </FluentProvider>,
   );
-  return { getTarget, list, client };
+  return { getTarget, list, client, plan };
 }
 
 beforeEach(async () => {
+  role = "member";
   focusTargets = [];
   vi.spyOn(channels, "getSourceChannels").mockResolvedValue([]);
   vi.spyOn(questions, "getQuestionSetVersion").mockRejectedValue(
@@ -273,6 +279,262 @@ it("shows the source list immediately when a chat answer has only citations", as
 });
 
 describe("same-measurement outcome summary", () => {
+  it.each([
+    { bound: false, action: "按原题复测", link: "查看复测记录" },
+    { bound: true, action: "Retest this question", link: "Open retest record" },
+  ])(
+    "retests only the second answer once via $action",
+    async ({ bound, action, link }) => {
+      if (bound) await i18n.changeLanguage("en");
+      const reference = {
+        question_set_id: "set",
+        question_set_version_id: "original-version",
+        question_id: "question",
+        question_revision_id: "original-revision",
+      };
+      const common = {
+        account_id: "second-account",
+        provider: "Second AI",
+        model: "second-model",
+        surface: "consumer_web",
+        search_mode: "web_search",
+        protocol_version: "sample-protocol",
+        sample_ordinal: 7,
+      };
+      const question = {
+        question: "Which purifier suits a larger room?",
+        market: "GB",
+        language: "en",
+        question_set_version: bound ? "saved-version" : "ad_hoc.v1",
+      };
+      const second: jobs.ChannelTarget = {
+        target_id: "second",
+        input: {
+          kind: "measure",
+          ...common,
+          ...question,
+          scheduled_at: attempt.claimed_at,
+          question_binding: bound
+            ? { purpose: "optimization", split_policy_version: "v1", reference }
+            : undefined,
+        },
+      };
+      const next = { ...second, target_id: "new-target" };
+      let resolveOptions!: (value: jobs.MeasurementOptions) => void;
+      const options = vi.spyOn(jobs, "getMeasurementOptions").mockReturnValue(
+        new Promise<jobs.MeasurementOptions>((resolve) => {
+          resolveOptions = resolve;
+        }),
+      );
+      const ask = vi.fn();
+      const { getTarget, list, plan } = setup({
+        targets: [target, second],
+        inChat: bound,
+        onSelectSource: ask,
+      });
+      const create = vi.spyOn(jobs, "createMeasurementPlan").mockResolvedValue({
+        ...plan,
+        plan_id: "new-plan",
+        targets: [next],
+      });
+      const row = within(
+        screen.getByRole("region", { name: question.question }),
+      );
+      const button = await row.findByRole("button", { name: action });
+      expect(options).not.toHaveBeenCalled();
+      const started = Date.now();
+      fireEvent.click(button);
+      fireEvent.click(button);
+      await waitFor(() =>
+        expect(options).toHaveBeenCalledWith(
+          "tenant",
+          "project",
+          common.account_id,
+        ),
+      );
+      expect(create).not.toHaveBeenCalled();
+      getTarget.mockResolvedValueOnce({
+        target: next,
+        attempts: [{ ...attempt, target_id: next.target_id }],
+      });
+      const revision = analysis(
+        [{ ...item, name: "Retest pick" }],
+        item.citation_urls,
+        "new-revision",
+      );
+      revision.request.target_id = next.target_id;
+      list.mockResolvedValueOnce(page([revision]));
+      resolveOptions({
+        selected_model: "default",
+        models: [
+          { id: "default", label: "Default" },
+          { id: common.model, label: "Original model" },
+        ],
+      });
+      const record = await screen.findByRole("link", { name: link });
+      const url = new URL(record.getAttribute("href")!, "https://example.test");
+      expect(url.pathname).toBe("/app/tenant/project/measurement");
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        tab: "records",
+        record: "new-plan",
+        ...(bound
+          ? { set: "set", version: "original-version" }
+          : { folder: "temporary" }),
+      });
+      expect(
+        await screen.findByRole("article", { name: "Retest pick" }),
+      ).toBeVisible();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: i18n.t("measurementPlanChat:askAbout", {
+            host: "example.test",
+          }),
+        }),
+      );
+      expect(ask).toHaveBeenCalledWith({
+        host: "example.test",
+        reference: {
+          plan_id: "new-plan",
+          target_id: "new-target",
+          revision_id: "new-revision",
+          citation_index: 0,
+        },
+      });
+      expect(getTarget).toHaveBeenCalledWith(
+        "tenant",
+        "project",
+        next.target_id,
+      );
+      expect(options).toHaveBeenCalledOnce();
+      expect(create).toHaveBeenCalledOnce();
+      const [tenant, project, payload] = create.mock.calls[0];
+      expect([tenant, project]).toEqual(["tenant", "project"]);
+      expect(payload.idempotency_key).toMatch(/\S/);
+      const conditions = { ...common, scheduled_at: expect.any(String) };
+      expect(payload.measurements).toEqual(
+        bound ? [] : [{ ...conditions, ...question }],
+      );
+      expect(payload.bound_measurements ?? []).toEqual(
+        bound ? [{ ...conditions, question: reference }] : [],
+      );
+      const [submitted] = [
+        ...payload.measurements,
+        ...(payload.bound_measurements ?? []),
+      ];
+      expect(Date.parse(submitted.scheduled_at)).toBeGreaterThanOrEqual(
+        started,
+      );
+      expect(Date.parse(submitted.scheduled_at)).toBeLessThanOrEqual(
+        Date.now(),
+      );
+    },
+  );
+
+  it("never substitutes the default model when the original is unavailable", async () => {
+    const options = vi.spyOn(jobs, "getMeasurementOptions").mockResolvedValue({
+      models: [{ id: "other", label: "Other" }],
+      selected_model: "other",
+    });
+    const create = vi
+      .spyOn(jobs, "createMeasurementPlan")
+      .mockRejectedValue(new Error("Unexpected retest"));
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "按原题复测" }));
+    expect(
+      await screen.findByText(
+        i18n.t("measurementOutcome:modelUnavailable", {
+          model: "Sample model",
+        }),
+      ),
+    ).toBeVisible();
+    expect(options).toHaveBeenCalledOnce();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("reuses the submitted retest after a lost response and leaves the draft intact", async () => {
+    const options = vi.spyOn(jobs, "getMeasurementOptions").mockResolvedValue({
+      models: [{ id: "Sample model", label: "Sample" }],
+      selected_model: null,
+    });
+    const { client, plan } = setup();
+    const draft = [
+      "measurement-draft",
+      "user",
+      "operator",
+      "tenant",
+      "project",
+    ];
+    client.setQueryData(draft, { question: "An unrelated draft" });
+    const create = vi
+      .spyOn(jobs, "createMeasurementPlan")
+      .mockRejectedValueOnce(new Error("Lost response"))
+      .mockResolvedValueOnce({
+        ...plan,
+        plan_id: "recovered-plan",
+        targets: [{ ...target, target_id: "recovered-target" }],
+      });
+    const button = await screen.findByRole("button", { name: "按原题复测" });
+    fireEvent.click(button);
+    expect(await screen.findByRole("alert")).toBeVisible();
+    fireEvent.click(button);
+    await screen.findByRole("link", { name: "查看复测记录" });
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(create.mock.calls[0]).toEqual(create.mock.calls[1]);
+    expect(options).toHaveBeenCalledOnce();
+    expect(client.getQueryData(draft)).toEqual({
+      question: "An unrelated draft",
+    });
+  });
+
+  it.each([
+    [
+      [{ ...item, rank: 2 }],
+      [{ ...item, rank: 1 }],
+      "上次推荐第 2 位 → 推荐第 1 位",
+    ],
+    [[item], [], "上次已推荐 → 未上榜"],
+    [[], null, "上次未上榜 → 待确认"],
+    [null, [{ ...item, rank: 3 }], "上次待确认 → 推荐第 3 位"],
+  ] as const)(
+    "compares only explicit ranks: %s, %s",
+    async (before, after, expected) => {
+      focusTargets = [
+        { name: "Tracked", kind: "product", aliases: [item.name] },
+      ];
+      const { plan, list } = setup({
+        revisions: [analysis(before && [...before])],
+      });
+      vi.spyOn(jobs, "getMeasurementOptions").mockResolvedValue({
+        models: [{ id: "Sample model", label: "Sample" }],
+        selected_model: null,
+      });
+      vi.spyOn(jobs, "createMeasurementPlan").mockResolvedValueOnce({
+        ...plan,
+        plan_id: "second-plan",
+        targets: [{ ...target, target_id: "second-target" }],
+      });
+      const button = await screen.findByRole("button", { name: "按原题复测" });
+      list.mockResolvedValueOnce(page([analysis(after && [...after])]));
+      fireEvent.click(button);
+      const result = await screen.findByRole("region", { name: "复测结果" });
+      await waitFor(() => expect(result).toHaveTextContent(expected));
+      expect(
+        screen.getAllByRole("heading", {
+          name: "Which purifier is suitable for a small room?",
+        }),
+      ).toHaveLength(1);
+    },
+  );
+
+  it("lets viewers read the answer without a retest action", async () => {
+    role = "viewer";
+    setup();
+    expect(
+      await screen.findByRole("article", { name: item.name }),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "按原题复测" })).toBeNull();
+  });
+
   it("updates queries with the displayed answer and never borrows them from older revisions", async () => {
     await i18n.changeLanguage("en");
     const older = analysis(null, [], "old", ["older query"]);
@@ -468,6 +730,7 @@ describe("same-measurement outcome summary", () => {
       revisions: [],
     });
     expect(await screen.findByText("本次未取得有效结果。")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "按原题复测" })).toBeNull();
     expect(screen.queryByText(/AI 实际检索词/)).toBeNull();
     expect(screen.queryByText(/本次推荐名单中没有/)).not.toBeInTheDocument();
     expect(
@@ -512,6 +775,7 @@ describe("same-measurement outcome summary", () => {
       await screen.findByText("这是一份测试样本，不作为实际推荐结果。"),
     ).toBeVisible();
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "按原题复测" })).toBeNull();
     expect(list).not.toHaveBeenCalled();
   });
 
@@ -761,6 +1025,7 @@ describe("same-measurement outcome summary", () => {
       await screen.findByText("独立评估样本，可查看原文与引用。"),
     ).toBeVisible();
     expect(screen.queryByText(/held-out query/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "按原题复测" })).toBeNull();
     expect(questions.getQuestionSetVersion).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("heading", { name: "本次引用中的内容线索" }),
@@ -1166,6 +1431,7 @@ describe("same-measurement outcome summary", () => {
     });
     const source = await screen.findByRole("region", { name: "example.test" });
     expect(screen.queryByText(/unclassified query/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "按原题复测" })).toBeNull();
     expect(questions.getQuestionSetVersion).not.toHaveBeenCalled();
     expect(within(source).getByRole("link", { name: url })).toBeVisible();
     expect(within(source).queryByText(item.reason!)).not.toBeInTheDocument();

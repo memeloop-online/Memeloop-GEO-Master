@@ -39,6 +39,8 @@ import {
 } from "./answerSources";
 import { MeasurementQuestionSource } from "./MeasurementQuestionSource";
 import { ObservationAnswer } from "./ObservationAnswer";
+import { RetestQuestion } from "./RetestQuestion";
+import { recommendationFrequency } from "./recommendationComparison";
 import { ObservedQueries } from "./ObservedQueries";
 import {
   ChannelStatusLabel,
@@ -347,12 +349,12 @@ function CitationSources({
 }
 
 export type SourceSelection = { host: string; reference: MeasurementSource };
-type AskSource = (
-  host: string,
-  source: Omit<MeasurementSource, "plan_id">,
-) => void;
+type AskSource = (host: string, source: MeasurementSource) => void;
 
 function AttemptSummary({
+  planId,
+  baseline,
+  retest,
   askSource,
   inChat,
   tenantId,
@@ -364,6 +366,9 @@ function AttemptSummary({
   evaluationOnly,
   canSuggestContent,
 }: {
+  planId: string;
+  baseline?: RecommendationItem[] | null;
+  retest?: (items: RecommendationItem[] | null) => ReactNode;
   tenantId: string;
   projectId: string;
   targetId: string;
@@ -498,7 +503,8 @@ function AttemptSummary({
     canSuggestContent ? mentions : null,
     focusTargets,
   );
-  const foldEvidence = inChat && priorities.length > 0;
+  const foldEvidence =
+    (inChat && priorities.length > 0) || baseline !== undefined;
   const Evidence = foldEvidence ? "details" : "div";
   return (
     <div className="measurement-outcome-column">
@@ -508,6 +514,7 @@ function AttemptSummary({
           <Button onClick={() => void history.refetch()}>{t("retry")}</Button>
         </>
       )}
+      {retest?.(items)}
       <p className="measurement-outcome-scope">
         {t("observed", {
           value: new Date(
@@ -552,19 +559,29 @@ function AttemptSummary({
                           : `kind_${focus.kind}`,
                       )}
                     </span>
-                    <strong>
-                      {items === null
-                        ? t("noConclusion")
-                        : matches.length
-                          ? t("recommended")
-                          : t("absent", { name: focus.name })}
-                    </strong>
-                    {matches.length === 1 && (
-                      <span className="measurement-rank">
-                        {matches[0].rank === null
-                          ? t("unranked")
-                          : t("ranked", { rank: matches[0].rank })}
-                      </span>
+                    {baseline !== undefined ? (
+                      <RetestRank
+                        focus={focus}
+                        before={baseline}
+                        after={items}
+                      />
+                    ) : (
+                      <>
+                        <strong>
+                          {items === null
+                            ? t("noConclusion")
+                            : matches.length
+                              ? t("recommended")
+                              : t("absent", { name: focus.name })}
+                        </strong>
+                        {matches.length === 1 && (
+                          <span className="measurement-rank">
+                            {matches[0].rank === null
+                              ? t("unranked")
+                              : t("ranked", { rank: matches[0].rank })}
+                          </span>
+                        )}
+                      </>
                     )}
                   </div>
                   <FocusMentions
@@ -641,6 +658,7 @@ function AttemptSummary({
                           aria-label={planT("askAbout", { host })}
                           onClick={() =>
                             askSource(host, {
+                              plan_id: planId,
                               target_id: targetId,
                               revision_id: primary.request.revision_id,
                               citation_index: example.citationIndex,
@@ -748,7 +766,35 @@ function AttemptSummary({
   );
 }
 
+function RetestRank({
+  focus,
+  before,
+  after,
+}: {
+  focus: MeasurementTarget;
+  before: RecommendationItem[] | null;
+  after: RecommendationItem[] | null;
+}) {
+  const { t } = useTranslation("measurementOutcome");
+  function result(items: RecommendationItem[] | null) {
+    const sample = recommendationFrequency([{ items }], focus);
+    if (!sample.valid) return t("unknownRank");
+    if (!sample.recommended) return t("outsideList");
+    const [rank] = sample.ranks.keys();
+    return rank ? t("ranked", { rank }) : t("recommended");
+  }
+  return (
+    <strong className="measurement-rank">
+      {t("previousResult", { value: result(before) })} →{" "}
+      <span>{result(after)}</span>
+    </strong>
+  );
+}
+
 function TargetSummary({
+  planId,
+  baseline,
+  canRetest = false,
   askSource,
   inChat,
   tenantId,
@@ -757,6 +803,9 @@ function TargetSummary({
   focusTargets,
   active,
 }: {
+  planId: string;
+  baseline?: RecommendationItem[] | null;
+  canRetest?: boolean;
   tenantId: string;
   projectId: string;
   target: ChannelTarget;
@@ -792,39 +841,61 @@ function TargetSummary({
     detail.data?.attempts.filter(
       (attempt) => !requestedAttempt || attempt.attempt_id === requestedAttempt,
     ) ?? [];
+  const canSuggestContent = input.question_binding
+    ? input.question_binding.purpose === "optimization"
+    : input.question_set_version === "ad_hoc.v1";
+  const context = {
+    tenantId,
+    projectId,
+    focusTargets,
+    active,
+    askSource,
+    inChat,
+  };
   return (
-    <section className="measurement-outcome-target" aria-label={input.question}>
-      <h3>{input.question}</h3>
-      <div className="measurement-outcome-conditions">
-        {input.question_binding?.purpose === "optimization" && (
-          <MeasurementQuestionSource
-            tenantId={tenantId}
-            projectId={projectId}
-            binding={input.question_binding}
-            active={active}
-          />
-        )}
-        <strong>{input.provider}</strong>
-        <span>{t("model", { value: input.model })}</span>
-        <span>
-          {t("search", {
-            value:
-              input.search_mode === "web_search"
-                ? measurementT("resultWebSearch")
-                : input.search_mode,
-          })}
-        </span>
-        <span>
-          {t("surface", {
-            value:
-              input.surface === "consumer_web"
-                ? measurementT("resultConsumerWeb")
-                : input.surface,
-          })}
-        </span>
-        <span>{t("market", { value: input.market })}</span>
-        <span>{t("language", { value: input.language })}</span>
-      </div>
+    <section
+      className={
+        baseline === undefined
+          ? "measurement-outcome-target"
+          : "measurement-outcome-column"
+      }
+      aria-label={baseline === undefined ? input.question : t("retestResult")}
+    >
+      {baseline === undefined && (
+        <>
+          <h3>{input.question}</h3>
+          <div className="measurement-outcome-conditions">
+            {input.question_binding?.purpose === "optimization" && (
+              <MeasurementQuestionSource
+                tenantId={tenantId}
+                projectId={projectId}
+                binding={input.question_binding}
+                active={active}
+              />
+            )}
+            <strong>{input.provider}</strong>
+            <span>{t("model", { value: input.model })}</span>
+            <span>
+              {t("search", {
+                value:
+                  input.search_mode === "web_search"
+                    ? measurementT("resultWebSearch")
+                    : input.search_mode,
+              })}
+            </span>
+            <span>
+              {t("surface", {
+                value:
+                  input.surface === "consumer_web"
+                    ? measurementT("resultConsumerWeb")
+                    : input.surface,
+              })}
+            </span>
+            <span>{t("market", { value: input.market })}</span>
+            <span>{t("language", { value: input.language })}</span>
+          </div>
+        </>
+      )}
       {detail.isError && (
         <>
           <p role="alert">{t(detail.data ? "updateFailed" : "loadFailed")}</p>
@@ -841,23 +912,35 @@ function TargetSummary({
         attempts.map((attempt) => (
           <AttemptSummary
             key={attempt.attempt_id}
-            {...{
-              tenantId,
-              projectId,
-              focusTargets,
-              active,
-              askSource,
-              inChat,
-            }}
+            {...context}
+            planId={planId}
+            baseline={baseline}
             targetId={target.target_id}
             attempt={attempt}
             evaluationOnly={
               input.question_binding?.purpose === "frozen_evaluation"
             }
-            canSuggestContent={
-              input.question_binding
-                ? input.question_binding.purpose === "optimization"
-                : input.question_set_version === "ad_hoc.v1"
+            canSuggestContent={canSuggestContent}
+            retest={(items) =>
+              canRetest &&
+              canSuggestContent &&
+              attempt === attempts.at(-1) && (
+                <RetestQuestion
+                  tenantId={tenantId}
+                  projectId={projectId}
+                  targetId={target.target_id}
+                  input={input}
+                >
+                  {(plan) => (
+                    <TargetSummary
+                      {...context}
+                      baseline={items}
+                      planId={plan.plan_id}
+                      target={plan.targets[0]}
+                    />
+                  )}
+                </RetestQuestion>
+              )
             }
           />
         ))
@@ -883,11 +966,21 @@ export function MeasurementOutcomeSummary({
   onSelectSource?: (selection: SourceSelection) => void;
 }) {
   const navigate = useNavigate();
-  const chatPath = `/app/${encodeURIComponent(tenantId)}/${encodeURIComponent(projectId)}/chat?${new URLSearchParams({ measurementPlan: plan.plan_id })}`;
+  const { session } = useAuth();
+  const canRetest = session?.memberships?.some(
+    (membership) =>
+      membership.tenant_id === tenantId &&
+      ["tenant_admin", "member"].includes(membership.role),
+  );
+  const chatPath = (measurementPlan: string) =>
+    `/app/${encodeURIComponent(tenantId)}/${encodeURIComponent(projectId)}/chat?${new URLSearchParams({ measurementPlan })}`;
   const askSource: AskSource = (host, source) => {
-    const selection = { host, reference: { plan_id: plan.plan_id, ...source } };
+    const selection = { host, reference: source };
     if (onSelectSource) onSelectSource(selection);
-    else navigate(chatPath, { state: { measurementSource: selection } });
+    else
+      navigate(chatPath(source.plan_id), {
+        state: { measurementSource: selection },
+      });
   };
   const { t } = useTranslation("measurementOutcome");
   const project = useProjectQuery(tenantId, projectId);
@@ -899,7 +992,10 @@ export function MeasurementOutcomeSummary({
       <div className="measurement-outcome-heading">
         <h3>{t("title")}</h3>
         {discussionAction ?? (
-          <Link className="measurement-outcome-discuss" to={chatPath}>
+          <Link
+            className="measurement-outcome-discuss"
+            to={chatPath(plan.plan_id)}
+          >
             {t("discuss")}
           </Link>
         )}
@@ -915,6 +1011,8 @@ export function MeasurementOutcomeSummary({
         .map((target) => (
           <TargetSummary
             key={target.target_id}
+            planId={plan.plan_id}
+            canRetest={canRetest}
             inChat={Boolean(discussionAction)}
             {...{
               tenantId,
