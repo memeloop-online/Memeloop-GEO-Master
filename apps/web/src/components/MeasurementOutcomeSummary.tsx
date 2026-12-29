@@ -39,6 +39,7 @@ import {
 } from "./answerSources";
 import { MeasurementQuestionSource } from "./MeasurementQuestionSource";
 import { ObservationAnswer } from "./ObservationAnswer";
+import { RetestQuestion } from "./RetestQuestion";
 import { ObservedQueries } from "./ObservedQueries";
 import {
   ChannelStatusLabel,
@@ -347,12 +348,11 @@ function CitationSources({
 }
 
 export type SourceSelection = { host: string; reference: MeasurementSource };
-type AskSource = (
-  host: string,
-  source: Omit<MeasurementSource, "plan_id">,
-) => void;
+type AskSource = (host: string, source: MeasurementSource) => void;
 
 function AttemptSummary({
+  planId,
+  retest,
   askSource,
   inChat,
   tenantId,
@@ -364,6 +364,8 @@ function AttemptSummary({
   evaluationOnly,
   canSuggestContent,
 }: {
+  planId: string;
+  retest?: ReactNode;
   tenantId: string;
   projectId: string;
   targetId: string;
@@ -515,6 +517,7 @@ function AttemptSummary({
           ).toLocaleString(i18n.resolvedLanguage),
         })}
       </p>
+      {retest}
       <div className="measurement-outcome-grid">
         <section
           className="measurement-outcome-column measurement-verdict"
@@ -641,6 +644,7 @@ function AttemptSummary({
                           aria-label={planT("askAbout", { host })}
                           onClick={() =>
                             askSource(host, {
+                              plan_id: planId,
                               target_id: targetId,
                               revision_id: primary.request.revision_id,
                               citation_index: example.citationIndex,
@@ -749,6 +753,8 @@ function AttemptSummary({
 }
 
 function TargetSummary({
+  planId,
+  canRetest = false,
   askSource,
   inChat,
   tenantId,
@@ -757,6 +763,8 @@ function TargetSummary({
   focusTargets,
   active,
 }: {
+  planId: string;
+  canRetest?: boolean;
   tenantId: string;
   projectId: string;
   target: ChannelTarget;
@@ -792,6 +800,17 @@ function TargetSummary({
     detail.data?.attempts.filter(
       (attempt) => !requestedAttempt || attempt.attempt_id === requestedAttempt,
     ) ?? [];
+  const canSuggestContent = input.question_binding
+    ? input.question_binding.purpose === "optimization"
+    : input.question_set_version === "ad_hoc.v1";
+  const context = {
+    tenantId,
+    projectId,
+    focusTargets,
+    active,
+    askSource,
+    inChat,
+  };
   return (
     <section className="measurement-outcome-target" aria-label={input.question}>
       <h3>{input.question}</h3>
@@ -841,23 +860,33 @@ function TargetSummary({
         attempts.map((attempt) => (
           <AttemptSummary
             key={attempt.attempt_id}
-            {...{
-              tenantId,
-              projectId,
-              focusTargets,
-              active,
-              askSource,
-              inChat,
-            }}
+            {...context}
+            planId={planId}
             targetId={target.target_id}
             attempt={attempt}
             evaluationOnly={
               input.question_binding?.purpose === "frozen_evaluation"
             }
-            canSuggestContent={
-              input.question_binding
-                ? input.question_binding.purpose === "optimization"
-                : input.question_set_version === "ad_hoc.v1"
+            canSuggestContent={canSuggestContent}
+            retest={
+              canRetest &&
+              canSuggestContent &&
+              attempt === attempts.at(-1) && (
+                <RetestQuestion
+                  tenantId={tenantId}
+                  projectId={projectId}
+                  targetId={target.target_id}
+                  input={input}
+                >
+                  {(plan) => (
+                    <TargetSummary
+                      {...context}
+                      planId={plan.plan_id}
+                      target={plan.targets[0]}
+                    />
+                  )}
+                </RetestQuestion>
+              )
             }
           />
         ))
@@ -883,11 +912,21 @@ export function MeasurementOutcomeSummary({
   onSelectSource?: (selection: SourceSelection) => void;
 }) {
   const navigate = useNavigate();
-  const chatPath = `/app/${encodeURIComponent(tenantId)}/${encodeURIComponent(projectId)}/chat?${new URLSearchParams({ measurementPlan: plan.plan_id })}`;
+  const { session } = useAuth();
+  const canRetest = session?.memberships?.some(
+    (membership) =>
+      membership.tenant_id === tenantId &&
+      ["tenant_admin", "member"].includes(membership.role),
+  );
+  const chatPath = (measurementPlan: string) =>
+    `/app/${encodeURIComponent(tenantId)}/${encodeURIComponent(projectId)}/chat?${new URLSearchParams({ measurementPlan })}`;
   const askSource: AskSource = (host, source) => {
-    const selection = { host, reference: { plan_id: plan.plan_id, ...source } };
+    const selection = { host, reference: source };
     if (onSelectSource) onSelectSource(selection);
-    else navigate(chatPath, { state: { measurementSource: selection } });
+    else
+      navigate(chatPath(source.plan_id), {
+        state: { measurementSource: selection },
+      });
   };
   const { t } = useTranslation("measurementOutcome");
   const project = useProjectQuery(tenantId, projectId);
@@ -899,7 +938,10 @@ export function MeasurementOutcomeSummary({
       <div className="measurement-outcome-heading">
         <h3>{t("title")}</h3>
         {discussionAction ?? (
-          <Link className="measurement-outcome-discuss" to={chatPath}>
+          <Link
+            className="measurement-outcome-discuss"
+            to={chatPath(plan.plan_id)}
+          >
             {t("discuss")}
           </Link>
         )}
@@ -915,6 +957,8 @@ export function MeasurementOutcomeSummary({
         .map((target) => (
           <TargetSummary
             key={target.target_id}
+            planId={plan.plan_id}
+            canRetest={canRetest}
             inChat={Boolean(discussionAction)}
             {...{
               tenantId,

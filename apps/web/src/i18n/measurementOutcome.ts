@@ -3,6 +3,13 @@ import i18n from "./index";
 const translations = {
   "zh-CN": {
     title: "本次测量结果",
+    retest: "按原题复测",
+    retesting: "正在发起复测",
+    retestResult: "复测结果",
+    openRetest: "查看复测记录",
+    modelUnavailable:
+      "原账号当前可选模型已变更，请在测量页查看「{{model}}」的可用状态。",
+    retestFailed: "复测请求遇到问题，请重试。",
     focusedTitle: "AI 是否推荐了关注对象",
     recommendedTitle: "AI 推荐了谁",
     expandMentionDescription: "展开完整描述",
@@ -91,6 +98,13 @@ const translations = {
   },
   en: {
     title: "AI response",
+    retest: "Retest this question",
+    retesting: "Starting retest",
+    retestResult: "Retest result",
+    openRetest: "Open retest record",
+    modelUnavailable:
+      "The available models changed. Check {{model}} on the measurement page.",
+    retestFailed: "The retest request failed. Please try again.",
     focusedTitle: "Did AI recommend your tracked items?",
     recommendedTitle: "Who did AI recommend?",
     expandMentionDescription: "Show the full description",
