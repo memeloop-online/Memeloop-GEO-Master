@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import * as api from "../api/measurementReports";
+import * as http from "../api/client";
 import * as sources from "../api/citationInsights";
 import { decodeVerifiedRecommendations } from "../api/recommendations";
 import type { MeasurementTarget } from "../api/projects";
@@ -197,7 +198,7 @@ function setup(
       </QueryClientProvider>
     </FluentProvider>,
   );
-  return { load, list, detail, save, unmount: rendered.unmount };
+  return { load, list, detail, save, client, unmount: rendered.unmount };
 }
 it("shows the observed terms beside the selected answer even without a tracked target", async () => {
   const sample = preview.samples[0];
@@ -403,6 +404,73 @@ it.each([false, true])(
     );
   },
 );
+
+it("keeps a saved correction when an older list finishes after the write", async () => {
+  const { target, suggested } = scenario("product", false);
+  focus.targets = [target];
+  const [row] = simulate("product", false, suggested, "normal");
+  const sample = {
+    ...row,
+    conditions: { ...row.conditions, question_set_version: "ad_hoc.v1" },
+  };
+  const { client, detail } = setup({ ...preview, samples: [sample] }, [saved]);
+  detail.mockResolvedValue({ ...saved, samples: [sample] });
+  let finish!: (rows: never[]) => void;
+  const delayed = new Promise<never[]>((resolve) => {
+    finish = resolve;
+  });
+  let reads = 0;
+  vi.spyOn(http, "apiFetch").mockImplementation(async (path, options) => {
+    if (path.includes("measurement-corrections")) {
+      if (options?.method === "POST") {
+        const data = options.body as { mention_index: number };
+        const item = (sample.mentions as { items: object[] }).items[
+          data.mention_index
+        ];
+        return { ...data, ...item, id: "saved", source_name: "Catalog" };
+      }
+      return reads++ ? delayed : [];
+    }
+    if (path === "/knowledge/sources")
+      return {
+        items: [
+          {
+            source_id: "source",
+            current_version_id: "version",
+            name: "Catalog",
+            state: "active",
+            purpose: "public",
+            kind: "text",
+          },
+        ],
+      };
+    if (path.endsWith("/content"))
+      return { source_version_id: "version", text: "Updated listing" };
+    return { items: [] };
+  });
+  await openReportDetails();
+  await userEvent.selectOptions(
+    screen.getByRole("combobox", { name: "报告时间" }),
+    saved.report_id,
+  );
+  await userEvent.click(
+    await screen.findByRole("button", { name: "描述纠错" }),
+  );
+  await userEvent.click(
+    await screen.findByRole("button", { name: "引用选段或全文" }),
+  );
+  const refresh = client.refetchQueries({
+    queryKey: ["measurement-corrections"],
+  });
+  await waitFor(() => expect(reads).toBe(2));
+  await userEvent.click(screen.getByRole("button", { name: "保存纠错建议" }));
+  await screen.findByText("已记录纠错建议");
+  await act(async () => {
+    finish([]);
+    await refresh;
+  });
+  expect(screen.getByText("Updated listing")).toBeVisible();
+});
 
 async function openReportDetails(language = "zh-CN") {
   const summary = await screen.findByText(

@@ -17,10 +17,10 @@ import {
 
 const tones = ["positive", "mixed", "negative", "neutral", "unknown"] as const;
 
-export type VerifyMention = (
+export type MentionActions = (
   sample: MeasurementPeriodSample,
   item: MentionItem,
-) => void;
+) => ReactNode;
 
 export function TrackedComparison({
   targets,
@@ -28,7 +28,7 @@ export function TrackedComparison({
   baseline,
   active,
   intentOf,
-  onVerify,
+  mentionActions,
   children,
 }: {
   targets: readonly MeasurementTarget[];
@@ -36,7 +36,7 @@ export function TrackedComparison({
   baseline?: MeasurementPeriodSample[];
   active: MeasurementTarget;
   intentOf?: (sample: MeasurementPeriodSample) => string | undefined;
-  onVerify?: VerifyMention;
+  mentionActions?: MentionActions;
   children: ReactNode;
 }) {
   const { t, i18n } = useTranslation("measurementImpact");
@@ -115,7 +115,7 @@ export function TrackedComparison({
             examples={examples}
             active={i === 0}
             intentOf={intentOf}
-            onVerify={i === 0 ? onVerify : undefined}
+            mentionActions={i === 0 ? mentionActions : undefined}
           />
         )}
       </div>
@@ -155,13 +155,13 @@ function Excerpts({
   examples,
   active,
   intentOf,
-  onVerify,
+  mentionActions,
 }: {
   name: string;
   examples: AnswerExcerpt[];
   active: boolean;
   intentOf?: (sample: MeasurementPeriodSample) => string | undefined;
-  onVerify?: VerifyMention;
+  mentionActions?: MentionActions;
 }) {
   const { t } = useTranslation("measurementImpact");
   const { t: outcome } = useTranslation("measurementOutcome");
@@ -205,15 +205,7 @@ function Excerpts({
               )}
               {item.description_quote}
             </blockquote>
-            {onVerify && canDiscussSample(sample) && (
-              <Button
-                size="small"
-                appearance="subtle"
-                onClick={() => onVerify(sample, item)}
-              >
-                {t("verifyQuote")}
-              </Button>
-            )}
+            {canDiscussSample(sample) && mentionActions?.(sample, item)}
           </div>
         ))}
       </article>
