@@ -876,6 +876,7 @@ export function MeasurementPeriodReportPanel({
                     <ReportPageAction
                       tenantId={tenantId}
                       projectId={projectId}
+                      project={project.data}
                       url={page.url}
                       onAsk={
                         canWrite && !saving

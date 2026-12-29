@@ -155,6 +155,23 @@ const PROJECT_TOOLS = {
           additionalProperties: false,
           properties: {
             display_name: { type: "string" },
+            citation_sites: {
+              type: "array",
+              description:
+                "Replace the project list of citation site categories. Use exact hostnames, one entry per host. Read project_current first and keep unrelated entries. Set categories from user instructions; a citation alone establishes neither ownership nor publishing rights.",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: ["host", "kind"],
+                properties: {
+                  host: { type: "string" },
+                  kind: {
+                    type: "string",
+                    enum: ["owned", "directory", "media", "community"],
+                  },
+                },
+              },
+            },
             measurement_targets: {
               type: "array",
               description:

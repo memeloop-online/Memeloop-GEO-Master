@@ -12,6 +12,7 @@ use tokio::sync::RwLock;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::citation_sites::{CitationSite, normalize_sites};
 use crate::{AppError, OperatorId, ProjectId, TenantId, TenantScope};
 
 /// Stable development-only identities used by the explicitly in-memory app
@@ -338,6 +339,8 @@ fn validate_measurement_targets(
 /// snapshot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct ProjectSettings {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub citation_sites: Vec<CitationSite>,
     #[serde(default)]
     pub measurement_targets: Vec<MeasurementTarget>,
     #[serde(default)]
@@ -380,6 +383,7 @@ pub struct ProjectSettings {
 impl Default for ProjectSettings {
     fn default() -> Self {
         Self {
+            citation_sites: Vec::new(),
             measurement_targets: Vec::new(),
             brand_name: String::new(),
             product_name: None,
@@ -471,6 +475,7 @@ impl ProjectSettings {
         let document_scope = validate_document_scope(self.document_scope)?;
         let distribution_scope = validate_distribution_scope(self.distribution_scope)?;
         Ok(Self {
+            citation_sites: normalize_sites(self.citation_sites)?,
             measurement_targets,
             brand_name,
             product_name,
@@ -689,6 +694,7 @@ pub type CreateProject = ProjectCreate;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct ProjectPatch {
+    pub citation_sites: Option<Vec<CitationSite>>,
     pub measurement_targets: Option<Vec<MeasurementTarget>>,
     pub slug: Option<String>,
     pub display_name: Option<String>,
@@ -963,6 +969,9 @@ impl ProjectPatch {
             project.display_name = validate_text("display_name", display_name.clone(), 200)?;
         }
         let mut settings = project.settings.clone();
+        if let Some(sites) = &self.citation_sites {
+            settings.citation_sites.clone_from(sites);
+        }
         if let Some(value) = &self.measurement_targets {
             settings.measurement_targets = value.clone();
         }

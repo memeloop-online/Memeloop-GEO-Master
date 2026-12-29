@@ -1092,6 +1092,7 @@ test("chat onboarding calls scoped project tools and preserves acceptance semant
           brand_name: "Example",
           market: "global",
           language: "en",
+          citation_sites: [{ host: "guide.example.org", kind: "directory" }],
           measurement_targets: [
             { name: "Model A", kind: "product", aliases: ["A"] },
             { name: "Model A Pro", kind: "product", aliases: [] },
@@ -1174,6 +1175,14 @@ test("chat onboarding calls scoped project tools and preserves acceptance semant
     ).function.parameters;
     assert.equal(revise.properties.patch.additionalProperties, false);
     assert.equal(revise.properties.patch.properties.initial_sources, undefined);
+    const sites = revise.properties.patch.properties.citation_sites;
+    assert.deepEqual(sites.items.required, ["host", "kind"]);
+    assert.deepEqual(sites.items.properties.kind.enum, [
+      "owned",
+      "directory",
+      "media",
+      "community",
+    ]);
     const targets = revise.properties.patch.properties.measurement_targets;
     assert.equal(targets.type, "array");
     assert.equal(targets.items.additionalProperties, false);

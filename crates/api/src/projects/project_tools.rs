@@ -324,10 +324,18 @@ mod tests {
             {"name":"Model A","kind":"product","aliases":["A"]},
             {"name":"Model A Pro","kind":"product","aliases":[]}
         ]);
-        let update = request(1, "targets", json!({"measurement_targets":targets}));
+        let update = request(
+            1,
+            "targets",
+            json!({"measurement_targets":targets,"citation_sites":[{"host":"Guide.example.org","kind":"directory"}]}),
+        );
         let saved = revise(&state, &scope, update.clone()).await.unwrap();
         let replay = revise(&state, &scope, update).await.unwrap();
         assert_eq!(saved.project, replay.project);
+        assert_eq!(
+            saved.project.settings.citation_sites[0].host,
+            "guide.example.org"
+        );
         assert_eq!(
             saved.project,
             current(&state, &scope).await.unwrap().project
@@ -353,7 +361,7 @@ mod tests {
             saved.project.settings.measurement_targets
         );
         let input: ProjectPatchRequest = serde_json::from_value(json!({
-            "settings":{"measurement_targets":[]}
+            "settings":{"measurement_targets":[],"citation_sites":[]}
         }))
         .unwrap();
         let (_, clear) = input.into_domain();
@@ -364,6 +372,7 @@ mod tests {
             .await
             .unwrap();
         assert!(cleared.project.settings.measurement_targets.is_empty());
+        assert!(cleared.project.settings.citation_sites.is_empty());
         assert!(
             current(&state, &scope)
                 .await

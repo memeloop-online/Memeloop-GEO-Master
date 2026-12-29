@@ -117,4 +117,5 @@ pub use project::{
     validate_operator_project_page,
 };
 pub use project_ai_settings::*;
+pub use projects::citation_sites::{CitationSite, CitationSiteKind};
 pub use tenancy::{OperatorId, ProjectId, TenantId, TenantScope, TenantScopeId};
