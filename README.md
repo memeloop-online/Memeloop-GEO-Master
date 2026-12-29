@@ -70,33 +70,31 @@ cargo test --workspace --all-targets
 
 ### Windows V8 CI artifact
 
-The Windows/MSVC CI job uploads the exact prebuilt `rusty_v8` archives needed by
-the locked Rust dependency version. This is intended for local development: it
-avoids rebuilding V8 or downloading it again during every Cargo invocation.
-
-After a successful Windows CI run, download the artifact with GitHub CLI and
-restore it into the local Cargo cache:
+Windows native CI verifies the pinned `rusty_v8` archive in a clean Cargo cache.
+Main and manual builds publish it for seven days. Pull requests to main publish
+it for one day when they change `Cargo.lock`, the V8 restore scripts or the CI
+workflow. For other changes, reuse a main build with the same V8 version:
 
 ```powershell
-$commit = git rev-parse HEAD
 $repository = "memeloop-online/Memeloop-GEO-Master"
-$runs = gh run list --repo $repository --workflow ci.yml --commit $commit --status completed --limit 20 --json databaseId,headSha,status,conclusion
-$run = $runs |
-  ConvertFrom-Json |
-  Select-Object -First 1
-if (-not $run) {
-  throw "No completed CI run found for commit $commit."
-}
-if ($run.headSha -ne $commit) {
-  throw "The selected CI run does not match commit $commit."
-}
+$run = gh run list --repo $repository --workflow ci.yml --branch main --event push --status success --limit 1 --json databaseId,headSha |
+  ConvertFrom-Json | Select-Object -First 1
+if (-not $run) { throw "Select a successful main build." }
 $artifact = "rusty-v8-msvc-$($run.headSha)"
 $download = Join-Path (Get-Location) ".artifacts\$artifact"
 gh run download $run.databaseId --repo $repository --name $artifact --dir $download
-if ($LASTEXITCODE -ne 0) { throw "The verified Windows artifact is unavailable." }
-pwsh ./scripts/fetch-v8-artifact.ps1 -ArtifactDirectory $download
+if ($LASTEXITCODE -ne 0) { throw "Select an available V8 archive." }
+$version = (Get-Content (Join-Path $download "v8-version.txt") -Raw).Trim()
+if ((Get-Content Cargo.lock -Raw) -notmatch ('(?m)^name = "v8"\r?\nversion = "' + [regex]::Escape($version) + '"\r?$')) {
+  throw "Select a build matching the V8 version in Cargo.lock."
+}
+& ./scripts/fetch-v8-artifact.ps1 -ArtifactDirectory $download
 cargo check --workspace
 ```
+
+For another V8 version, select the matching dependency PR or run CI manually
+on the branch. Download its `rusty-v8-msvc-*` artifact, set `$download` to the
+extracted directory and resume at `$version`.
 
 The restore script verifies every archive against `rusty_v8.sha256`, requires
 `x86_64-pc-windows-msvc`, and copies only verified `.lib.gz` files to

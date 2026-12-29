@@ -106,7 +106,10 @@ test("empty and unsupported event contexts require native checks", () => {
       }),
       true,
     );
-    assert.equal(determineNativeScope({ eventName, event: {} }), true);
+    assert.deepEqual(determineNativeScope({ eventName, event: {} }), {
+      required: true,
+      archive: true,
+    });
   }
   for (const baseRef of ["release", "", undefined]) {
     assert.equal(
@@ -117,12 +120,12 @@ test("empty and unsupported event contexts require native checks", () => {
       }),
       true,
     );
-    assert.equal(
+    assert.deepEqual(
       determineNativeScope({
         eventName: "pull_request",
         event: { pull_request: { base: { ref: baseRef } } },
       }),
-      true,
+      { required: true, archive: true },
     );
   }
 });
@@ -163,7 +166,7 @@ function repository(t) {
     );
     return git("rev-parse", "HEAD");
   };
-  const scope = (base, head) =>
+  const classify = (base, head) =>
     determineNativeScope({
       eventName: "pull_request",
       event: {
@@ -171,8 +174,50 @@ function repository(t) {
       },
       cwd,
     });
-  return { cwd, git, write, commit, scope };
+  return {
+    cwd,
+    git,
+    write,
+    commit,
+    classify,
+    scope: (base, head) => classify(base, head).required,
+  };
 }
+
+test("native tests run on business changes; V8 archives follow their inputs", (t) => {
+  const repo = repository(t);
+  repo.write("Cargo.lock", "base");
+  let base = repo.commit();
+  repo.write("crates/api/src/lib.rs", "native");
+  const native = repo.commit();
+  assert.deepEqual(repo.classify(base, native), {
+    required: true,
+    archive: false,
+  });
+  base = native;
+  for (const path of [
+    "scripts/fetch-v8-artifact.ps1",
+    "scripts/test-fetch-v8-artifact.ps1",
+    ".github/workflows/ci.yml",
+  ]) {
+    repo.write(path, "change");
+    const head = repo.commit();
+    assert.equal(repo.classify(base, head).archive, true, path);
+    base = head;
+  }
+  repo.git("mv", "Cargo.lock", "README.md");
+  const renamed = repo.commit();
+  repo.write("README.md", "edited");
+  const head = repo.commit();
+  assert.deepEqual(repo.classify(base, head), {
+    required: true,
+    archive: true,
+  });
+  assert.deepEqual(repo.classify(renamed, head), {
+    required: false,
+    archive: false,
+  });
+});
 
 test("whole PR retains an earlier native change followed by a safe commit", (t) => {
   const repo = repository(t);
