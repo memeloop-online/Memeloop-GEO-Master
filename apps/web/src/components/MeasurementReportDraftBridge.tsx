@@ -17,14 +17,35 @@ export function measurementReportReference(
   const target = params.get("measurementQuestionTarget");
   if (!report || !uuid.test(report) || params.has("measurementPlan")) return;
   if (target !== null && !uuid.test(target)) return;
-  const reference: MeasurementReportReference = { report_id: report };
-  if (target) reference.question_target_id = target;
+  const correction = params.get("measurementCorrection");
   const attempt = params.get("measurementAttempt");
   const kind = params.get("measurementRecommendationKind");
   const order = params.get("measurementRecommendationOrder");
   const index = params.get("measurementCitationIndex");
-  if ([attempt, kind, order, index].every((value) => value === null))
-    return reference;
+  const hasRecommendation = [attempt, kind, order, index].some(
+    (value) => value !== null,
+  );
+  if (correction !== null) {
+    if (
+      !target ||
+      hasRecommendation ||
+      !/^[0-9a-f]{64}$/.test(correction) ||
+      [
+        "measurementReport",
+        "measurementQuestionTarget",
+        "measurementCorrection",
+      ].some((key) => params.getAll(key).length !== 1)
+    )
+      return;
+    return {
+      report_id: report,
+      question_target_id: target,
+      correction_id: correction,
+    };
+  }
+  const reference: MeasurementReportReference = { report_id: report };
+  if (target) reference.question_target_id = target;
+  if (!hasRecommendation) return reference;
   if (
     !target ||
     !attempt ||
@@ -50,6 +71,7 @@ export function measurementReportReference(
 }
 
 export function reportSelection(report: MeasurementReportReference) {
+  if (report.correction_id) return "assessment";
   if (report.recommendation?.citation_index !== undefined) return "page";
   if (report.recommendation) return "recommendation";
   return report.question_target_id ? "question" : "report";

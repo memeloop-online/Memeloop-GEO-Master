@@ -20,12 +20,15 @@ const translations = {
     selected: {
       report: "已选测量报告",
       question: "已选报告中的问题",
+      assessment: "已选复测结论",
       recommendation: "已选推荐原文",
       page: "已选引用页面",
     },
     draft: {
       report: "AI 推荐了谁？我的产品表现如何，最值得先改哪两处？",
       question: "针对这道问题，AI 更常推荐谁？请结合原话说说我可以怎样改进。",
+      assessment:
+        "为什么得出这条结论？请对照原回答、当时的资料和复测原句说明。",
       recommendation:
         "AI 为什么推荐它？请结合原话和引用，指出我可以补充的关键信息。",
       page: "这个页面支持了哪条推荐理由？请给我一段改写示例，标出需要核实的事实。",
@@ -51,6 +54,7 @@ const translations = {
     selected: {
       report: "Measurement report attached",
       question: "Report question attached",
+      assessment: "Retest finding attached",
       recommendation: "Recommendation attached",
       page: "Cited page attached",
     },
@@ -59,6 +63,8 @@ const translations = {
         "Who did AI recommend? How did my product compare, and what should I improve first?",
       question:
         "Who gets recommended most for this question? Use the original answers to suggest improvements.",
+      assessment:
+        "Why this finding? Compare the original answer, the source at the time and the retest wording.",
       recommendation:
         "Why did AI recommend this option? Use the excerpt and citations to suggest facts I could add.",
       page: "Which part of the recommendation did this page support? Suggest a rewrite and flag facts to verify.",

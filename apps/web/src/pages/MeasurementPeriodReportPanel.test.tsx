@@ -240,6 +240,73 @@ it("compares only earlier reports with the same scope and opens baseline evidenc
   expect(save).not.toHaveBeenCalled();
 });
 
+it("opens the second saved finding for the same retest answer using only its IDs", async () => {
+  focus.name = "Sample lamp";
+  const previous = {
+    ...saved,
+    report_window_start_at: "2026-09-24T00:00:00Z",
+    report_window_end_at: preview.report_window_start_at,
+    samples: [{ ...preview.samples[0], target_id: otherTargetId }],
+  };
+  const retest = {
+    ...saved,
+    report_id: "11111111-2222-4333-8444-555555555555",
+    samples: [{ ...preview.samples[0], target_id: selectedTargetId }],
+  };
+  const ids = ["a".repeat(64), "b".repeat(64)];
+  const { detail, save } = setup(preview, [retest, previous]);
+  detail.mockResolvedValueOnce(retest).mockResolvedValueOnce(previous);
+  const requests = vi
+    .spyOn(http, "apiFetch")
+    .mockImplementation(async (path) => {
+      if (path.includes("measurement-corrections/assess?"))
+        return ids.map((correction_id) => ({
+          correction_id,
+          retest_report_id: retest.report_id,
+          retest_target_id: selectedTargetId,
+          assessed_at: saved.generated_at,
+          verdict: "corrected",
+          reason: "Matches the catalog.",
+          evidence_quote: "Saved response answer",
+        }));
+      if (path.includes("measurement-corrections?"))
+        return ids.map((id) => ({
+          id,
+          target_id: otherTargetId,
+          name: focus.name,
+          kind: "product",
+          created_at: previous.report_window_end_at,
+          source_name: "Catalog",
+          source_version_id: "version",
+          source_quote: "New wording",
+          description_quote: "Old wording",
+        }));
+      return { items: [] };
+    });
+  await openReportDetails();
+  fireEvent.change(screen.getByLabelText("报告时间"), {
+    target: { value: retest.report_id },
+  });
+  await screen.findByText("报告版本 2");
+  fireEvent.change(screen.getByLabelText("对比早期报告"), {
+    target: { value: previous.report_id },
+  });
+  fireEvent.click(await screen.findByText("核对 2 条纠错建议与同题回答"));
+  const buttons = await screen.findAllByRole("button", {
+    name: "追问这条结论",
+  });
+  fireEvent.click(buttons[1]);
+  await waitFor(() =>
+    expect(screen.getByTestId("report-location").textContent).toBe(
+      `/app/tenant/project/chat?measurementReport=${retest.report_id}&measurementQuestionTarget=${selectedTargetId}&measurementCorrection=${ids[1]}`,
+    ),
+  );
+  expect(save).not.toHaveBeenCalled();
+  expect(requests.mock.calls.some(([, init]) => init?.method === "POST")).toBe(
+    false,
+  );
+});
+
 it("shows the rates for ad hoc questions directly from their selected answers", async () => {
   const { target, suggested } = scenario("product", false);
   focus.targets = [target];

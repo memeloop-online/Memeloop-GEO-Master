@@ -399,7 +399,7 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
             .save_measurement_correction(
                 &scope,
                 geo_domain::MeasurementCorrection {
-                    id: format!("previous-{}", correction.id),
+                    id: geo_domain::sha256_hex(correction.id.as_bytes()),
                     report_id: earlier,
                     target_id: Uuid::new_v4(),
                     ..correction
@@ -499,6 +499,32 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
         let checks = projection.saved_assessments.as_ref().unwrap();
         assert_eq!(checks.len(), projection.report.samples.len());
         assert_eq!(notes.len(), projection.report.samples.len());
+        for check in checks {
+            let ReportResult::MeasurementPeriod(selected) = tools
+                .report_get(
+                    &scope,
+                    ReportGetRequest {
+                        kind: ReportKind::MeasurementPeriod,
+                        report_id: Some(stored.report_id),
+                        question_target_id: Some(anchor.target_id),
+                        correction_id: Some(check.correction.id.clone()),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap()
+            else {
+                panic!("selected assessment required")
+            };
+            let matching = check.assessment.key.retest_target_id == anchor.target_id;
+            let expected = if matching {
+                std::slice::from_ref(check)
+            } else {
+                &[]
+            };
+            assert_eq!(selected.saved_assessments.as_deref(), Some(expected));
+            assert!(selected.saved_corrections.unwrap().is_empty());
+        }
         for sample in &projection.report.samples {
             assert!(checks.iter().any(|row| row.correction.report_id == earlier
                 && row.assessment.key.retest_target_id == sample.target_id

@@ -732,17 +732,25 @@ impl AppState {
                 .iter()
                 .map(|sample| sample.target_id)
                 .collect();
-            let mut corrections = self
-                .report_repository()
-                .list_measurement_corrections(scope, projection.report.report_id)
-                .await?;
-            corrections.retain(|task| visible.contains(&task.target_id));
-            projection.saved_corrections = Some(corrections);
             let mut assessments = self
                 .report_repository()
                 .list_correction_assessments(scope, None, projection.report.report_id)
                 .await?;
             assessments.retain(|row| visible.contains(&row.assessment.key.retest_target_id));
+            if let Some(id) = request.correction_id {
+                assessments.retain(|row| {
+                    row.correction.id == id
+                        && Some(row.assessment.key.retest_target_id) == request.question_target_id
+                });
+                projection.saved_corrections = Some(vec![]);
+            } else {
+                let mut corrections = self
+                    .report_repository()
+                    .list_measurement_corrections(scope, projection.report.report_id)
+                    .await?;
+                corrections.retain(|task| visible.contains(&task.target_id));
+                projection.saved_corrections = Some(corrections);
+            }
             projection.saved_assessments = Some(assessments);
             return Ok(ReportResult::MeasurementPeriod(Box::new(projection)));
         }

@@ -50,6 +50,7 @@ const result = {
   evidence_quote: mention(retest).description_quote,
 };
 const http = vi.fn();
+const onAsk = vi.fn();
 let notes = [task];
 vi.mock("./ReportCorrection", () => ({
   useReportCorrections: () => ({
@@ -71,6 +72,7 @@ vi.mock("./ReportCorrection", () => ({
 }));
 beforeEach(() => {
   notes = [task];
+  onAsk.mockClear();
   vi.stubGlobal(
     "fetch",
     http.mockReset().mockImplementation(async () => Response.json([])),
@@ -94,6 +96,7 @@ function show(sample: typeof current, { canWrite = true, saved = true } = {}) {
         reportId="baseline"
         retestReportId={saved ? report : undefined}
         canWrite={canWrite}
+        onAsk={onAsk}
         at={(time) => time}
         target={target}
         original={[previous]}
@@ -254,7 +257,7 @@ it("retries a failed read without offering to run the model again", async () => 
   expect(screen.queryByText("用 AI 核对复测结果")).toBeNull();
   fireEvent.click(reload);
   expect(await screen.findByText(result.reason)).toBeVisible();
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.getByRole("button", { name: "追问这条结论" })).toBeVisible();
   expect(http.mock.calls.map(([, init]) => init.method)).toEqual([
     "GET",
     "GET",
@@ -291,6 +294,12 @@ it.each([
   expect(screen.getByText(result.reason)).toBeVisible();
   expect(screen.getByText(result.evidence_quote)).toBeVisible();
   expect(screen.getByText(`核对时间：${result.assessed_at}`)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "追问这条结论" }));
+  expect(onAsk).toHaveBeenCalledExactlyOnceWith({
+    report_id: result.retest_report_id,
+    question_target_id: result.retest_target_id,
+    correction_id: task.id,
+  });
   const [path, request] = http.mock.calls[1];
   expect(path).toBe(
     "/api/v1/projects/project/measurement-corrections/assess?tenant_id=tenant&project_id=project",
@@ -358,7 +367,9 @@ it.each([
   show(retest);
   expect(await screen.findByText(message)).toBeVisible();
   expect(screen.queryByText("source_changed")).toBeNull();
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.getByRole("button")).toHaveAccessibleName(
+    language === "en" ? "Ask about this finding" : "追问这条结论",
+  );
 });
 
 it("allows an explicit retry after failure and shows the returned excerpt", async () => {

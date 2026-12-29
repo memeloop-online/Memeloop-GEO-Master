@@ -19,6 +19,8 @@ const question_target_id = "66666666-7777-4888-8999-000000000000";
 const attempt_id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const report = `?measurementReport=${report_id}`;
 const question = `${report}&measurementQuestionTarget=${question_target_id}`;
+const correction_id = "a1".repeat(32);
+const assessment = `${question}&measurementCorrection=${correction_id}`;
 const pick = `${question}&measurementAttempt=${attempt_id}&measurementRecommendationKind=product&measurementRecommendationOrder=3`;
 const page = `${pick}&measurementCitationIndex=0`;
 
@@ -33,6 +35,11 @@ it("carries the saved occurrence and original zero-based citation", () => {
   expect(measurementReportReference(question)).toEqual({
     report_id,
     question_target_id,
+  });
+  expect(measurementReportReference(assessment)).toEqual({
+    report_id,
+    question_target_id,
+    correction_id,
   });
   expect(measurementReportReference(page)).toEqual({
     report_id,
@@ -67,6 +74,13 @@ it("keeps incomplete selections out of the composer", () => {
     pick.replace("Order=3", "Order=1.5"),
     `${question}&measurementCitationIndex=0`,
     `${pick}&measurementCitationIndex=-1`,
+    `${report}&measurementCorrection=${correction_id}`,
+    `${pick}&measurementCorrection=${correction_id}`,
+    `${assessment}&measurementCitationIndex=0`,
+    `${assessment}&measurementCorrection=${"b".repeat(64)}`,
+    assessment.replace(correction_id, correction_id.toUpperCase()),
+    assessment.slice(0, -1),
+    `${assessment}1`,
   ])
     expect(measurementReportReference(search)).toBeUndefined();
 });
@@ -79,6 +93,7 @@ it.each(["zh-CN", "en"])(
     for (const [query, key] of [
       [report, "report"],
       [question, "question"],
+      [assessment, "assessment"],
       [pick, "recommendation"],
       [page, "page"],
     ]) {
@@ -93,7 +108,7 @@ it.each(["zh-CN", "en"])(
       const draft = composer.setText.mock.calls[0][0];
       expect(draft).toBe(i18n.t(`measurementReportChat:draft.${key}`));
       expect(draft).not.toMatch(
-        /target_id|attempt_id|mention_order|[0-9a-f]{8}-/,
+        /target_id|attempt_id|mention_order|correction_id|[0-9a-f]{8}-|[0-9a-f]{64}/,
       );
       expect(draft).toMatch(/[?？]/);
       expect(composer.send).not.toHaveBeenCalled();
@@ -134,7 +149,11 @@ it.each(["User's own draft", " "])(
     );
     composer.getState.mockReturnValue({ text: "" });
     await act(() => i18n.changeLanguage("en"));
-    view.rerender(<MeasurementReportDraftBridge report={{ report_id }} />);
+    view.rerender(
+      <MeasurementReportDraftBridge
+        report={measurementReportReference(assessment)!}
+      />,
+    );
     expect(composer.setText).not.toHaveBeenCalled();
     expect(composer.send).not.toHaveBeenCalled();
   },
