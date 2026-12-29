@@ -108,6 +108,11 @@
 .tracked-peers .tracked-row {
   margin-block: 6px;
 }
+.tracked-reach {
+  display: block;
+  font-weight: 400;
+  padding-inline-start: 1em;
+}
 .tracked-tones {
   display: flex;
   align-items: baseline;

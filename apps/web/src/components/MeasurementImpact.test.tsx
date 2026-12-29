@@ -184,13 +184,53 @@ it("shows the same peer set, matched rates and original wording for each peer", 
   const excerpt = after[0].observation!.raw_answer.split("\n")[0];
   expect(peers).toHaveTextContent(excerpt);
   expect(peers.querySelectorAll("blockquote")).toHaveLength(1);
-  expect(peers.querySelector(".tracked-tones")).toHaveTextContent("中性 6");
+  expect(peers.querySelector(".tracked-tones")).toHaveTextContent("中性 4");
+  expect(peers.querySelector(".tracked-tones")).toHaveTextContent("正面 2");
   fireEvent.click(screen.getByText(`${target.name} · 查看本次 6 份回答`));
   await waitFor(() =>
     expect(peers.querySelectorAll("blockquote")).toHaveLength(5),
   );
   expect(peers.querySelector(".tracked-preview")).toBeNull();
   expect(peers).toHaveTextContent(excerpt);
+});
+
+it("opens the repeated concern in place and clears it when the answers change", async () => {
+  await i18n.changeLanguage("zh-CN");
+  const { target, baseline, suggested, questions, intents } = scenario(
+    "restaurant",
+    false,
+  );
+  const before = simulate("restaurant", false, baseline, "normal");
+  const view = (samples: typeof before) => (
+    <MeasurementImpact
+      target={target}
+      samples={samples}
+      intentOf={(sample) =>
+        intents[questions.indexOf(sample.conditions.question)]
+      }
+    />
+  );
+  const { container, rerender } = render(view(before));
+  const concerns = screen.getByText(/AI 有顾虑的提问 · 包间预订/);
+  expect(concerns).toHaveTextContent("1 个问题 · 2 个平台 · 2 份回答");
+  fireEvent.click(concerns);
+  const evidence = within(concerns.closest("details")!);
+  expect(await evidence.findByText(/还得确认营业时间/)).toBeVisible();
+  expect(evidence.getByText(/八人包间还需提前确认/)).toBeVisible();
+  expect(evidence.getAllByRole("article")).toHaveLength(2);
+  fireEvent.click(screen.getByText(`${target.name} · 查看本次 4 份回答`));
+  await waitFor(() =>
+    expect(
+      container.querySelectorAll(".tracked-comparison article"),
+    ).toHaveLength(4),
+  );
+  expect(concerns.closest("details")).not.toHaveAttribute("open");
+  fireEvent.click(concerns);
+  await waitFor(() => expect(evidence.getAllByRole("article")).toHaveLength(2));
+  rerender(view(simulate("restaurant", false, suggested, "normal")));
+  expect(screen.queryByText(/AI 有顾虑的提问/)).toBeNull();
+  expect(screen.getByText(/AI 给出好评的提问 · 包间预订/)).toBeVisible();
+  expect(container.querySelector(".tracked-preview")).toBeVisible();
 });
 
 it("shows the active name's evidence and keeps supplementary quotes outside tone counts", async () => {

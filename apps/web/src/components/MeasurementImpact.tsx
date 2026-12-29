@@ -191,6 +191,7 @@ export function MeasurementImpact({
             samples={comparison?.matched.map((pair) => pair.current) ?? samples}
             baseline={comparison?.matched.map((pair) => pair.previous)}
             active={target}
+            intentOf={intentOf}
             onVerify={onVerify}
           >
             {priority && (

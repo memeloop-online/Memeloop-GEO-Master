@@ -8,7 +8,12 @@ import {
 import type { MentionItem } from "../api/mentions";
 import type { MeasurementTarget } from "../api/projects";
 import "../i18n/measurementOutcome";
-import { trackedShare, type AnswerExcerpt } from "./trackedShare";
+import { intentLabel } from "../i18n/measurementImpact";
+import {
+  recurringFeedback,
+  trackedShare,
+  type AnswerExcerpt,
+} from "./trackedShare";
 
 const tones = ["positive", "mixed", "negative", "neutral", "unknown"] as const;
 
@@ -22,6 +27,7 @@ export function TrackedComparison({
   samples,
   baseline,
   active,
+  intentOf,
   onVerify,
   children,
 }: {
@@ -29,6 +35,7 @@ export function TrackedComparison({
   samples: MeasurementPeriodSample[];
   baseline?: MeasurementPeriodSample[];
   active: MeasurementTarget;
+  intentOf?: (sample: MeasurementPeriodSample) => string | undefined;
   onVerify?: VerifyMention;
   children: ReactNode;
 }) {
@@ -107,6 +114,7 @@ export function TrackedComparison({
             name={target.name}
             examples={examples}
             active={i === 0}
+            intentOf={intentOf}
             onVerify={i === 0 ? onVerify : undefined}
           />
         )}
@@ -146,22 +154,30 @@ function Excerpts({
   name,
   examples,
   active,
+  intentOf,
   onVerify,
 }: {
   name: string;
   examples: AnswerExcerpt[];
   active: boolean;
+  intentOf?: (sample: MeasurementPeriodSample) => string | undefined;
   onVerify?: VerifyMention;
 }) {
   const { t } = useTranslation("measurementImpact");
   const { t: outcome } = useTranslation("measurementOutcome");
-  const [limit, setLimit] = useState(0);
+  const [selection, setSelection] = useState<{ key: string; limit: number }>();
+  const highlights = active ? recurringFeedback(examples, intentOf) : [];
+  const expanded =
+    selection?.key === "all" ||
+    highlights.some((group) => group.kind === selection?.key)
+      ? selection
+      : undefined;
   const priority = ({ covered, tone }: AnswerExcerpt) =>
     !covered ? 2 : tone === "negative" || tone === "mixed" ? 0 : 1;
   const ordered = [...examples].sort((a, b) => priority(a) - priority(b));
   const excerpt = (answer: AnswerExcerpt, index: number) => {
     const { sample, covered, tone } = answer;
-    const items = limit ? answer.items : preview(answer);
+    const items = expanded ? answer.items : preview(answer);
     return (
       <article key={index}>
         <strong>{sample.conditions.question}</strong>
@@ -192,24 +208,62 @@ function Excerpts({
       </article>
     );
   };
-  return (
-    <>
-      {active && !limit && (
-        <div className="tracked-preview">{excerpt(ordered[0], 0)}</div>
-      )}
-      <details onToggle={(event) => setLimit(event.currentTarget.open ? 5 : 0)}>
-        <summary>{t("quotes", { name, count: examples.length })}</summary>
-        {ordered.slice(0, limit).map(excerpt)}
-        {limit > 0 && limit < examples.length && (
+  function evidence(key: string, label: ReactNode, rows: AnswerExcerpt[]) {
+    const limit = expanded?.key === key ? expanded.limit : 0;
+    return (
+      <details
+        key={key}
+        open={limit > 0}
+        onToggle={(event) => {
+          const open = event.currentTarget.open;
+          setSelection((current) =>
+            open
+              ? { key, limit: 5 }
+              : current?.key === key
+                ? undefined
+                : current,
+          );
+        }}
+      >
+        <summary>{label}</summary>
+        {rows.slice(0, limit).map(excerpt)}
+        {limit > 0 && limit < rows.length && (
           <Button
             size="small"
             appearance="subtle"
-            onClick={() => setLimit(limit + 5)}
+            onClick={() => setSelection({ key, limit: limit + 5 })}
           >
             {t("moreQuotes")}
           </Button>
         )}
       </details>
+    );
+  }
+  return (
+    <>
+      {active && !expanded && (
+        <div className="tracked-preview">{excerpt(ordered[0], 0)}</div>
+      )}
+      {highlights.map(({ kind, intent, questions, providers, answers }) =>
+        evidence(
+          kind,
+          <>
+            {t(kind)} ·{" "}
+            {intent
+              ? intentLabel(intent)
+              : answers[0].sample.conditions.question}
+            <small className="tracked-reach">
+              {t("feedbackReach", {
+                answers: answers.length,
+                questions: questions.size,
+                providers: providers.size,
+              })}
+            </small>
+          </>,
+          answers,
+        ),
+      )}
+      {evidence("all", t("quotes", { name, count: examples.length }), ordered)}
     </>
   );
 }

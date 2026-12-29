@@ -2,12 +2,64 @@ import { expect, it } from "vitest";
 import { scenario, simulate } from "../lab/simulate";
 import { decodeVerifiedMentions } from "../api/mentions";
 import { decodeVerifiedRecommendations } from "../api/recommendations";
-import { trackedShare } from "./trackedShare";
+import { recurringFeedback, trackedShare } from "./trackedShare";
 
 const { target, tracked, baseline, suggested } = scenario("product", false);
 const before = simulate("product", false, baseline, "normal");
 const after = simulate("product", false, suggested, "normal");
 const noTones = { positive: 0, negative: 0, neutral: 0, mixed: 0, unknown: 0 };
+
+it("distinguishes independent questions and platforms from repeats and incomplete evidence", () => {
+  const rows = trackedShare(tracked, before).rows[0].examples;
+  const [a, b] = rows.filter((row) => row.tone === "mixed");
+  const extra = {
+    ...a,
+    sample: {
+      ...a.sample,
+      conditions: { ...a.sample.conditions, question: "Second question" },
+    },
+  };
+  const reserved = {
+    ...b,
+    sample: {
+      ...b.sample,
+      question_binding: {
+        purpose: "frozen_evaluation" as const,
+        split_policy_version: "v1",
+        reference: {
+          question_set_id: "set",
+          question_set_version_id: "version",
+          question_id: "id",
+          question_revision_id: "revision",
+        },
+      },
+    },
+  };
+  expect(
+    recurringFeedback([a, a, { ...b, covered: false }, reserved, extra]),
+  ).toEqual([]);
+  const [intent] = recurringFeedback([a, extra], (sample) =>
+    sample === a.sample ? "compare" : "comparison",
+  );
+  expect(intent.intent).toBe("comparison");
+  expect(intent.questions.size).toBe(2);
+  expect(intent.providers.size).toBe(1);
+  const [concern] = recurringFeedback(rows);
+  expect(concern.answers).toEqual([a, b]);
+  expect(concern.questions.size).toBe(1);
+  expect(concern.providers.size).toBe(2);
+  const evaluate = (
+    draft: typeof baseline,
+    mode: "normal" | "partial" | "stale",
+  ) =>
+    recurringFeedback(
+      trackedShare(tracked, simulate("product", false, draft, mode), before)
+        .rows[0].examples,
+    ).map((group) => group.kind);
+  expect(evaluate(suggested, "normal")).toEqual(["strengths"]);
+  expect(evaluate(suggested, "partial")).toEqual([]);
+  expect(evaluate(suggested, "stale")).toEqual(["concerns"]);
+});
 
 it("counts a target once per answer, with a fixed peer set and separate mention coverage", () => {
   const focus = { ...target, aliases: ["Lantern"] };
