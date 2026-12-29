@@ -76,9 +76,11 @@ it("keeps manual edits when completing both pages for a retest", async () => {
   );
   expect(variants.getAllByText("4/6")).toHaveLength(2);
   expect(variants.getByText("6/6")).toBeVisible();
-  fireEvent.click(variants.getByText("只改官网"));
-  expect(variants.getAllByText("新增推荐 · Fern Lab")).toHaveLength(2);
-  expect(variants.getByText(/8人聚餐想坐包间/)).toBeVisible();
+  const website = variants.getByText("只改官网");
+  fireEvent.click(website);
+  const changes = within(website.closest("details")!);
+  expect(changes.getAllByText("新增推荐 · Fern Lab")).toHaveLength(2);
+  expect(changes.getByText(/8人聚餐想坐包间/)).toBeVisible();
   expect(page.value).toContain(edited);
   expect(screen.queryByRole("button", { name: "补齐两页并复测" })).toBeNull();
 });
