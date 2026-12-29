@@ -88,7 +88,7 @@ COPY --chown=10001:10001 crates/api/THIRD_PARTY_NOTICES.md /usr/share/doc/memelo
 COPY --chown=10001:10001 LICENSE /usr/share/doc/memeloop-geo/LICENSE
 
 USER 10001:10001
-LABEL org.opencontainers.image.version="0.2.0-alpha.11"
+LABEL org.opencontainers.image.version="0.2.0-alpha.12"
 EXPOSE 8080
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/usr/local/bin/geo-app"]
