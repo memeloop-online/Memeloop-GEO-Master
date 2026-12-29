@@ -39,12 +39,14 @@ function latestHit(
 
 export function OpportunityCard({
   page,
+  showPath,
   organic = [],
   simulation,
   followUp,
   questionSource,
 }: {
   page: Opportunity;
+  showPath: boolean;
   organic?: MeasurementPeriodSearchSample[];
   simulation: boolean;
   followUp?: (evidence: PageEvidence) => ReactNode;
@@ -58,15 +60,16 @@ export function OpportunityCard({
     page.evidence[0];
   const { item, url, sample } = current;
   const latest = latestHit(current, organic);
-  const site = new URL(url).hostname;
+  const { hostname: site, pathname, search } = new URL(url);
+  const label = showPath ? `${site}${pathname}${search}` : site;
   return (
     <article>
       <div className="impact-line">
         {simulation ? (
-          <strong>{site}</strong>
+          <strong>{label}</strong>
         ) : (
           <a href={url} target="_blank" rel="noopener noreferrer">
-            {site}
+            {label}
           </a>
         )}
         <small>

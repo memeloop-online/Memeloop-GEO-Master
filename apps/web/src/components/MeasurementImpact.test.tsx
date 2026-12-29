@@ -6,6 +6,7 @@ import {
   within,
 } from "@testing-library/react";
 import { expect, it } from "vitest";
+import { decodeVerifiedRecommendations } from "../api/recommendations";
 import i18n from "../i18n";
 import { scenario, simulate } from "../lab/simulate";
 import { simulateSearch } from "../lab/search";
@@ -195,6 +196,51 @@ it("keeps both sides of a mixed answer together in the visible evidence", async 
   expect(container.querySelector("details article")).toHaveTextContent(
     "屏幕清晰。",
   );
+});
+
+it("prioritizes sites by distinct questions and keeps the evidence for each page", async () => {
+  await i18n.changeLanguage("zh-CN");
+  const { target, baseline } = scenario("product", false);
+  const rows = simulate("product", false, baseline, "normal");
+  const first = "https://guide.example.org/a";
+  const second = "https://guide.example.org/b";
+  const other = "https://shop.guide.example.org/a";
+  const evidence = (index: number, urls: string[]) => {
+    const row = rows[index];
+    const pick = decodeVerifiedRecommendations(row.recommendations)![0];
+    return {
+      ...row,
+      observation: { ...row.observation!, citations: urls },
+      recommendations: {
+        ...row.recommendations!,
+        items: [{ ...pick, citation_urls: urls }],
+      },
+    };
+  };
+  render(
+    <MeasurementImpact
+      target={target}
+      samples={[
+        evidence(1, [first, second, other]),
+        evidence(2, [first, other]),
+        evidence(3, [other]),
+        evidence(5, [second]),
+      ]}
+      followUp={({ url }) => <button>{url}</button>}
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: /优先查看 guide.example.org/ }),
+  );
+  const site = within(screen.getByRole("region", { name: "优先跟进的页面" }));
+  expect(
+    site.getByText("本站 2 个页面 · 3 个问题 · 2 个平台 · 3 份回答"),
+  ).toBeVisible();
+  expect(site.getByRole("button", { name: first })).toBeVisible();
+  fireEvent.click(site.getByText("查看本站另外 1 个页面"));
+  expect(site.getByRole("button", { name: second })).toBeVisible();
+  fireEvent.click(site.getByText(/shop\.guide\.example\.org · 本站 1 个页面/));
+  expect(site.getByRole("button", { name: other })).toBeVisible();
 });
 
 it("puts the selected business and a cited page before peer details", async () => {

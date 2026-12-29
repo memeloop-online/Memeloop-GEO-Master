@@ -18,6 +18,7 @@ import { TrackedComparison } from "./TrackedComparison";
 import { citationCoverage } from "./citationCoverage";
 import { CitationChanges } from "./CitationChanges";
 import { OpportunityCard } from "./OpportunityCard";
+import { opportunitySites, type OpportunitySite } from "./opportunitySites";
 import { RecommendationChanges } from "./RecommendationChanges";
 import { RecommendationSegments } from "./RecommendationSegments";
 import { SearchEvidence } from "./SearchEvidence";
@@ -71,7 +72,9 @@ export function MeasurementImpact({
   const currentSamples = comparison
     ? comparison.pairs.map((pair) => pair.current)
     : samples;
-  const gaps = citationGaps(currentSamples, target);
+  const [priority, ...others] = opportunitySites(
+    citationGaps(currentSamples, target),
+  );
   const rate = (value: number, count: number) =>
     count ? `${percent.format(value / count)} (${value}/${count})` : "—";
   const metric = (
@@ -93,16 +96,24 @@ export function MeasurementImpact({
       </div>
     );
   };
-  const pageCard = (page: Opportunity) => (
+  const pageCard = (page: Opportunity, site: OpportunitySite) => (
     <OpportunityCard
       key={page.url}
       page={page}
+      showPath={site.pages.length > 1}
       organic={organic}
       simulation={simulation}
       followUp={followUp}
       questionSource={questionSource}
     />
   );
+  const siteCoverage = (site: OpportunitySite) =>
+    t("siteCoverage", {
+      pages: site.pages.length,
+      questions: site.questions.size,
+      providers: site.providers.size,
+      answers: site.answers.size,
+    });
   return (
     <section
       className="measurement-impact"
@@ -147,13 +158,13 @@ export function MeasurementImpact({
           simulation={simulation}
         />
       )}
-      {gaps.length > 0 && (
+      {priority && (
         <button
           className="impact-jump"
           type="button"
           onClick={() => nextPage.current?.focus()}
         >
-          {t("priority", { site: new URL(gaps[0].url).hostname })} ↓
+          {t("priority", { site: priority.host })} ↓
         </button>
       )}
       {comparison &&
@@ -179,7 +190,7 @@ export function MeasurementImpact({
             baseline={comparison?.matched.map((pair) => pair.previous)}
             active={target}
           >
-            {gaps.length > 0 && (
+            {priority && (
               <section
                 className="impact-next-page"
                 ref={nextPage}
@@ -187,13 +198,28 @@ export function MeasurementImpact({
                 aria-label={t("gaps")}
               >
                 <h4>{t("gaps")}</h4>
-                {pageCard(gaps[0])}
-                {gaps.length > 1 && (
-                  <details>
-                    <summary>{t("more", { count: gaps.length - 1 })}</summary>
-                    {gaps.slice(1).map(pageCard)}
+                {priority.pages.length > 1 && (
+                  <small>{siteCoverage(priority)}</small>
+                )}
+                {pageCard(priority.pages[0], priority)}
+                {priority.pages.length > 1 && (
+                  <details key={priority.host}>
+                    <summary>
+                      {t("more", { count: priority.pages.length - 1 })}
+                    </summary>
+                    {priority.pages
+                      .slice(1)
+                      .map((page) => pageCard(page, priority))}
                   </details>
                 )}
+                {others.map((site) => (
+                  <details key={site.host}>
+                    <summary>
+                      {site.host} · {siteCoverage(site)}
+                    </summary>
+                    {site.pages.map((page) => pageCard(page, site))}
+                  </details>
+                ))}
               </section>
             )}
           </TrackedComparison>
