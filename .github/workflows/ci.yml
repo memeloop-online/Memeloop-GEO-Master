@@ -590,7 +590,7 @@ jobs:
 
           - Windows MSVC Rust/V8 build and tests run against the native target.
           - Verified the pinned Windows/MSVC V8 archive in a clean Cargo cache.
-          - Archive upload: ${{ steps.native-scope.outputs.archive }}. For routine PRs, use the matching main build documented in README.
+          - Archive upload: ${{ steps.native-scope.outputs.archive }}. See README for the matching main archive or a manual build.
           "@ | Add-Content $env:GITHUB_STEP_SUMMARY
 
       - name: Upload Windows rusty_v8 artifact

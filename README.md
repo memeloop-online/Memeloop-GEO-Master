@@ -71,18 +71,19 @@ cargo test --workspace --all-targets
 ### Windows V8 CI artifact
 
 Windows native CI verifies the pinned `rusty_v8` archive in a clean Cargo cache.
-Main and manual builds publish it for seven days. Pull requests to main publish
-it for one day when they change `Cargo.lock`, the V8 restore scripts or the CI
-workflow. For other changes, reuse a main build with the same V8 version:
+Changes to `Cargo.lock`, the V8 restore scripts or the CI workflow publish
+the archive for seven days on main and one day on pull requests to main.
+Manual CI runs always publish it for seven days. To reuse an available main
+archive with the same V8 version:
 
 ```powershell
 $repository = "memeloop-online/Memeloop-GEO-Master"
-$run = gh run list --repo $repository --workflow ci.yml --branch main --event push --status success --limit 1 --json databaseId,headSha |
-  ConvertFrom-Json | Select-Object -First 1
-if (-not $run) { throw "Select a successful main build." }
-$artifact = "rusty-v8-msvc-$($run.headSha)"
-$download = Join-Path (Get-Location) ".artifacts\$artifact"
-gh run download $run.databaseId --repo $repository --name $artifact --dir $download
+$artifact = gh api "repos/$repository/actions/artifacts?per_page=100" --paginate --jq '.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id and .name == ("rusty-v8-msvc-" + .workflow_run.head_sha)) | [.workflow_run.id, .name] | @tsv' |
+  Select-Object -First 1
+if (-not $artifact) { throw "Run CI manually to publish a fresh archive." }
+$runId, $name = $artifact -split "`t"
+$download = Join-Path (Get-Location) ".artifacts\$name"
+gh run download $runId --repo $repository --name $name --dir $download
 if ($LASTEXITCODE -ne 0) { throw "Select an available V8 archive." }
 $version = (Get-Content (Join-Path $download "v8-version.txt") -Raw).Trim()
 if ((Get-Content Cargo.lock -Raw) -notmatch ('(?m)^name = "v8"\r?\nversion = "' + [regex]::Escape($version) + '"\r?$')) {

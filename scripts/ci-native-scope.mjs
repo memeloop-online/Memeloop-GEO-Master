@@ -23,17 +23,21 @@ export function determineNativeScope({
   cwd = process.cwd(),
 }) {
   const baseRef = event?.pull_request?.base?.ref;
-  if (eventName !== "pull_request" || baseRef !== "main")
+  const push = eventName === "push";
+  if (push && (!event.before || event.created || event.forced))
     return { required: true, archive: true };
-  const base = event.pull_request.base.sha;
-  const head = event.pull_request.head?.sha;
+  if (!push && (eventName !== "pull_request" || baseRef !== "main"))
+    return { required: true, archive: true };
+  const base = push ? event.before : event.pull_request.base.sha;
+  const head = push ? event.after : event.pull_request.head?.sha;
   if (![base, head].every((sha) => /^[0-9a-f]{40}$/i.test(sha ?? ""))) {
-    throw new Error("Native scope requires complete pull request commit SHAs.");
+    throw new Error("Native scope requires complete commit SHAs.");
   }
-  // Include the entire PR and both sides of renames. Git failures must fail CI.
+  // Compare both push tips or the whole PR, including both sides of renames.
+  const range = push ? `${base}..${head}` : `${base}...${head}`;
   const diff = execFileSync(
     "git",
-    ["diff", "--name-only", "--no-renames", "-z", `${base}...${head}`, "--"],
+    ["diff", "--name-only", "--no-renames", "-z", range, "--"],
     { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
   );
   if (diff && !diff.endsWith("\0")) {
@@ -59,7 +63,7 @@ if (
 ) {
   const eventName = process.env.GITHUB_EVENT_NAME;
   const event =
-    eventName === "pull_request"
+    eventName === "pull_request" || eventName === "push"
       ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"))
       : {};
   const { required, archive } = determineNativeScope({ eventName, event });
