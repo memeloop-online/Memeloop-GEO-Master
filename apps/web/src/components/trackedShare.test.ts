@@ -9,6 +9,42 @@ const before = simulate("product", false, baseline, "normal");
 const after = simulate("product", false, suggested, "normal");
 const noTones = { positive: 0, negative: 0, neutral: 0, mixed: 0, unknown: 0 };
 
+it("compares the same object's verified wording, independent of ranks, order and duplicate quotes", () => {
+  const previous = before[3];
+  const current = after[3];
+  const first = decodeVerifiedMentions(previous.mentions)!.items.find(
+    (item) => item.name === target.name,
+  )!;
+  const next = decodeVerifiedMentions(current.mentions)!.items.find(
+    (item) => item.name === target.name,
+  )!;
+  const alias = { ...next, name: "Lamp" };
+  const result = (items: (typeof first)[], coverage = "complete") =>
+    trackedShare(
+      [{ ...target, aliases: ["Lamp"] }],
+      [
+        {
+          ...current,
+          recommendations: null,
+          mentions: { ...(current.mentions as object), items, coverage },
+        },
+      ],
+      [previous],
+    ).rows[0].examples[0];
+  expect(result([alias]).earlier).toEqual([first]);
+  expect(result([alias], "partial").earlier).toBeUndefined();
+  expect(result([first, first]).earlier).toBeUndefined();
+  expect(result([{ ...first, name: "Other" }])).toBeUndefined();
+  const row = (items: (typeof first)[]) => ({
+    ...current,
+    mentions: { ...(current.mentions as object), items },
+  });
+  expect(
+    trackedShare([target], [row([next, first])], [row([first, next])]).rows[0]
+      .examples[0].earlier,
+  ).toBeUndefined();
+});
+
 it("distinguishes independent questions and platforms from repeats and incomplete evidence", () => {
   const rows = trackedShare(tracked, before).rows[0].examples;
   const [a, b] = rows.filter((row) => row.tone === "mixed");

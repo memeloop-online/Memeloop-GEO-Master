@@ -40,6 +40,9 @@ const messages = {
     mentionRate: "提及率",
     tones: "本次提及的 {{count}} 份回答",
     concerns: "AI 有顾虑的提问",
+    descriptionChanges: "对照前后原句 · {{count}} 份回答有变化",
+    baselineDescription: "基线描述",
+    currentDescription: "本次描述",
     strengths: "AI 给出好评的提问",
     feedbackReach:
       "{{questions}} 个问题 · {{providers}} 个平台 · {{answers}} 份回答",
@@ -177,6 +180,9 @@ const messages = {
     mentionRate: "Mention rate",
     tones: "Current answers mentioning this name: {{count}}",
     concerns: "Where AI raised concerns",
+    descriptionChanges: "Compare wording · Changed answers: {{count}}",
+    baselineDescription: "Baseline description",
+    currentDescription: "Current description",
     strengths: "Where AI was positive",
     feedbackReach:
       "Questions: {{questions}} · Platforms: {{providers}} · Answers: {{answers}}",

@@ -89,10 +89,19 @@ it("compares the same listing answer before and after an isolated correction", a
   fireEvent.click(card.getByRole("button", { name: "更正目录并复测" }));
   expect(await card.findByText("回答与资料一致")).toBeVisible();
   expect(screen.getByRole("region", { name: "目录信息核对" })).toHaveFocus();
+  const compare = screen.getByText("对照前后原句 · 1 份回答有变化");
+  fireEvent.click(compare);
+  const pair = within(
+    await within(compare.closest("details")!).findByRole("article"),
+  );
+  expect(pair.getByText(/Dune Lab/)).toBeVisible();
+  expect(pair.getByText(/22:15/)).toBeVisible();
+  expect(pair.getByText(/22:45/)).toBeVisible();
   expect(card.getByText(/^基线 · /)).toHaveTextContent("22:15");
   expect(card.getByText(/^本次 · /)).toHaveTextContent("22:45");
   expect(listing.value).toContain("保留备注");
   expect(listing.value).not.toContain("22:15");
   fireEvent.click(screen.getByRole("button", { name: "上一次结果" }));
   expect(await card.findByText("回答引用了旧信息")).toBeVisible();
+  expect(compare).not.toBeInTheDocument();
 });
