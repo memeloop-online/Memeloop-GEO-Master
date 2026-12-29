@@ -2,6 +2,7 @@ import { apiFetch } from "./client";
 import type { ReportSupplementaryMeasurement } from "./reports";
 import type { SerpObservation, SerpProtocol, SerpTarget } from "./serp";
 import type { ChannelTargetInput } from "./channelJobs";
+import type { QuestionSubject } from "./questions";
 
 type MeasurementInput = Extract<ChannelTargetInput, { kind: "measure" }>;
 
@@ -61,6 +62,7 @@ export interface MeasurementPeriodSample {
   conditions: MeasurementReportConditions;
   recommendations?: unknown;
   mentions?: unknown;
+  named_entities?: QuestionSubject[];
   search_queries?: string[];
   scheduled_at: string;
   original_status: string;

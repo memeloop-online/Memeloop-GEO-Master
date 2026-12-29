@@ -238,6 +238,32 @@ it("compares only earlier reports with the same scope and opens baseline evidenc
   expect(save).not.toHaveBeenCalled();
 });
 
+it("shows the rates for ad hoc questions directly from their selected answers", async () => {
+  const { target, suggested } = scenario("product", false);
+  focus.targets = [target];
+  const [named, open] = simulate("product", false, suggested, "normal");
+  setup({
+    ...preview,
+    samples: [
+      {
+        ...named,
+        conditions: { ...named.conditions, question: `${target.name}怎么样？` },
+        named_entities: [target],
+      },
+      { ...open, named_entities: [] },
+    ],
+  });
+  expect(
+    (await screen.findByText("主动推荐率")).nextElementSibling,
+  ).toHaveTextContent("100% (1/1)");
+  expect(
+    screen.getByText("点名后的推荐率").nextElementSibling,
+  ).toHaveTextContent("100% (1/1)");
+  expect(screen.getByText("总推荐率").nextElementSibling).toHaveTextContent(
+    "100% (2/2)",
+  );
+});
+
 it.each([false, true])(
   "keeps the selected page across a report save with reordered citations: %s",
   async (reorder) => {

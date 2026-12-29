@@ -34,17 +34,37 @@ export function recommendationEvidence(sample: Sample) {
 
 export type SubjectsOf = (sample: Sample) => QuestionSubject[] | undefined;
 
+function namesTarget(
+  sample: Sample,
+  target: MeasurementTarget,
+  subjectsOf?: SubjectsOf,
+) {
+  const subjects = sample.question_binding
+    ? subjectsOf?.(sample)
+    : (sample.named_entities ?? subjectsOf?.(sample));
+  return subjects?.some((subject) => isMeasurementFocus(subject, [target]));
+}
+
+type Answer = {
+  items: RecommendationItem[] | null;
+  named: boolean | undefined;
+};
+
 export function visibility(
   samples: Sample[],
   target: MeasurementTarget,
   subjectsOf?: SubjectsOf,
 ) {
-  const answers = samples.map((sample) => ({
-    items: recommendationEvidence(sample),
-    named: subjectsOf?.(sample)?.some((subject) =>
-      isMeasurementFocus(subject, [target]),
-    ),
-  }));
+  return summarize(
+    samples.map((sample) => ({
+      items: recommendationEvidence(sample),
+      named: namesTarget(sample, target, subjectsOf),
+    })),
+    target,
+  );
+}
+
+function summarize(answers: Answer[], target: MeasurementTarget) {
   const frequency = recommendationFrequency(answers, target);
   const withName = recommendationFrequency(
     answers.filter((a) => a.named),
@@ -163,6 +183,8 @@ export function compareMeasurements(
       matched.push({ previous, current });
   }
   const pairs = [];
+  const earlier: Answer[] = [];
+  const later: Answer[] = [];
   const changes = new Map<string, RecommendationChange[]>();
   let gained = 0;
   let lost = 0;
@@ -175,6 +197,11 @@ export function compareMeasurements(
     const afterItems = recommendationEvidence(current);
     if (!beforeItems || !afterItems) continue;
     pairs.push(pair);
+    const priorName = namesTarget(previous, target, subjectsOf);
+    const nextName = namesTarget(current, target, subjectsOf);
+    const named = priorName === nextName ? nextName : undefined;
+    earlier.push({ items: beforeItems, named });
+    later.push({ items: afterItems, named });
     if (current.question_binding?.purpose === "frozen_evaluation") {
       evaluationPairs++;
       continue;
@@ -197,16 +224,8 @@ export function compareMeasurements(
     rows.push(change);
     changes.set(key, rows);
   }
-  const left = visibility(
-    pairs.map((row) => row.previous),
-    target,
-    subjectsOf,
-  );
-  const right = visibility(
-    pairs.map((row) => row.current),
-    target,
-    subjectsOf,
-  );
+  const left = summarize(earlier, target);
+  const right = summarize(later, target);
   return {
     matched,
     pairs,

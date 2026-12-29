@@ -101,6 +101,32 @@ it("uses the same matched slots for the overall and both question rates", () => 
   });
 });
 
+it("keeps unmatched ad hoc subject classifications in the overall rate on both sides", () => {
+  const question = `推荐${target.name}吗？`;
+  const left = [
+    { ...ask(before[0], question), named_entities: [target] },
+    { ...ask(before[1], question), named_entities: [target] },
+    before[2],
+    { ...before[3], named_entities: [] },
+  ];
+  const right = [
+    { ...ask(after[0], question), named_entities: [target] },
+    { ...ask(after[1], question), named_entities: [] },
+    { ...after[2], named_entities: [] },
+    { ...after[3], named_entities: [] },
+  ];
+  expect(visibility(right, target).withoutName.valid).toBe(3);
+  const comparison = compareMeasurements(left, right, target);
+  for (const side of [comparison.left, comparison.right]) {
+    expect(side).toMatchObject({
+      valid: 4,
+      withName: { valid: 1 },
+      withoutName: { valid: 1 },
+      unclassified: 2,
+    });
+  }
+});
+
 it("measures improvement, regression, unchanged and partial retrieval using identical slots", () => {
   const improved = compareMeasurements(before, [...after].reverse(), target);
   expect(improved.left).toMatchObject({
@@ -220,6 +246,7 @@ it("ranks pages by distinct answers and keeps only bound citations from eligible
   const sample = before[0];
   const frozen: MeasurementPeriodSample = {
     ...sample,
+    named_entities: [],
     question_binding: {
       purpose: "frozen_evaluation",
       split_policy_version: "v1",
@@ -231,6 +258,8 @@ it("ranks pages by distinct answers and keeps only bound citations from eligible
       },
     },
   };
+  expect(visibility([frozen], target, () => undefined).unclassified).toBe(1);
+  expect(visibility([frozen], target, () => [target]).withName.valid).toBe(1);
   const evaluation = compareMeasurements(
     [frozen],
     [{ ...frozen, recommendations: before[1].recommendations }],
