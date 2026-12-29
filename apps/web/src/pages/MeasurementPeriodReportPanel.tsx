@@ -26,6 +26,7 @@ import { sourceLabelKey } from "./measurementMessages";
 import { ObservedQueries } from "../components/ObservedQueries";
 import { ReportPageAction } from "../components/ReportPageAction";
 import { ReportCorrection } from "../components/ReportCorrection";
+import { CorrectionComparison } from "../components/CorrectionComparison";
 import type { PageAction } from "../components/PageFollowUp";
 import { ReportSupplementaryMeasurements } from "./ReportSupplementaryMeasurements";
 import { safeOriginalPublicUrl } from "./PublicationLookupPanel";
@@ -886,6 +887,18 @@ export function MeasurementPeriodReportPanel({
                 )}
                 <MeasurementImpact
                   samples={visibleSamples}
+                  baselineNotes={(original, pairs) =>
+                    scopedBaseline && (
+                      <CorrectionComparison
+                        tenantId={tenantId}
+                        projectId={projectId}
+                        reportId={scopedBaseline.report_id}
+                        target={selectedTarget}
+                        original={original}
+                        pairs={pairs}
+                      />
+                    )
+                  }
                   mentionActions={(sample, item) => (
                     <>
                       {canWrite && !saving && (
