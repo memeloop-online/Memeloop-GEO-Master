@@ -80,9 +80,7 @@ describe("consolidated project navigation", () => {
         "href",
         "/app/tenant-a/project-a/reports",
       );
-      expect(
-        screen.getByRole("button", { name: "User menu" }),
-      ).toBeEnabled();
+      expect(screen.getByRole("button", { name: "User menu" })).toBeEnabled();
     } finally {
       await act(() => i18n.changeLanguage(language).then(() => {}));
     }
