@@ -1,6 +1,13 @@
 import i18n from "./index";
 
 i18n.addResourceBundle("zh-CN", "reportCorrection", {
+  followUp: "核对 {{count}} 条纠错建议与同题回答",
+  original: "基线回答",
+  afterNote: "记录建议后的回答",
+  beforeNote: "记录建议时已有的回答",
+  otherItems: "本次回答中，该对象的提及次数为 0。",
+  needsEvidence: "待补充同条件的回答或描述依据。",
+  reloadNotes: "重新读取基线纠错建议",
   correct: "描述纠错",
   view: "查看纠错记录",
   loading: "正在读取资料…",
@@ -17,6 +24,14 @@ i18n.addResourceBundle("zh-CN", "reportCorrection", {
   failed: "保存遇到问题，请核对资料后重试。",
 });
 i18n.addResourceBundle("en", "reportCorrection", {
+  followUp_one: "Compare 1 correction with the matching answer",
+  followUp_other: "Compare {{count}} corrections with matching answers",
+  original: "Baseline answer",
+  afterNote: "Answer collected after the suggestion",
+  beforeNote: "Answer already available when the suggestion was saved",
+  otherItems: "This answer contains 0 mentions of the selected name.",
+  needsEvidence: "A matching answer or more description evidence is needed.",
+  reloadNotes: "Reload baseline corrections",
   correct: "Correct this claim",
   view: "View corrections",
   loading: "Loading evidence…",

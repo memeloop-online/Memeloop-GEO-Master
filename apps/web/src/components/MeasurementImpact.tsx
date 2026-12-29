@@ -32,6 +32,7 @@ export function MeasurementImpact({
   tracked = [target],
   followUp,
   mentionActions,
+  baselineNotes,
   questionSource,
   intentOf,
   subjectsOf,
@@ -45,6 +46,10 @@ export function MeasurementImpact({
   tracked?: readonly MeasurementTarget[];
   followUp?: (evidence: PageEvidence) => ReactNode;
   mentionActions?: MentionActions;
+  baselineNotes?: (
+    samples: MeasurementPeriodSample[],
+    pairs: ReturnType<typeof compareMeasurements>["matched"],
+  ) => ReactNode;
   questionSource?: (sample: MeasurementPeriodSample) => ReactNode;
   intentOf?: (sample: MeasurementPeriodSample) => string | undefined;
   subjectsOf?: SubjectsOf;
@@ -160,6 +165,7 @@ export function MeasurementImpact({
           simulation={simulation}
         />
       )}
+      {baseline && comparison && baselineNotes?.(baseline, comparison.matched)}
       {priority && (
         <button
           className="impact-jump"

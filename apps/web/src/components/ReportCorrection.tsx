@@ -28,9 +28,10 @@ interface Evidence {
   suggestion: string;
 }
 
-type Correction = Evidence &
+export type Correction = Evidence &
   Pick<MentionItem, "name" | "kind" | "description_quote"> & {
     id: string;
+    created_at: string;
     target_id: string;
     source_name: string;
   };
@@ -53,17 +54,12 @@ export function ReportCorrection(props: Props) {
   );
 }
 
-function CorrectionDetails({
-  tenantId,
-  projectId,
-  reportId,
-  item,
-  sample,
-  canWrite,
-}: Props) {
-  const { t } = useTranslation("reportCorrection");
+export function useReportCorrections(
+  tenantId: string,
+  projectId: string,
+  reportId: string,
+) {
   const { session } = useAuth();
-  const cache = useQueryClient();
   const path = `/projects/${encodeURIComponent(projectId)}/measurement-corrections`;
   const queryKey = [
     "measurement-corrections",
@@ -82,6 +78,24 @@ function CorrectionDetails({
       ),
     staleTime: 30_000,
   });
+  return { tasks, queryKey, path };
+}
+
+function CorrectionDetails({
+  tenantId,
+  projectId,
+  reportId,
+  item,
+  sample,
+  canWrite,
+}: Props) {
+  const { t } = useTranslation("reportCorrection");
+  const cache = useQueryClient();
+  const { tasks, queryKey, path } = useReportCorrections(
+    tenantId,
+    projectId,
+    reportId,
+  );
   const save = useMutation({
     mutationFn: (evidence: Evidence) =>
       apiFetch<Correction>(path, {
