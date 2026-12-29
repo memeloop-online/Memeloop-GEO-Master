@@ -1,6 +1,7 @@
 //! Independent measurements, retained evidence, interpretation and reports.
 
 mod citation_insights;
+mod correction;
 mod measurement_report;
 mod measurement_report_search;
 mod measurement_weekly;
@@ -17,6 +18,7 @@ mod serp;
 mod source_channel_recommendations;
 
 pub use citation_insights::*;
+pub use correction::*;
 pub use measurement_report::*;
 pub use measurement_report_search::*;
 pub use measurement_weekly::*;
