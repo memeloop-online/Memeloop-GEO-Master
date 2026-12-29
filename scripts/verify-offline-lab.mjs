@@ -43,6 +43,23 @@ try {
       .click();
     await rows.filter({ hasText: "100% (3/3)" }).nth(1).waitFor();
     assert.equal(await rows.count(), 2);
+    const options = page.getByRole("region", {
+      name: en
+        ? "Which page earns more recommendations?"
+        : "改哪一页能多获推荐？",
+    });
+    assert.deepEqual(await options.locator("summary b").allTextContents(), [
+      "4/6",
+      "4/6",
+      "6/6",
+    ]);
+    assert.ok(
+      await options.evaluate((panel) => {
+        const { top, bottom } = panel.getBoundingClientRect();
+        return top >= 0 && bottom <= innerHeight;
+      }),
+      `Page comparisons should fit the first viewport at ${width}px`,
+    );
     assert.ok(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

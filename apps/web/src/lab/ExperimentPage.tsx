@@ -154,6 +154,7 @@ function Scenario({
             <MeasurementImpact
               samples={result.after ?? result.before}
               baseline={result.after ? result.before : undefined}
+              baselineNotes={() => <PageComparison result={result} />}
               organic={result.search}
               baselineOrganic={result.baselineSearch}
               target={result.target}
@@ -181,7 +182,6 @@ function Scenario({
           </div>
         </section>
         <section className="lab-panel">
-          <PageComparison result={result} />
           <h2>{t("edit")}</h2>
           <ListingCheck
             ref={listingResult}
