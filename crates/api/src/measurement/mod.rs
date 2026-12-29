@@ -1,5 +1,6 @@
 //! Measurement capture, durable extraction, and saved-source interpretation.
 pub(crate) mod citation_insights;
+pub(crate) mod correction_assessment;
 pub(crate) mod corrections;
 pub(crate) mod measurement_options;
 pub(crate) mod measurement_reports;
