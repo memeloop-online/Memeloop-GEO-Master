@@ -360,17 +360,19 @@ export function MeasurementPeriodReportPanel({
   };
   const status = (value: string) =>
     t(knownStatuses.has(value) ? `status_${value}` : "status_other");
-  const reportChatHref = (
-    reportId: string,
-    selectedQuestionTargetId?: string,
-    recommendation?: MeasurementReportReference["recommendation"],
-  ) =>
+  const reportChatHref = ({
+    report_id,
+    question_target_id,
+    recommendation,
+    correction_id,
+  }: MeasurementReportReference) =>
     `/app/${encodeURIComponent(tenantId)}/${encodeURIComponent(projectId)}/chat?${new URLSearchParams(
       {
-        measurementReport: reportId,
-        ...(selectedQuestionTargetId
-          ? { measurementQuestionTarget: selectedQuestionTargetId }
+        measurementReport: report_id,
+        ...(question_target_id
+          ? { measurementQuestionTarget: question_target_id }
           : {}),
+        ...(correction_id && { measurementCorrection: correction_id }),
         ...(recommendation
           ? {
               measurementAttempt: recommendation.attempt_id ?? "none",
@@ -387,7 +389,11 @@ export function MeasurementPeriodReportPanel({
     )}`;
   function openAnalysis(reportId: string, scope?: AnalysisScope) {
     navigate(
-      reportChatHref(reportId, scope?.questionTargetId, scope?.recommendation),
+      reportChatHref({
+        report_id: reportId,
+        question_target_id: scope?.questionTargetId,
+        recommendation: scope?.recommendation,
+      }),
       {
         state: {
           measurementFocus: selectedTarget?.name,
@@ -566,7 +572,10 @@ export function MeasurementPeriodReportPanel({
   const canSave = hasResults && !selected && canWrite;
   const savedChatHref =
     hasResults && scopedReport?.kind === "measurement_period"
-      ? reportChatHref(scopedReport.report_id, questionTargetId)
+      ? reportChatHref({
+          report_id: scopedReport.report_id,
+          question_target_id: questionTargetId,
+        })
       : "";
   const openSavedChat = useLinkClickHandler(savedChatHref, {
     state: { measurementFocus: selectedTarget?.name },
@@ -928,6 +937,9 @@ export function MeasurementPeriodReportPanel({
                             : undefined
                         }
                         canWrite={Boolean(canWrite)}
+                        onAsk={(reference) =>
+                          navigate(reportChatHref(reference))
+                        }
                         at={at}
                         target={selectedTarget}
                         original={original}

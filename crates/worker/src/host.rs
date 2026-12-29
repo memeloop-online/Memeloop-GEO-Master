@@ -700,7 +700,7 @@ fn validate_import_status(
 ///
 /// A run records the version it was accepted against, so an operator can tell
 /// which script/worker pair produced a result.
-pub const HOST_OPS_VERSION: &str = "geo.hostops.v27";
+pub const HOST_OPS_VERSION: &str = "geo.hostops.v28";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -3858,6 +3858,8 @@ pub struct ReportGetRequest {
     pub list: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub question_target_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub correction_id: Option<String>,
 }
 
 /// A read-only projection for the current project cycle by default.
@@ -3893,6 +3895,7 @@ impl ReportGetRequest {
     pub fn validate(&self) -> Result<(), String> {
         if self.report_id.is_some_and(|id| id.is_nil())
             || self.question_target_id.is_some_and(|id| id.is_nil())
+            || (self.correction_id.is_some() && self.question_target_id.is_none())
             || (self.question_target_id.is_some()
                 && (self.kind != ReportKind::MeasurementPeriod
                     || self.report_id.is_none()
@@ -5038,6 +5041,11 @@ mod tests {
         };
         assert!(request.validate().is_ok());
         for invalid in [
+            ReportGetRequest {
+                question_target_id: None,
+                correction_id: Some("a".repeat(64)),
+                ..request.clone()
+            },
             ReportGetRequest {
                 kind: ReportKind::Cycle,
                 ..request.clone()

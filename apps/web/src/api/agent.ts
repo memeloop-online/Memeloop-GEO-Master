@@ -128,16 +128,23 @@ export interface MeasurementSource {
   citation_index: number;
 }
 
-export interface MeasurementReportReference {
-  report_id: string;
-  question_target_id?: string;
-  recommendation?: {
-    attempt_id: string | null;
-    kind: RecommendationItem["kind"];
-    mention_order: number;
-    citation_index?: number;
-  };
-}
+export type MeasurementReportReference = { report_id: string } & (
+  | {
+      question_target_id?: string;
+      correction_id?: never;
+      recommendation?: {
+        attempt_id: string | null;
+        kind: RecommendationItem["kind"];
+        mention_order: number;
+        citation_index?: number;
+      };
+    }
+  | {
+      question_target_id: string;
+      correction_id: string;
+      recommendation?: never;
+    }
+);
 
 export interface PostAgentMessageInput {
   content: string;

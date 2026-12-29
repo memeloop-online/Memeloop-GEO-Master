@@ -733,6 +733,8 @@ describe("P00 AI workbench routing", () => {
   it.each([
     "unsent",
     "selected-question",
+    "selected-assessment",
+    "remove-assessment",
     "selected-recommendation",
     "selected-page",
     "remove-report",
@@ -789,13 +791,36 @@ describe("P00 AI workbench routing", () => {
       const occurrence = ["selected-recommendation", "selected-page"].includes(
         destination,
       );
+      const assessment = destination.endsWith("-assessment");
+      const correctionId = "ab".repeat(32);
+      const remove = destination.startsWith("remove-");
+      const params = new URLSearchParams({
+        ...(destination !== "question-only" && {
+          measurementReport:
+            destination === "invalid-reference" ? "invalid" : reportId,
+        }),
+        ...(destination !== "unsent" && {
+          measurementQuestionTarget:
+            destination === "invalid-question" ? "invalid" : questionTargetId,
+        }),
+        ...(occurrence && {
+          measurementAttempt: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+          measurementRecommendationKind: "product",
+          measurementRecommendationOrder: "3",
+        }),
+        ...(destination === "selected-page" && {
+          measurementCitationIndex: "1",
+        }),
+        ...(assessment && { measurementCorrection: correctionId }),
+      });
       renderApp(
-        `${chatPath}${destination === "saved-conversation" ? `/${conversation.id}` : ""}?${destination === "question-only" ? "" : `measurementReport=${destination === "invalid-reference" ? "invalid" : reportId}&`}${destination === "unsent" ? "" : `measurementQuestionTarget=${destination === "invalid-question" ? "invalid" : questionTargetId}`}${occurrence ? "&measurementAttempt=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee&measurementRecommendationKind=product&measurementRecommendationOrder=3" : ""}${destination === "selected-page" ? "&measurementCitationIndex=1" : ""}`,
+        `${chatPath}${destination === "saved-conversation" ? `/${conversation.id}` : ""}?${params}`,
         <LocationProbe />,
       );
       const input = await screen.findByLabelText("输入任务");
       const valid =
         occurrence ||
+        assessment ||
         ["unsent", "selected-question", "remove-report"].includes(destination);
       await waitFor(() => {
         if (valid) {
@@ -803,6 +828,12 @@ describe("P00 AI workbench routing", () => {
           expect(draft).toContain("？");
           expect(draft).not.toContain(reportId);
           expect(draft).not.toContain(questionTargetId);
+          if (assessment) {
+            expect(draft).toBe(
+              i18n.t("measurementReportChat:draft.assessment"),
+            );
+            expect(screen.getByText("已选复测结论")).toBeVisible();
+          }
           if (destination === "selected-page")
             expect(draft).toContain("改写示例");
         } else {
@@ -819,9 +850,10 @@ describe("P00 AI workbench routing", () => {
       expectNoIntents();
 
       const user = userEvent.setup();
+      const edited = assessment ? "还需要核实什么？" : "请解释推荐理由";
       await user.clear(input);
-      await user.type(input, "请解释推荐理由");
-      if (destination === "remove-report")
+      await user.type(input, edited);
+      if (remove)
         await user.click(screen.getByRole("button", { name: "移除引用" }));
       await user.click(screen.getByRole("button", { name: "发送" }));
       await waitFor(() =>
@@ -841,9 +873,8 @@ describe("P00 AI workbench routing", () => {
       expect(creates).toHaveLength(1);
       expect(messages).toHaveLength(1);
       const body = JSON.parse(String(messages[0].init?.body));
-      expect(body.content).toBe("请解释推荐理由");
-      if (destination === "remove-report")
-        expect(body.metadata).toBeUndefined();
+      expect(body.content).toBe(edited);
+      if (remove) expect(body.metadata).toBeUndefined();
       else
         expect(body.metadata).toEqual({
           measurement_report: {
@@ -851,6 +882,7 @@ describe("P00 AI workbench routing", () => {
             ...(destination !== "unsent" && {
               question_target_id: questionTargetId,
             }),
+            ...(assessment && { correction_id: correctionId }),
             ...(occurrence && {
               recommendation: {
                 attempt_id: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",

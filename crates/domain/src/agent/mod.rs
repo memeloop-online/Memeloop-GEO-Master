@@ -718,6 +718,8 @@ fn measurement_report_reference(value: &Value) -> Option<String> {
         #[serde(skip_serializing_if = "Option::is_none")]
         question_target_id: Option<Uuid>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        correction_id: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         recommendation: Option<Recommendation>,
     }
 
@@ -738,6 +740,16 @@ fn measurement_report_reference(value: &Value) -> Option<String> {
         || fields.get("question_target_id").is_some_and(Value::is_null)
     {
         return None;
+    }
+    if fields.contains_key("correction_id") {
+        let id = report.correction_id.as_deref()?;
+        if report.question_target_id.is_none()
+            || fields.contains_key("recommendation")
+            || id.len() != 64
+            || !id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        {
+            return None;
+        }
     }
     if let Some(item) = fields.get("recommendation") {
         let selection = report.recommendation.as_ref()?;
@@ -2420,6 +2432,7 @@ mod tests {
         for report in [
             json!({"report_id": id}),
             json!({"report_id": id, "question_target_id": id}),
+            json!({"report_id": id, "question_target_id": id, "correction_id": "a1".repeat(32)}),
         ] {
             let result = prompt(report.clone());
             let (_, reference) = result.split_once("\nmeasurement_report: ").unwrap();
@@ -2430,6 +2443,11 @@ mod tests {
             json!({"report_id": Uuid::nil()}),
             json!({"report_id": id, "question_target_id": null}),
             json!({"report_id": id, "question_target_id": Uuid::nil()}),
+            json!({"report_id": id, "correction_id": "a".repeat(64)}),
+            json!({"report_id": id, "question_target_id": id, "correction_id": null}),
+            json!({"report_id": id, "question_target_id": id, "correction_id": "short"}),
+            json!({"report_id": id, "question_target_id": id, "correction_id": "x".repeat(64)}),
+            json!({"report_id": id, "question_target_id": id, "correction_id": "a".repeat(64), "recommendation": item}),
             json!({"report_id": id, "recommendation": item}),
             json!({"report_id": id, "question_target_id": id, "recommendation": null}),
             json!({"report_id": id, "question_target_id": id, "recommendation": {

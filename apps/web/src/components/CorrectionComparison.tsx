@@ -7,6 +7,7 @@ import {
   useQueryClient,
   type MutationKey,
 } from "@tanstack/react-query";
+import type { MeasurementReportReference } from "../api/agent";
 import { apiFetch } from "../api/client";
 import { isMeasurementFocus } from "../api/measurementFocus";
 import {
@@ -34,6 +35,7 @@ export function CorrectionComparison({
   reportId,
   retestReportId,
   canWrite,
+  onAsk,
   at,
   target,
   original,
@@ -44,6 +46,7 @@ export function CorrectionComparison({
   reportId: string;
   retestReportId?: string;
   canWrite: boolean;
+  onAsk: (reference: MeasurementReportReference) => void;
   at: (value: string) => string;
   target: MeasurementTarget;
   original: MeasurementPeriodSample[];
@@ -170,6 +173,20 @@ export function CorrectionComparison({
                   <blockquote>{saved.evidence_quote}</blockquote>
                 )}
               </div>
+            )}
+            {saved && canWrite && (
+              <Button
+                size="small"
+                onClick={() =>
+                  onAsk({
+                    report_id: saved.retest_report_id,
+                    question_target_id: saved.retest_target_id,
+                    correction_id: saved.correction_id,
+                  })
+                }
+              >
+                {t("ask")}
+              </Button>
             )}
             {quotes.map(
               (quote) =>
