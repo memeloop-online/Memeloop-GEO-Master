@@ -114,8 +114,9 @@ jobs:
           mkdir -p logs
           mvn -B -ntp -f services/document-parser/pom.xml clean verify 2>&1 | tee logs/pdf-parser-build.log
 
-      - name: Cache Cargo
-        uses: actions/cache@v4
+      - name: Restore Cargo
+        id: linux-cargo-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
@@ -319,6 +320,18 @@ jobs:
           export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
           node scripts/verify-local-workspace.mjs 2>&1 | tee logs/local-workspace-restart.log
 
+      - name: Save shared Cargo cache
+        if: github.ref == 'refs/heads/main' && steps.linux-cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.linux-cargo-cache.outputs.cache-primary-key }}
+
       - name: Write 5-minute milestone summary
         if: always()
         shell: bash
@@ -392,6 +405,10 @@ jobs:
     name: Windows MSVC Rust/V8 (5-minute milestone)
     runs-on: windows-latest
     timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -444,9 +461,9 @@ jobs:
             ~/.cargo/git
             ~/.cargo/.rusty_v8
             target
-          key: ${{ runner.os }}-msvc-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-msvc-cargo-compact-v1-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-msvc-cargo-
+            ${{ runner.os }}-msvc-cargo-compact-v1-
 
       - name: Download pinned rusty_v8 archive and metadata
         if: steps.native-scope.outputs.required == 'true'
@@ -575,7 +592,7 @@ jobs:
           path: artifacts/rusty-v8-msvc/
 
       - name: Save Cargo and rusty_v8 cache
-        if: ${{ success() && steps.native-scope.outputs.required == 'true' && steps.windows-cargo-cache.outputs.cache-hit != 'true' }}
+        if: github.ref == 'refs/heads/main' && steps.windows-cargo-cache.outputs.cache-hit != 'true'
         # Cache upload is optional acceleration, not part of native verification.
         # Bound compression/upload so a completed test run cannot expire in a post step.
         timeout-minutes: 3
