@@ -1140,6 +1140,15 @@ input {
   }
 }
 
+@media (max-width: 360px) {
+  .topbar .project-switcher {
+    padding-inline: 4px;
+  }
+  .topbar .project-switcher > .fui-Button__icon {
+    display: none;
+  }
+}
+
 .knowledge-page,
 .source-detail-page {
   position: relative;
