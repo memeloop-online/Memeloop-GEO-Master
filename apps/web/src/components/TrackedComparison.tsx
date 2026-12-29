@@ -1,24 +1,35 @@
 import { useTranslation } from "react-i18next";
 import { useState, type ReactNode } from "react";
 import { Button } from "@fluentui/react-components";
-import type { MeasurementPeriodSample } from "../api/measurementReports";
+import {
+  canDiscussSample,
+  type MeasurementPeriodSample,
+} from "../api/measurementReports";
+import type { MentionItem } from "../api/mentions";
 import type { MeasurementTarget } from "../api/projects";
 import "../i18n/measurementOutcome";
 import { trackedShare, type AnswerExcerpt } from "./trackedShare";
 
 const tones = ["positive", "mixed", "negative", "neutral", "unknown"] as const;
 
+export type VerifyMention = (
+  sample: MeasurementPeriodSample,
+  item: MentionItem,
+) => void;
+
 export function TrackedComparison({
   targets,
   samples,
   baseline,
   active,
+  onVerify,
   children,
 }: {
   targets: readonly MeasurementTarget[];
   samples: MeasurementPeriodSample[];
   baseline?: MeasurementPeriodSample[];
   active: MeasurementTarget;
+  onVerify?: VerifyMention;
   children: ReactNode;
 }) {
   const { t, i18n } = useTranslation("measurementImpact");
@@ -92,7 +103,12 @@ export function TrackedComparison({
           </div>
         )}
         {examples.length > 0 && (
-          <Excerpts name={target.name} examples={examples} active={i === 0} />
+          <Excerpts
+            name={target.name}
+            examples={examples}
+            active={i === 0}
+            onVerify={i === 0 ? onVerify : undefined}
+          />
         )}
       </div>
     );
@@ -130,10 +146,12 @@ function Excerpts({
   name,
   examples,
   active,
+  onVerify,
 }: {
   name: string;
   examples: AnswerExcerpt[];
   active: boolean;
+  onVerify?: VerifyMention;
 }) {
   const { t } = useTranslation("measurementImpact");
   const { t: outcome } = useTranslation("measurementOutcome");
@@ -153,12 +171,23 @@ function Excerpts({
           {!covered && ` · ${t("excerptOnly")}`}
         </small>
         {items.map((item, i) => (
-          <blockquote key={i}>
-            {items.length > 1 && (
-              <small>{t(`tone.${item.stance ?? "unknown"}`)} · </small>
+          <div key={i}>
+            <blockquote>
+              {items.length > 1 && (
+                <small>{t(`tone.${item.stance ?? "unknown"}`)} · </small>
+              )}
+              {item.description_quote}
+            </blockquote>
+            {onVerify && canDiscussSample(sample) && (
+              <Button
+                size="small"
+                appearance="subtle"
+                onClick={() => onVerify(sample, item)}
+              >
+                {t("verifyQuote")}
+              </Button>
             )}
-            {item.description_quote}
-          </blockquote>
+          </div>
         ))}
       </article>
     );

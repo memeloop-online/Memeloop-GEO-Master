@@ -2,6 +2,7 @@ import i18n from "./index";
 
 const translations = {
   "zh-CN": {
+    claimChanged: "报告中的描述已更新，请重新选择要核实的原话。",
     analysisScopeError:
       "已保存的报告中未找到所选问题。请刷新报告后重新选择问题。",
     analysisPurposeLimitation: "选择临时问题或优化题，查看改进建议。",
@@ -112,6 +113,8 @@ const translations = {
     scopeError: "此报告不属于当前项目，请重新打开。",
   },
   en: {
+    claimChanged:
+      "The description in the report changed. Select the quote to check again.",
     analysisScopeError:
       "The selected question was not found in the saved report. Refresh the report and select the question again.",
     analysisPurposeLimitation:

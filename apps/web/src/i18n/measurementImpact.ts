@@ -36,6 +36,7 @@ const messages = {
     },
     peers: "同类对比",
     mentions: "AI 如何描述你",
+    verifyQuote: "核实这条描述",
     mentionRate: "提及率",
     tones: "本次提及的 {{count}} 份回答",
     tone: {
@@ -168,6 +169,7 @@ const messages = {
     },
     peers: "Peer comparison",
     mentions: "How AI describes you",
+    verifyQuote: "Check this claim",
     mentionRate: "Mention rate",
     tones: "Current answers mentioning this name: {{count}}",
     tone: {

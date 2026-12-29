@@ -795,6 +795,7 @@ function AgentChat({
                   report={report}
                   focus={state?.measurementFocus}
                   action={state?.pageAction}
+                  verifyMention={state?.verifyMention}
                 />
               ) : undefined
             }

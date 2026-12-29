@@ -2,8 +2,10 @@ import { useEffect, useRef } from "react";
 import { useAui } from "@memeloop/react-ui/chat";
 import { useTranslation } from "react-i18next";
 import type { MeasurementReportReference } from "../api/agent";
+import type { MentionItem } from "../api/mentions";
 import type { PageAction } from "./PageFollowUp";
 import "../i18n/measurementReportChat";
+import "../i18n/measurementOutcome";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -57,13 +59,16 @@ export function MeasurementReportDraftBridge({
   report,
   focus,
   action,
+  verifyMention,
 }: {
   report: MeasurementReportReference;
   focus?: string;
   action?: PageAction;
+  verifyMention?: Pick<MentionItem, "name" | "kind" | "description_quote">;
 }) {
   const aui = useAui();
   const { t } = useTranslation("measurementReportChat");
+  const { t: outcome } = useTranslation("measurementOutcome");
   const applied = useRef(false);
   useEffect(() => {
     if (applied.current) return;
@@ -71,10 +76,16 @@ export function MeasurementReportDraftBridge({
     if (aui.composer.getState().text !== "") return;
     const selection = reportSelection(report);
     const draft =
-      (focus ? t("focus", { name: focus }) : "") +
-      (selection === "page" && action
-        ? t(`followUp.${action}`)
-        : t(`draft.${selection}`));
+      selection === "question" && verifyMention
+        ? t("verify", {
+            kind: outcome(`kind_${verifyMention.kind}`),
+            name: verifyMention.name,
+            quote: JSON.stringify(verifyMention.description_quote),
+          })
+        : (focus ? t("focus", { name: focus }) : "") +
+          (selection === "page" && action
+            ? t(`followUp.${action}`)
+            : t(`draft.${selection}`));
     aui.composer.setText(draft);
     return () => {
       if (aui.composer.getState().text === draft) {
@@ -82,6 +93,6 @@ export function MeasurementReportDraftBridge({
         applied.current = false;
       }
     };
-  }, [aui, focus, action, report, t]);
+  }, [aui, focus, action, verifyMention, report, t, outcome]);
   return null;
 }

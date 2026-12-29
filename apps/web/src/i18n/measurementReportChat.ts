@@ -3,6 +3,8 @@ import i18n from "./index";
 const translations = {
   "zh-CN": {
     focus: "我想提升「{{name}}」在 AI 推荐中的表现。",
+    verify:
+      "请用企业资料核实 AI 对{{kind}}「{{name}}」的这条描述：{{quote}}。列出依据、需要补充的资料和建议改写。",
     followUp: {
       inspect:
         "这条推荐提到了哪些事实？请根据已保存的回答，列出我打开引用页后要核对的内容，以及怎样找到维护方和修改入口。",
@@ -32,6 +34,8 @@ const translations = {
   },
   en: {
     focus: "I want to improve how often AI recommends {{name}}. ",
+    verify:
+      "Check this AI description of {{name}} ({{kind}}) against our company documents: {{quote}}. Cite the evidence, identify gaps, and suggest a correction.",
     followUp: {
       inspect:
         "What claims does the saved answer make? List what to check when I open the cited page and how to find who maintains it and where to request changes.",

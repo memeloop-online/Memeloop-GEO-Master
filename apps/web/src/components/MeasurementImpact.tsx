@@ -14,7 +14,7 @@ import {
   type SubjectsOf,
 } from "./impactMetrics";
 import "../i18n/measurementImpact";
-import { TrackedComparison } from "./TrackedComparison";
+import { TrackedComparison, type VerifyMention } from "./TrackedComparison";
 import { citationCoverage } from "./citationCoverage";
 import { CitationChanges } from "./CitationChanges";
 import { OpportunityCard } from "./OpportunityCard";
@@ -31,6 +31,7 @@ export function MeasurementImpact({
   target,
   tracked = [target],
   followUp,
+  onVerify,
   questionSource,
   intentOf,
   subjectsOf,
@@ -43,6 +44,7 @@ export function MeasurementImpact({
   target: MeasurementTarget;
   tracked?: readonly MeasurementTarget[];
   followUp?: (evidence: PageEvidence) => ReactNode;
+  onVerify?: VerifyMention;
   questionSource?: (sample: MeasurementPeriodSample) => ReactNode;
   intentOf?: (sample: MeasurementPeriodSample) => string | undefined;
   subjectsOf?: SubjectsOf;
@@ -189,6 +191,7 @@ export function MeasurementImpact({
             samples={comparison?.matched.map((pair) => pair.current) ?? samples}
             baseline={comparison?.matched.map((pair) => pair.previous)}
             active={target}
+            onVerify={onVerify}
           >
             {priority && (
               <section
