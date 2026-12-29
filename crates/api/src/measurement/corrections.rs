@@ -38,8 +38,9 @@ pub(crate) async fn assessments(
         let scope = channel_jobs::scope(&state, &tenant, id).await?;
         state
             .report_repository
-            .list_correction_assessments(&scope, pair.report_id, pair.retest_report_id)
+            .list_correction_assessments(&scope, Some(pair.report_id), pair.retest_report_id)
             .await
+            .map(|rows| rows.into_iter().map(|row| row.assessment).collect())
     }
     .await
     .map(Json)

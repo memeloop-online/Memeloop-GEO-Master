@@ -3653,6 +3653,8 @@ pub struct MeasurementPeriodReportProjection {
     /// Follow-up notes belong to the detail view, outside the immutable observation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saved_corrections: Option<Vec<geo_domain::MeasurementCorrection>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saved_assessments: Option<Vec<geo_domain::AssessmentEvidence>>,
     pub omitted_sample_details: usize,
     #[serde(default)]
     pub omitted_search_sample_details: usize,
@@ -3787,6 +3789,7 @@ impl MeasurementPeriodReportProjection {
             omitted_sample_details: count - report.samples.len(),
             omitted_search_sample_details: project_search_samples(&mut report.search),
             saved_corrections: None,
+            saved_assessments: None,
             question_selection,
             report,
         })

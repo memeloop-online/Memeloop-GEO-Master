@@ -58,6 +58,12 @@ pub struct CorrectionAssessment {
     pub finding: CorrectionFinding,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AssessmentEvidence {
+    pub correction: MeasurementCorrection,
+    pub assessment: CorrectionAssessment,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 pub struct AssessmentKey {
     pub correction_id: String,

@@ -1,10 +1,10 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use geo_domain::{
-    AppError, AssessOnce, AssessmentKey, CorrectionAssessment, ErrorCode, MeasurementCorrection,
-    MeasurementPeriodReport, MeasurementPeriodReportSummary, MeasurementReportQuestionSet,
-    ProjectId, ReportRepository, ReportSnapshot, TenantScope, validate_correction,
-    validate_measurement_period_correction,
+    AppError, AssessOnce, AssessmentEvidence, AssessmentKey, CorrectionAssessment, ErrorCode,
+    MeasurementCorrection, MeasurementPeriodReport, MeasurementPeriodReportSummary,
+    MeasurementReportQuestionSet, ProjectId, ReportRepository, ReportSnapshot, TenantScope,
+    validate_correction, validate_measurement_period_correction,
 };
 use sqlx::{PgPool, types::Json};
 use std::time::Duration;
@@ -300,9 +300,9 @@ impl ReportRepository for PgReportRepository {
     async fn list_correction_assessments(
         &self,
         scope: &TenantScope,
-        report_id: Uuid,
+        baseline: Option<Uuid>,
         retest_report_id: Uuid,
-    ) -> Result<Vec<CorrectionAssessment>, AppError> {
+    ) -> Result<Vec<AssessmentEvidence>, AppError> {
         let project = scope
             .project_id
             .ok_or_else(|| AppError::forbidden("project scope required"))?;
@@ -310,24 +310,31 @@ impl ReportRepository for PgReportRepository {
         crate::set_local_scope(&mut tx, scope)
             .await
             .map_err(database_error)?;
-        let rows: Vec<Json<CorrectionAssessment>> = sqlx::query_scalar(
-            "SELECT a.snapshot FROM correction_assessments a
+        let rows: Vec<(Json<MeasurementCorrection>, Json<CorrectionAssessment>)> = sqlx::query_as(
+            "SELECT c.snapshot, a.snapshot FROM correction_assessments a
              JOIN measurement_corrections c
                ON (a.operator_id, a.tenant_id, a.project_id, a.correction_id)
                 = (c.operator_id, c.tenant_id, c.project_id, c.id)
              WHERE a.operator_id=$1 AND a.tenant_id=$2 AND a.project_id=$3
-               AND c.report_id=$4 AND a.retest_report_id=$5 AND a.snapshot IS NOT NULL",
+               AND ($4::uuid IS NULL OR c.report_id=$4) AND a.retest_report_id=$5
+               AND a.snapshot IS NOT NULL ORDER BY c.created_at DESC, c.id, a.retest_target_id",
         )
         .bind(scope.operator_id.as_uuid())
         .bind(scope.tenant_id.as_uuid())
         .bind(project.as_uuid())
-        .bind(report_id)
+        .bind(baseline)
         .bind(retest_report_id)
         .fetch_all(&mut *tx)
         .await
         .map_err(database_error)?;
         tx.commit().await.map_err(database_error)?;
-        Ok(rows.into_iter().map(|Json(row)| row).collect())
+        Ok(rows
+            .into_iter()
+            .map(|(Json(correction), Json(assessment))| AssessmentEvidence {
+                correction,
+                assessment,
+            })
+            .collect())
     }
 
     async fn list_measurement_period_summaries(

@@ -126,12 +126,16 @@ pub(crate) async fn assess(
         let scope = TenantScope::new(auth.scope.operator_id, auth.scope.tenant_id, Some(id));
         let reports = &state.report_repository;
         let saved = reports
-            .list_correction_assessments(&scope, input.report_id, input.retest_report_id)
+            .list_correction_assessments(&scope, Some(input.report_id), input.retest_report_id)
             .await?;
-        if let Some(row) = saved.into_iter().find(|row| {
-            row.key.correction_id == input.correction_id
-                && row.key.retest_target_id == input.retest_target_id
-        }) {
+        if let Some(row) = saved
+            .into_iter()
+            .map(|evidence| evidence.assessment)
+            .find(|row| {
+                row.key.correction_id == input.correction_id
+                    && row.key.retest_target_id == input.retest_target_id
+            })
+        {
             return Ok(row);
         }
         input

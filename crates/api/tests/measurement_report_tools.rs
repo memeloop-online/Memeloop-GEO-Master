@@ -189,6 +189,7 @@ async fn p00_period_preview_save_replay_get_list_need_no_cycle_or_setup() {
     };
     assert!(expected.saved_corrections.is_none());
     expected.saved_corrections = Some(vec![]);
+    expected.saved_assessments = Some(vec![]);
     assert_eq!(exact, ReportResult::MeasurementPeriod(expected));
     assert_eq!(
         tools
@@ -220,6 +221,7 @@ async fn p00_period_preview_save_replay_get_list_need_no_cycle_or_setup() {
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].report.report_id, id);
     assert!(items[0].saved_corrections.is_none());
+    assert!(items[0].saved_assessments.is_none());
     assert!(
         state
             .project_repository()
@@ -368,9 +370,10 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
         .create_measurement_period(&scope, stored.clone())
         .await
         .unwrap();
+    let earlier = Uuid::new_v4();
     for sample in &stored.samples {
         let model = &sample.conditions.model;
-        state
+        let correction = state
             .report_repository()
             .save_measurement_correction(
                 &scope,
@@ -391,6 +394,39 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
             )
             .await
             .unwrap();
+        let original = state
+            .report_repository()
+            .save_measurement_correction(
+                &scope,
+                geo_domain::MeasurementCorrection {
+                    id: format!("previous-{}", correction.id),
+                    report_id: earlier,
+                    target_id: Uuid::new_v4(),
+                    ..correction
+                },
+            )
+            .await
+            .unwrap();
+        state
+            .report_repository()
+            .assess_correction(
+                &scope,
+                geo_domain::AssessmentKey {
+                    correction_id: original.id,
+                    retest_report_id: stored.report_id,
+                    retest_target_id: sample.target_id,
+                },
+                std::time::Duration::from_secs(30),
+                Box::pin(async {
+                    Ok(geo_domain::CorrectionFinding {
+                        verdict: geo_domain::CorrectionVerdict::Corrected,
+                        reason: format!("{model}_finding"),
+                        evidence_quote: Some(format!("{model}_answer")),
+                    })
+                }),
+            )
+            .await
+            .unwrap();
     }
     for request in [
         ReportGetRequest {
@@ -408,6 +444,8 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
         let result = tools.report_get(&scope, request).await.unwrap();
         let text = serde_json::to_string(&result).unwrap();
         assert_eq!(text.contains("saved_corrections"), !list);
+        assert_eq!(text.contains("saved_assessments"), !list);
+        assert_eq!(text.contains("allowed_adhoc_finding"), !list);
         assert_eq!(text.contains("allowed_adhoc_suggestion"), !list);
         assert_eq!(text.contains("other_topic_reference"), !list);
         assert!(text.contains("allowed_answer"));
@@ -458,8 +496,14 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
         assert_eq!(projection.report.window(), stored.window());
         assert_eq!(projection.report.question_set, stored.question_set);
         let notes = projection.saved_corrections.as_ref().unwrap();
+        let checks = projection.saved_assessments.as_ref().unwrap();
+        assert_eq!(checks.len(), projection.report.samples.len());
         assert_eq!(notes.len(), projection.report.samples.len());
         for sample in &projection.report.samples {
+            assert!(checks.iter().any(|row| row.correction.report_id == earlier
+                && row.assessment.key.retest_target_id == sample.target_id
+                && row.assessment.finding.reason
+                    == format!("{}_finding", sample.conditions.model)));
             assert!(notes.iter().any(|task| task.target_id == sample.target_id
                 && task.source_quote == format!("{}_reference", sample.conditions.model)));
         }
