@@ -373,6 +373,35 @@ async function main() {
     height: 900,
   });
   await screenshot(page, "chat-en-first-narrow", { width: 390, height: 844 });
+  const account = page.getByRole("button", { name: "User menu" });
+  await account.click();
+  await page.getByRole("menuitem", { name: "Switch workspace" }).click();
+  await page.getByRole("heading", { name: "Choose a workspace" }).waitFor();
+  await page.goto(freshUrl);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await account.waitFor();
+  await page.locator(".project-switcher b").waitFor({ state: "visible" });
+  const positions = await page.locator(".topbar").evaluate((bar) =>
+    [".project-switcher", "select", ".user-menu-trigger"].map((selector) => {
+      const { left, right, width } = bar
+        .querySelector(selector)
+        .getBoundingClientRect();
+      return { left, right, width };
+    }),
+  );
+  assert(
+    positions.every(
+      ({ left, right, width }) => left >= 0 && right <= 320 && width > 0,
+    ),
+  );
+  assert(
+    positions[0].right <= positions[1].left &&
+      positions[1].right <= positions[2].left,
+  );
+  await account.click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.waitForURL(/\/login(?:\?|$)/);
+  console.log("PASS: mobile workspace switch and sign out, 390 and 320 px");
   assert(!errors.length, `Browser errors: ${errors.join(" | ")}`);
   console.log(
     `PASS: actual zh/en chat-first, upload scope, and locale dates; screenshots: ${outputDir}`,

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Avatar,
@@ -36,69 +36,42 @@ import { ErrorState, LoadingState } from "./AsyncState";
 import { Brand } from "./Brand";
 import { LanguageSelect } from "./LanguageSelect";
 
-type NavGroup = {
-  id: string;
-  to: string;
-  label: string;
-  icon: ReactElement;
-  children: { to: string; label: string }[];
-};
-
-const navGroups: NavGroup[] = [
+const navGroups = [
   {
     id: "chat",
-    to: "chat",
-    label: "AI 工作台",
     icon: <ChatRegular />,
-    children: [{ to: "overview", label: "项目总览" }],
+    children: [{ to: "overview", label: "overview" }],
   },
   {
     id: "measurement",
-    to: "measurement",
-    label: "测量与洞察",
     icon: <DataUsageRegular />,
     children: [
-      { to: "measurement", label: "独立测量与问题集" },
-      { to: "reports", label: "效果报告" },
+      { to: "measurement", label: "standalone" },
+      { to: "reports", label: "reports" },
     ],
   },
   {
     id: "content",
-    to: "content",
-    label: "内容与发布",
     icon: <TextBulletListSquareRegular />,
     children: [
-      { to: "campaigns/current", label: "当前计划与动作" },
-      { to: "publications", label: "发布目标与执行" },
+      { to: "campaigns/current", label: "campaigns" },
+      { to: "publications", label: "publications" },
     ],
   },
   {
     id: "knowledge",
-    to: "knowledge",
-    label: "企业知识",
     icon: <BookInformationRegular />,
     children: [],
   },
   {
     id: "settings",
-    to: "settings",
-    label: "项目设置",
     icon: <SettingsRegular />,
     children: [
-      { to: "setup", label: "项目配置" },
-      { to: "channels", label: "渠道账号" },
+      { to: "setup", label: "setup" },
+      { to: "channels", label: "channels" },
     ],
   },
 ];
-const childLabelKeys: Record<string, string> = {
-  overview: "overview",
-  measurement: "standalone",
-  reports: "reports",
-  "campaigns/current": "campaigns",
-  publications: "publications",
-  setup: "setup",
-  channels: "channels",
-};
 
 function groupForPath(pathname: string): string | undefined {
   const section = pathname.split("/")[4];
@@ -177,12 +150,10 @@ export function AppShell() {
         <Brand collapsed={collapsed} />
         <nav className="side-nav">
           {navGroups.map((group) => {
-            const groupLabel = t(`navigation.${group.id}`, {
-              defaultValue: group.label,
-            });
+            const groupLabel = t(`navigation.${group.id}`);
             const groupLink = (
               <Link
-                to={group.to}
+                to={group.id}
                 className={`nav-link${activeGroup === group.id ? " active" : ""}`}
                 aria-current={activeGroup === group.id ? "location" : undefined}
                 aria-label={groupLabel}
@@ -222,12 +193,7 @@ export function AppShell() {
                             `nav-child-link${isActive ? " active" : ""}`
                           }
                         >
-                          {t(
-                            `navigation.${childLabelKeys[child.to] ?? child.to}`,
-                            {
-                              defaultValue: child.label,
-                            },
-                          )}
+                          {t(`navigation.${child.label}`)}
                         </NavLink>
                       ))}
                     </div>
@@ -310,11 +276,11 @@ export function AppShell() {
         </Menu>
         <div className="topbar-actions">
           <LanguageSelect />
-          <Button appearance="subtle">{t("shell.help")}</Button>
           <Menu>
             <MenuTrigger disableButtonEnhancement>
               <Button
                 appearance="subtle"
+                className="user-menu-trigger"
                 icon={
                   <Avatar
                     name={session?.user.display_name ?? t("shell.user")}
