@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeVerifiedRecommendations } from "../api/recommendations";
+import { decodeVerifiedMentions } from "../api/mentions";
 import { comparisonKey } from "../components/recommendationComparison";
 import { scenario, simulate, type Draft, type LabMode } from "./simulate";
 import { correctListing, runExperiment } from "./experiment";
@@ -57,6 +58,10 @@ for (const kind of ["restaurant", "product"] as const) {
       simulate(kind, en, draft, mode);
     const before = run(baseline);
     const after = run(suggested);
+    for (const row of [...before, ...after]) {
+      for (const item of decodeVerifiedMentions(row.mentions)!.items)
+        expect(row.observation?.raw_answer).toContain(item.description_quote);
+    }
     const rank = (sample: (typeof before)[number]) =>
       decodeVerifiedRecommendations(sample.recommendations)?.find(
         (item) => item.name === target.name,

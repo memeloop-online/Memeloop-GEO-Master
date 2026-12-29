@@ -39,6 +39,10 @@ const messages = {
     verifyQuote: "核实这条描述",
     mentionRate: "提及率",
     tones: "本次提及的 {{count}} 份回答",
+    concerns: "AI 有顾虑的提问",
+    strengths: "AI 给出好评的提问",
+    feedbackReach:
+      "{{questions}} 个问题 · {{providers}} 个平台 · {{answers}} 份回答",
     tone: {
       positive: "正面",
       mixed: "正反兼有",
@@ -172,6 +176,10 @@ const messages = {
     verifyQuote: "Check this claim",
     mentionRate: "Mention rate",
     tones: "Current answers mentioning this name: {{count}}",
+    concerns: "Where AI raised concerns",
+    strengths: "Where AI was positive",
+    feedbackReach:
+      "Questions: {{questions}} · Platforms: {{providers}} · Answers: {{answers}}",
     tone: {
       positive: "Positive",
       mixed: "Mixed",

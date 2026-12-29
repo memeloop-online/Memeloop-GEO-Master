@@ -3,12 +3,64 @@ import type { MeasurementTarget } from "../api/projects";
 import { isMeasurementFocus } from "../api/measurementFocus";
 import { decodeVerifiedMentions, type MentionItem } from "../api/mentions";
 import { decodeVerifiedRecommendations } from "../api/recommendations";
+import { questionIntent } from "./questionIntent";
 
 export interface AnswerExcerpt {
   sample: Sample;
   covered: boolean;
   items: MentionItem[];
   tone: ReturnType<typeof answerTone>;
+}
+
+export function recurringFeedback(
+  examples: AnswerExcerpt[],
+  intentOf?: (sample: Sample) => string | undefined,
+) {
+  const groups = new Map<
+    string,
+    {
+      kind: "concerns" | "strengths";
+      intent: string;
+      questions: Set<string>;
+      providers: Set<string>;
+      answers: AnswerExcerpt[];
+    }
+  >();
+  for (const answer of examples) {
+    const { sample, tone, covered } = answer;
+    if (!covered || sample.question_binding?.purpose === "frozen_evaluation")
+      continue;
+    if (tone === "neutral" || tone === "unknown") continue;
+    const kind = tone === "positive" ? "strengths" : "concerns";
+    const intent = questionIntent(intentOf?.(sample)?.trim() ?? "");
+    const { question, provider } = sample.conditions;
+    const key = JSON.stringify([kind, intent, intent ? "" : question]);
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        kind,
+        intent,
+        questions: new Set(),
+        providers: new Set(),
+        answers: [],
+      };
+      groups.set(key, group);
+    }
+    group.questions.add(question);
+    group.providers.add(provider);
+    group.answers.push(answer);
+  }
+  const repeated = [...groups.values()]
+    .filter((g) => g.questions.size > 1 || g.providers.size > 1)
+    .sort(
+      (a, b) =>
+        b.questions.size - a.questions.size ||
+        b.providers.size - a.providers.size ||
+        b.answers.length - a.answers.length,
+    );
+  return ["concerns", "strengths"].flatMap((kind) =>
+    repeated.filter((g) => g.kind === kind).slice(0, 1),
+  );
 }
 
 function read(sample: Sample) {

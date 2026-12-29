@@ -38,6 +38,20 @@ function example(kind: LabCase, en: boolean) {
           t("有8人包间", "private room for 8"),
           t("周末营业至23:00", "open until 23:00 on weekends"),
         ],
+        combined: t(
+          "适合周末八人深夜聚餐",
+          "a good fit for a late weekend dinner for eight",
+        ),
+        gaps: [
+          t(
+            "包间能坐下八人，周末晚十点到店还得确认营业时间。",
+            "The room seats eight. Check the weekend hours before arriving at 10 pm.",
+          ),
+          t(
+            "周末营业到深夜，八人包间还需提前确认。",
+            "Open late on weekends. Check whether a private room seats eight.",
+          ),
+        ],
         alternatives: [
           t("有10人包间", "private room for 10"),
           t("周末营业至22:30", "open until 22:30 on weekends"),
@@ -75,6 +89,20 @@ function example(kind: LabCase, en: boolean) {
         facts: [
           t("重180克", "weighs 180 g"),
           t("低亮续航40小时", "runs for 40 hours on low"),
+        ],
+        combined: t(
+          "轻便、续航长，适合连续两晚露营",
+          "lightweight with enough battery life for two nights of camping",
+        ),
+        gaps: [
+          t(
+            "携带轻便，低亮续航能否达到30小时还需确认。",
+            "Easy to carry. Check whether it lasts 30 hours on low.",
+          ),
+          t(
+            "低亮续航充足，重量能否控制在200克以内还需确认。",
+            "Good battery life on low. Check whether it weighs under 200 g.",
+          ),
         ],
         alternatives: [
           t("重190克", "weighs 190 g"),
@@ -133,8 +161,17 @@ export function simulate(
   draft: Draft,
   mode: LabMode,
 ): LabSample[] {
-  const { name, other, questions, facts, alternatives, queries, reference } =
-    example(kind, en);
+  const {
+    name,
+    other,
+    questions,
+    facts,
+    alternatives,
+    queries,
+    reference,
+    gaps,
+    combined,
+  } = example(kind, en);
   const pages = mode === "stale" ? scenario(kind, en).baseline : draft;
   const lines = (text: string) =>
     new Set(
@@ -207,7 +244,11 @@ export function simulate(
           ? [focus, rival]
           : [rival, focus];
       const items: RecommendationItem[] = picks.map((pick, i) => {
-        const reason = pick.reasons.join(en ? ", " : "，");
+        const reason = (
+          pick === focus && index === 2
+            ? [...pick.reasons, combined]
+            : pick.reasons
+        ).join(en ? ", " : "，");
         return {
           name: pick.name,
           kind,
@@ -219,13 +260,15 @@ export function simulate(
           brand_attribution: null,
         };
       });
-      const mentions = items.map(({ name, evidence_quote, citation_urls }) => ({
-        name,
-        kind,
-        description_quote: evidence_quote,
-        stance: "neutral",
-        citation_urls,
-      }));
+      const mentions = items.map(
+        ({ name: entity, evidence_quote, citation_urls }) => ({
+          name: entity,
+          kind,
+          description_quote: evidence_quote,
+          stance: entity === name && index === 2 ? "positive" : "neutral",
+          citation_urls,
+        }),
+      );
       const quote = items.find((item) => item.name === name)?.evidence_quote;
       const listingCheck: LabSample["listingCheck"] = checkListing
         ? {
@@ -240,15 +283,15 @@ export function simulate(
         : undefined;
       const lines = items.map((item) => item.evidence_quote);
       if (index === 2 && !matches(primary) && indexed[primary].has(name)) {
-        const fact = facts.find((value) => indexed[primary].has(value));
-        if (fact) {
-          const description_quote = `${name}${en ? ": " : "："}${fact}`;
+        const fact = facts.findIndex((value) => indexed[primary].has(value));
+        if (fact >= 0) {
+          const description_quote = `${name}${en ? ": " : "："}${gaps[fact]}`;
           lines.push(description_quote);
           mentions.push({
             name,
             kind,
             description_quote,
-            stance: "neutral",
+            stance: "mixed",
             citation_urls: [],
           });
         }
