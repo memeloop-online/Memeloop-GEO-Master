@@ -9,6 +9,7 @@ export interface AnswerExcerpt {
   sample: Sample;
   covered: boolean;
   items: MentionItem[];
+  earlier?: MentionItem[];
   tone: ReturnType<typeof answerTone>;
 }
 
@@ -80,6 +81,12 @@ function answerTone(items: MentionItem[]) {
   return tones.has("neutral") ? "neutral" : "unknown";
 }
 
+function wording(items: MentionItem[]) {
+  return JSON.stringify(
+    [...new Set(items.map((item) => item.description_quote))].sort(),
+  );
+}
+
 export function trackedShare(
   targets: readonly MeasurementTarget[],
   samples: Sample[],
@@ -120,7 +127,17 @@ export function trackedShare(
         row.mentions++;
         row.tones[tone]++;
       }
-      row.examples.push({ items: found, sample, covered, tone });
+      const example: AnswerExcerpt = { items: found, sample, covered, tone };
+      if (
+        covered &&
+        other?.mentions &&
+        sample.question_binding?.purpose !== "frozen_evaluation"
+      ) {
+        const earlier = other.mentions.items.filter(matches);
+        if (earlier.length && wording(earlier) !== wording(found))
+          example.earlier = earlier;
+      }
+      row.examples.push(example);
     }
   }
   return { rows, answers, total, complete };

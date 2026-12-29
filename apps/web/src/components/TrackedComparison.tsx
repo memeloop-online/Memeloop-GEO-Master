@@ -167,8 +167,10 @@ function Excerpts({
   const { t: outcome } = useTranslation("measurementOutcome");
   const [selection, setSelection] = useState<{ key: string; limit: number }>();
   const highlights = active ? recurringFeedback(examples, intentOf) : [];
+  const changed = active ? examples.filter((row) => row.earlier) : [];
   const expanded =
     selection?.key === "all" ||
+    (selection?.key === "changed" && changed.length > 0) ||
     highlights.some((group) => group.kind === selection?.key)
       ? selection
       : undefined;
@@ -186,6 +188,15 @@ function Excerpts({
           {outcome(tone === "unknown" ? "stanceUnknown" : `stance_${tone}`)}
           {!covered && ` · ${t("excerptOnly")}`}
         </small>
+        {expanded?.key === "changed" && (
+          <>
+            <small>{t("baselineDescription")}</small>
+            {answer.earlier?.map((item, i) => (
+              <blockquote key={i}>{item.description_quote}</blockquote>
+            ))}
+            <small>{t("currentDescription")}</small>
+          </>
+        )}
         {items.map((item, i) => (
           <div key={i}>
             <blockquote>
@@ -244,6 +255,12 @@ function Excerpts({
       {active && !expanded && (
         <div className="tracked-preview">{excerpt(ordered[0], 0)}</div>
       )}
+      {changed.length > 0 &&
+        evidence(
+          "changed",
+          t("descriptionChanges", { count: changed.length }),
+          changed,
+        )}
       {highlights.map(({ kind, intent, questions, providers, answers }) =>
         evidence(
           kind,
