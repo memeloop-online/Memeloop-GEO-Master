@@ -13,9 +13,9 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
-    AppError, AssessOnce, AssessmentKey, CorrectionAssessment, DocumentManifest,
-    DocumentManifestItemState, ErrorCode, FrozenQuestionBinding, MeasurementCorrection, ProjectId,
-    QuestionPurpose, TenantScope,
+    AppError, AssessOnce, AssessmentEvidence, AssessmentKey, CorrectionAssessment,
+    DocumentManifest, DocumentManifestItemState, ErrorCode, FrozenQuestionBinding,
+    MeasurementCorrection, ProjectId, QuestionPurpose, TenantScope,
 };
 
 pub const REPORT_REDUCER_VERSION: &str = "geo-report-v1";
@@ -287,9 +287,9 @@ pub trait ReportRepository: Send + Sync {
     async fn list_correction_assessments(
         &self,
         scope: &TenantScope,
-        report_id: Uuid,
+        baseline: Option<Uuid>,
         retest_report_id: Uuid,
-    ) -> Result<Vec<CorrectionAssessment>, AppError>;
+    ) -> Result<Vec<AssessmentEvidence>, AppError>;
     async fn create(
         &self,
         scope: &TenantScope,
@@ -419,9 +419,9 @@ impl ReportRepository for MemoryReportRepository {
     async fn list_correction_assessments(
         &self,
         scope: &TenantScope,
-        report_id: Uuid,
+        baseline: Option<Uuid>,
         retest_report_id: Uuid,
-    ) -> Result<Vec<CorrectionAssessment>, AppError> {
+    ) -> Result<Vec<AssessmentEvidence>, AppError> {
         let notes = self.corrections.read().await;
         let Some(notes) = notes.get(scope) else {
             return Ok(vec![]);
@@ -429,15 +429,16 @@ impl ReportRepository for MemoryReportRepository {
         let store = self.assessments.read().await;
         Ok(store
             .iter()
-            .filter(|((owner, key), _)| {
-                owner == scope
-                    && key.retest_report_id == retest_report_id
-                    && notes
-                        .get(&key.correction_id)
-                        .is_some_and(|note| note.report_id == report_id)
+            .filter(|((owner, key), _)| owner == scope && key.retest_report_id == retest_report_id)
+            .filter_map(|((_, key), cell)| {
+                let correction = notes
+                    .get(&key.correction_id)
+                    .filter(|note| baseline.is_none_or(|id| id == note.report_id))?;
+                Some(AssessmentEvidence {
+                    correction: correction.clone(),
+                    assessment: cell.get()?.clone(),
+                })
             })
-            .filter_map(|(_, cell)| cell.get())
-            .cloned()
             .collect())
     }
 

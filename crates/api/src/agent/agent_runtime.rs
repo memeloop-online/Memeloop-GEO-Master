@@ -738,6 +738,12 @@ impl AppState {
                 .await?;
             corrections.retain(|task| visible.contains(&task.target_id));
             projection.saved_corrections = Some(corrections);
+            let mut assessments = self
+                .report_repository()
+                .list_correction_assessments(scope, None, projection.report.report_id)
+                .await?;
+            assessments.retain(|row| visible.contains(&row.assessment.key.retest_target_id));
+            projection.saved_assessments = Some(assessments);
             return Ok(ReportResult::MeasurementPeriod(Box::new(projection)));
         }
         if let Some(id) = request.report_id {

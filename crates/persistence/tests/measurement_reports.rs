@@ -174,7 +174,7 @@ async fn retest_assessment_is_bound_to_one_pair_and_survives_reconnect() {
         .await
         .unwrap();
     let key = AssessmentKey {
-        correction_id: note.id,
+        correction_id: note.id.clone(),
         retest_report_id: retest.report_id,
         retest_target_id: target_id,
     };
@@ -192,7 +192,7 @@ async fn retest_assessment_is_bound_to_one_pair_and_survives_reconnect() {
             .is_err()
     );
     assert!(
-        repo.list_correction_assessments(&scope, note.report_id, retest.report_id)
+        repo.list_correction_assessments(&scope, Some(note.report_id), retest.report_id)
             .await
             .unwrap()
             .is_empty()
@@ -226,19 +226,22 @@ async fn retest_assessment_is_bound_to_one_pair_and_survives_reconnect() {
     database.pool().close().await;
     let reopened = Database::connect(&config).await.unwrap();
     let repo = PgReportRepository::from_database(&reopened);
-    assert_eq!(
-        repo.list_correction_assessments(&scope, note.report_id, retest.report_id)
+    for baseline in [Some(note.report_id), None] {
+        let rows = repo
+            .list_correction_assessments(&scope, baseline, retest.report_id)
             .await
-            .unwrap(),
-        [a]
-    );
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].correction, note);
+        assert_eq!(rows[0].assessment, a);
+    }
     for (project, before, after) in [
         (&other, note.report_id, retest.report_id),
         (&scope, Uuid::new_v4(), retest.report_id),
         (&scope, note.report_id, Uuid::new_v4()),
     ] {
         assert!(
-            repo.list_correction_assessments(project, before, after)
+            repo.list_correction_assessments(project, Some(before), after)
                 .await
                 .unwrap()
                 .is_empty()
