@@ -17,9 +17,9 @@
 
 在测量报告中查看跨问题或跨平台反复出现的优点和顾虑，点击「核实这条描述」进入工作台。固定报告的「描述纠错」保存公开资料选段和建议，工作台追问和同题复测都能查看。离线演练支持查看反馈和对照前后原句；项目纠错记录保存在服务端。详见[从描述核实事实](measurement-impact.md#从描述核实事实)。
 
-预览版之后，主分支 #247 加入对话直接保存纠错建议。`geo.hostops.v27` 对应 `measurement_correction_save`；更新 API 时同步构建工作台包，HTTP 与工作台使用同一份纠错记录。#248 拆分浏览器采集的测试用例，故障输出带具体步骤。
+`0.2.0-alpha.13` 候选包含对话直接保存纠错建议、同题复测判定及读回。`geo.hostops.v27` 对应 `measurement_correction_save`；更新 API 时同步构建工作台包。模拟演练提供只改官网、只改目录及两页一起改的对照。
 
-数据库迁移 `0071_measurement_corrections.sql` 新增项目纠错记录。`/api/v1/projects/{id}/measurement-corrections` 提供保存和按报告读取，报告快照独立保留。部署时先更新 API 再更新 Web，核对重复保存、重新打开、从报告追问及选择基线后的对照。
+数据库迁移 `0071_measurement_corrections.sql` 保存项目纠错记录，`0072_correction_assessments.sql` 保存复测判定。先更新 API 再更新 Web。`/api/v1/projects/{id}/measurement-corrections` 提供建议保存与按报告读取；其 `/assess` 子路径按 `report_id`、`retest_report_id` 读取一组判定。POST 增加 `correction_id`、`retest_target_id`，同一条建议和同一份回答复用首次成功结果。验收时选第二个关注对象和一份基线，核对刷新后的对象、时间、依据原句和请求数。
 
 报告按平台、意图和市场展开推荐率，查看提问、推荐原句和前后变化。平台分组同时列出两期的缺测与待解析样本。`useMeasuredQuestions.ts` 读取测量时的问题修订，`impactSegments.ts` 复用同题配对结果，`RecommendationSegments.tsx` 负责报告与演练展示。机会按站点覆盖的问题数、平台数及回答数排序，展开后可选中多页中的具体依据。预测问法、问题集来源及检索词导出见[分组复测](measurement-impact.md#分组复测)。
 
