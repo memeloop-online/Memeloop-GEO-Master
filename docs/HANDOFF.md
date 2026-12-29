@@ -1,6 +1,6 @@
 # Memeloop GEO 工程交接
 
-更新时间：2026-12-28。本文提供当前状态、运行入口及必要边界；无需聊天历史即可接手。
+更新时间：2026-12-29。本文提供当前状态、运行入口及必要边界；无需聊天历史即可接手。
 
 ## 文档职责
 
@@ -13,11 +13,13 @@
 
 产品版本、[交付里程碑](releases.md)和 [GitHub 进度](https://github.com/memeloop-online/Memeloop-GEO-Master/milestones)按全量交付范围维护。根目录 `pnpm version:check` 核对工作区清单与锁；`pnpm version:set <版本>` 在版本 PR 中统一升版。`1.0.0` 对应完整计划及稳定性验收。
 
-[0.2.0-alpha.8](https://github.com/memeloop-online/Memeloop-GEO-Master/releases/tag/v0.2.0-alpha.8) 已发布，包含推荐新增与流失、窄屏布局、同一引用页的多条回答和逐回答检索词。工作台空白对话 → 用样例试一次复测 → 产品或店铺 → 优先引用页。切换回答核对检索词、推荐原句和同题自然排名，补齐两页后复测。真实平台验收与模拟回归分别记录，详见[测量对照](measurement-impact.md)。
+[0.2.0-alpha.9](https://github.com/memeloop-online/Memeloop-GEO-Master/releases/tag/v0.2.0-alpha.9) 已发布。工作台空白对话 → 用样例试一次复测 → 产品或店铺 → 优先引用页。切换回答核对检索词、推荐原句和同题自然排名，补齐两页后复测，按提问意图核对改善集中的位置。真实平台验收与模拟回归分别记录，详见[测量对照](measurement-impact.md)。
 
-`0.2.0-alpha.9` 候选：报告按意图和市场展开推荐率，查看对应的提问、推荐原句和前后变化。`useMeasuredQuestions.ts` 读取测量时的问题修订，`impactSegments.ts` 复用同题配对结果，`RecommendationSegments.tsx` 负责报告与演练展示。预测问法、问题集来源及检索词导出见[分组复测](measurement-impact.md#分组复测)。
+报告按平台、意图和市场展开推荐率，查看提问、推荐原句和前后变化。平台分组同时列出两期的缺测与待解析样本。`useMeasuredQuestions.ts` 读取测量时的问题修订，`impactSegments.ts` 复用同题配对结果，`RecommendationSegments.tsx` 负责报告与演练展示。机会按站点覆盖的问题数、平台数及回答数排序，展开后可选中多页中的具体依据。预测问法、问题集来源及检索词导出见[分组复测](measurement-impact.md#分组复测)。
 
-本版执行器与 API 共同使用 `geo.observation.extract.v7` 提示词、`geo.observation.extract.v9` 解析版本。部署时同步更新两者。`search_queries` 来自搜索工具或片段中的显式数组、关键词块和指明查询路径的增量帧。由模型选定位置、执行器取原词，报告与项目对话工具读取相同的已存解析。验收时分别核对有词、只有搜索状态和多次修订的记录。
+主分支后续增量：报告与页面外壳并行加载，空历史按需读取账号。问题集生成、修订、存储和报告共用 `named_entities`，包含点名对象的原文字词与类别。空报告可直接发起测量，站点与页面引用变化分开统计。#221–222 增加推荐分组口径和项目站点分类。先更新 API 内置的工作台工具与项目契约，再更新 Web。用同名地标、明确比较和待判断的三组问题验证分母；按站点分类核对多份报告、单页操作和对话读回。
+
+主分支从 #223 起，执行器与 API 共同使用 `geo.observation.extract.v8` 提示词、`geo.observation.extract.v10` 解析版本。部署时同步更新两者。临时测量的原问题作为独立上下文传给解析模型，`named_entities` 与本次解析一起保存。`search_queries` 来自搜索工具或片段中的显式数组、关键词块和指明查询路径的增量帧。由模型选定位置、执行器取原词，报告与项目对话工具读取相同的已存解析。验收时分别核对有词、只有搜索状态和多次修订的记录。
 
 无账号体验见[模拟复测与真实验收](measurement-impact.md)。AI 工作台空白对话按需打开 `ExperimentPage`，与独立网页、离线包共用演练界面。`pnpm --dir apps/web lab` 启动独立演练页面及 Mock HTTP 服务，`pnpm --dir apps/web lab:build` 生成离线单文件。修改模拟回答后重启 `lab:serve`。报告和演练共用 `impactMetrics.ts`（同题配对与机会页）、`trackedShare.ts`（竞品对比）和 `citationCoverage.ts`（页面引用变化）。提及字段由 #191 API 同步提供，Web 按已保存的原文和解析结果计算。
 
