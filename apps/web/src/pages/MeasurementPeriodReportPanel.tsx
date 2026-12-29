@@ -893,6 +893,13 @@ export function MeasurementPeriodReportPanel({
                         tenantId={tenantId}
                         projectId={projectId}
                         reportId={scopedBaseline.report_id}
+                        retestReportId={
+                          report.kind === "measurement_period"
+                            ? report.report_id
+                            : undefined
+                        }
+                        canWrite={Boolean(canWrite)}
+                        at={at}
                         target={selectedTarget}
                         original={original}
                         pairs={pairs}

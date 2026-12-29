@@ -1,4 +1,7 @@
-//! Synthetic persisted-evidence tests; no provider or model requests.
+//! Synthetic persisted-evidence tests with local model responses.
+#[path = "measurement_reports/assessment.rs"]
+mod assessment;
+
 use std::sync::Arc;
 
 use axum::{
@@ -1474,6 +1477,7 @@ async fn verify_correction_task(
         assert!(call(id, Some(invalid)).await.status().is_client_error());
     }
     assert_eq!(decode(call(id, None).await).await, json!([saved]));
+    assessment::verify(state, scope, report, &saved, &app, (&cookie, &csrf)).await;
     let other = project(state).await.project_id.unwrap();
     assert_eq!(decode(call(other, None).await).await, json!([]));
     assert_eq!(

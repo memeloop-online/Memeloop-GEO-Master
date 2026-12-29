@@ -2128,6 +2128,7 @@ async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
         measurement_reports::create,
         measurement::corrections::list,
         measurement::corrections::save,
+        measurement::correction_assessment::assess,
         knowledge::capabilities,
         knowledge::create_upload_session,
         knowledge::put_upload_content,
@@ -2392,6 +2393,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/projects/{id}/measurement-corrections",
             get(measurement::corrections::list).post(measurement::corrections::save),
+        )
+        .route(
+            "/projects/{id}/measurement-corrections/assess",
+            post(measurement::correction_assessment::assess),
         )
         .route("/reports/{id}", get(reports::get_report))
         .route("/reports/{id}/evidence", get(reports::get_report_evidence))
