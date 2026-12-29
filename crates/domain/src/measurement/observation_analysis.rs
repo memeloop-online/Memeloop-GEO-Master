@@ -16,8 +16,8 @@ use crate::{
     sha256_hex,
 };
 
-pub const OBSERVATION_PROMPT_VERSION: &str = "geo.observation.extract.v7";
-pub const OBSERVATION_PARSER_VERSION: &str = "geo.observation.extract.v9";
+pub const OBSERVATION_PROMPT_VERSION: &str = "geo.observation.extract.v8";
+pub const OBSERVATION_PARSER_VERSION: &str = "geo.observation.extract.v10";
 
 pub fn observed_search_queries(audit: &Value) -> Vec<String> {
     audit["search_queries"]
@@ -2280,7 +2280,7 @@ mod tests {
             citations: vec!["https://example.org/product".into()],
             audit: json!({
                 "refs": [{"path": "/messages/0/content", "role": "answer_source"}],
-                "prompt_version": "geo.observation.extract.v7",
+                "prompt_version": "geo.observation.extract.v8",
                 "recommendations": recommendations,
                 "mentions": mentions
             }),

@@ -19,18 +19,24 @@ const MAX_AUDIT_BYTES = 512_000;
 const MAX_PROMPT_BYTES = 1_500_000;
 const object = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
+const validQuestion = (input) =>
+  !Object.hasOwn(input, "question") ||
+  (typeof input.question === "string" &&
+    Buffer.byteLength(input.question) <= 16_000);
 
-/** Prepare the current extraction prompt from exact saved source bytes only. */
+/** The optional original question is context, separate from the saved source. */
 export function prepareSavedObservation(input) {
   const rejected = (error) => ({ error });
   if (
     !object(input) ||
-    Object.keys(input).length !== 4 ||
+    !validQuestion(input) ||
+    Object.keys(input).length !== (Object.hasOwn(input, "question") ? 5 : 4) ||
     Object.keys(input).some(
       (key) =>
         ![
           "source_json",
           "source_sha256",
+          "question",
           "prompt_version",
           "parser_version",
         ].includes(key),
@@ -67,7 +73,7 @@ export function prepareSavedObservation(input) {
     return rejected("shape_rejected");
   try {
     // Keep saved message indices and capture/redaction metadata unchanged.
-    const prompt = extractionPrompt(document);
+    const prompt = extractionPrompt(document, input.question);
     if (Buffer.byteLength(prompt, "utf8") > MAX_PROMPT_BYTES)
       return rejected("prompt_too_large");
     return {
@@ -94,11 +100,13 @@ export function groundSavedObservation(input) {
   });
   if (
     !object(input) ||
+    !validQuestion(input) ||
     Object.keys(input).some(
       (key) =>
         ![
           "source_json",
           "source_sha256",
+          "question",
           "candidate_json",
           "protocol",
           "prompt_version",
@@ -155,7 +163,7 @@ export function groundSavedObservation(input) {
     return rejected("candidate_too_large");
   }
   try {
-    const grounded = validateAiObservation(document, candidate);
+    const grounded = validateAiObservation(document, candidate, input.question);
     if (!grounded)
       return rejected(observationRejectionReason(document, candidate));
     const result = {
@@ -173,7 +181,7 @@ export function groundSavedObservation(input) {
         },
       },
     };
-    for (const field of ["search_queries", "mentions"]) {
+    for (const field of ["named_entities", "search_queries", "mentions"]) {
       if (
         Buffer.byteLength(JSON.stringify(result.outcome.audit), "utf8") <=
         MAX_AUDIT_BYTES

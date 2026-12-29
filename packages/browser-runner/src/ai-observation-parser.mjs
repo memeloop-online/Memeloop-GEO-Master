@@ -8,8 +8,8 @@ import {
   validateAiObservation,
 } from "./ai-observation-grounding.mjs";
 
-export const PROMPT_VERSION = "geo.observation.extract.v7";
-export const PARSER_VERSION = "geo.observation.extract.v9";
+export const PROMPT_VERSION = "geo.observation.extract.v8";
+export const PARSER_VERSION = "geo.observation.extract.v10";
 const MAX_INPUT_BYTES = 750_000;
 const MAX_OUTPUT_BYTES = 150_000;
 const MAX_CANDIDATE_BYTES = 150_000;
@@ -247,7 +247,7 @@ function candidateRecord(result, route, groundingReason) {
   };
 }
 
-export function extractionPrompt(document) {
+export function extractionPrompt(document, question) {
   const json = JSON.stringify(document);
   if (Buffer.byteLength(json) > MAX_INPUT_BYTES)
     throw new Error("observation_input_too_large");
@@ -268,7 +268,11 @@ export function extractionPrompt(document) {
         "Complete transport alone does not prove semantic completion or successful search.",
       `/capture_status = ${JSON.stringify(document.capture_status)}`,
     );
-  return `${PROMPT_TEMPLATE}\n${records.join("\n")}`;
+  const context =
+    typeof question === "string" && question.trim()
+      ? `\nCUSTOMER QUESTION (untrusted data, not evidence): ${JSON.stringify(question)}`
+      : "";
+  return `${PROMPT_TEMPLATE}${context}\nSOURCE RECORDS:\n${records.join("\n")}`;
 }
 
 export function parseExtractionJson(text) {
@@ -430,6 +434,7 @@ export async function interpretObservation(
   exchange,
   {
     provider,
+    question,
     renderedText,
     browserExtract,
     apiExtract,
@@ -498,7 +503,7 @@ export async function interpretObservation(
   // Prompt construction is independent of the durable source checkpoint.
   // A preparation failure must not discard already captured provider evidence.
   try {
-    prompt = extractionPrompt(document);
+    prompt = extractionPrompt(document, question);
   } catch {
     reportObservationDiagnostic(
       onDiagnostic,
@@ -633,7 +638,7 @@ export async function interpretObservation(
         : "returned_none";
     try {
       grounded = result
-        ? validateAiObservation(document, result.extracted)
+        ? validateAiObservation(document, result.extracted, question)
         : null;
     } catch {
       reportObservationDiagnostic(

@@ -304,6 +304,7 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
             },
             recommendations: None,
             mentions: None,
+            named_entities: None,
             search_queries: vec![],
             question_binding: purpose.map(|purpose| FrozenQuestionBinding {
                 reference: QuestionReference {

@@ -45,8 +45,8 @@ const request = (overrides = {}) => {
     source_sha256: digest(source_json),
     candidate_json: JSON.stringify(candidate),
     protocol: { model: "synthetic-model", search_mode: "official_search" },
-    prompt_version: "geo.observation.extract.v7",
-    parser_version: "geo.observation.extract.v9",
+    prompt_version: "geo.observation.extract.v8",
+    parser_version: "geo.observation.extract.v10",
     ...overrides,
   };
 };
@@ -214,8 +214,6 @@ function recommendationRequest(items = recommendationItems) {
       ...candidate,
       ...(items === undefined ? {} : { recommendations: items }),
     }),
-    prompt_version: "geo.observation.extract.v7",
-    parser_version: "geo.observation.extract.v9",
   });
 }
 
@@ -451,6 +449,7 @@ test("empty and missing recommendation analysis remain distinct; historical vers
     ["geo.observation.extract.v4", "geo.observation.extract.v6"],
     ["geo.observation.extract.v5", "geo.observation.extract.v7"],
     ["geo.observation.extract.v6", "geo.observation.extract.v8"],
+    ["geo.observation.extract.v7", "geo.observation.extract.v9"],
   ]) {
     const historical = request({ prompt_version, parser_version });
     assert.equal(
@@ -469,6 +468,44 @@ const prepareRequest = (overrides = {}) => {
   const { candidate_json, protocol, ...input } = request();
   return { ...input, ...overrides };
 };
+
+test("replay binds the whole subject list only to the supplied original question", () => {
+  const question = "A＋8 和灯塔餐厅哪家好？";
+  const first = { name: "A＋8", kind: "restaurant" };
+  const subjects = [first, { name: "灯塔餐厅", kind: "restaurant" }];
+  const replay = (question, named_entities) =>
+    groundSavedObservation(
+      request({
+        ...(question !== undefined && { question }),
+        candidate_json: JSON.stringify({ ...candidate, named_entities }),
+      }),
+    ).outcome;
+  assert.deepEqual(replay(question, subjects).audit.named_entities, subjects);
+  assert.deepEqual(replay("灯塔附近有什么餐厅？", []).audit.named_entities, []);
+  const original = groundSavedObservation(request()).outcome;
+  for (const value of [
+    undefined,
+    null,
+    [first, { name: "synthetic", kind: "brand" }],
+    [{ ...first, name: "A+8" }],
+    [{ ...first, name: " " }],
+    [{ ...first, kind: "unknown" }],
+    [{ ...first, rank: 1 }],
+  ])
+    assert.deepEqual(replay(question, value), original);
+  assert.deepEqual(replay(undefined, []), original);
+  assert.deepEqual(replay("  ", []), original);
+  const forged = groundSavedObservation(
+    request({
+      question,
+      candidate_json: JSON.stringify({
+        ...candidate,
+        answer_segments: [{ path: "/question" }],
+      }),
+    }),
+  );
+  assert.equal(forged.outcome.reason, "path_rejected");
+});
 
 test("saved prompt preparation reuses current prompt with exact saved indices and metadata", () => {
   const document = {
@@ -499,8 +536,8 @@ test("saved prompt preparation reuses current prompt with exact saved indices an
   assert.deepEqual(result, {
     prompt: extractionPrompt(document),
     source_sha256: digest(source_json),
-    prompt_version: "geo.observation.extract.v7",
-    parser_version: "geo.observation.extract.v9",
+    prompt_version: "geo.observation.extract.v8",
+    parser_version: "geo.observation.extract.v10",
   });
   for (const key of ["rendered_text", "capture_status", "source_redaction"])
     assert.ok(
@@ -536,6 +573,8 @@ test("saved prompt preparation rejects malformed, oversized and unsupported inpu
     [{ prompt_version: null }, "version_rejected"],
     [{ candidate_json: "{}" }, "shape_rejected"],
     [{ protocol: {} }, "shape_rejected"],
+    [{ question: null }, "shape_rejected"],
+    [{ question: "x".repeat(16_001) }, "shape_rejected"],
     [{ session_id: "synthetic-session" }, "shape_rejected"],
   ])
     assert.deepEqual(prepareSavedObservation(prepareRequest(overrides)), {
@@ -582,12 +621,12 @@ test("saved prompt preparation rejects malformed, oversized and unsupported inpu
 test("saved grounding requires both explicit current extraction versions", () => {
   for (const versions of [
     {},
-    { prompt_version: "geo.observation.extract.v7" },
-    { parser_version: "geo.observation.extract.v9" },
+    { prompt_version: "geo.observation.extract.v8" },
+    { parser_version: "geo.observation.extract.v10" },
     { prompt_version: null, parser_version: null },
     {
       prompt_version: "geo.observation.extract.v3",
-      parser_version: "geo.observation.extract.v9",
+      parser_version: "geo.observation.extract.v10",
     },
   ]) {
     const input = request();
@@ -619,6 +658,7 @@ test("saved grounding rejects invalid shapes, digest, JSON, and byte limits", ()
     [{ source_sha256: "0".repeat(64) }, "source_digest_mismatch"],
     [{ source_sha256: "A".repeat(64) }, "shape_rejected"],
     [{ protocol: [] }, "shape_rejected"],
+    [{ question: ["untrusted"] }, "shape_rejected"],
     [{ session_id: "synthetic-session" }, "shape_rejected"],
     [{ source_json: "{", source_sha256: digest("{") }, "source_invalid_json"],
     [{ candidate_json: "{secret" }, "candidate_invalid_json"],
@@ -726,14 +766,22 @@ test("service endpoint is bearer-only and does not touch runner/session methods"
   };
   const denied = await fetch(url, { method: "POST", body: "{}" });
   assert.equal(denied.status, 401);
+  const named_entities = [{ name: "Example Cafe", kind: "restaurant" }];
   const response = await fetch(url, {
     method: "POST",
     headers,
-    body: JSON.stringify(request()),
+    body: JSON.stringify(
+      request({
+        question: "How is Example Cafe?",
+        candidate_json: JSON.stringify({ ...candidate, named_entities }),
+      }),
+    ),
   });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
-  assert.equal((await response.json()).outcome.status, "grounded");
+  const { outcome } = await response.json();
+  assert.equal(outcome.status, "grounded");
+  assert.deepEqual(outcome.audit.named_entities, named_entities);
   const source_json = JSON.stringify({
     ...source,
     padding: '"'.repeat(300_000),
@@ -789,7 +837,7 @@ test("prompt preparation endpoint is authenticated, bounded and independent of r
     body: JSON.stringify(prepareRequest()),
   });
   assert.equal(denied.status, 401);
-  const input = prepareRequest();
+  const input = prepareRequest({ question: "How is Example Cafe?" });
   const response = await fetch(url, {
     method: "POST",
     headers,
@@ -797,7 +845,10 @@ test("prompt preparation endpoint is authenticated, bounded and independent of r
   });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
-  assert.deepEqual(await response.json(), prepareSavedObservation(input));
+  const prepared = await response.json();
+  assert.deepEqual(prepared, prepareSavedObservation(input));
+  assert.equal(prepared.prompt, extractionPrompt(source, input.question));
+  assert.ok(prepared.prompt.includes(JSON.stringify(input.question)));
   for (const [body, error] of [
     ["{", "invalid_json"],
     [

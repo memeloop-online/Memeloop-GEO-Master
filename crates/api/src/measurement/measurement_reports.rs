@@ -450,6 +450,8 @@ async fn collect_samples(
                 observation,
                 recommendations: payload("recommendations"),
                 mentions: payload("mentions"),
+                named_entities: payload("named_entities")
+                    .and_then(|v| serde_json::from_value(v).ok()),
                 search_queries: audit
                     .map(geo_domain::observed_search_queries)
                     .unwrap_or_default(),

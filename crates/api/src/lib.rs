@@ -64,7 +64,7 @@ pub use measurement_reports::{
 };
 pub use observation_ai_callback::ObservationAiCallbackService;
 pub use observation_analysis::{
-    GroundingResult, HttpSavedObservationGrounder, ObservationAnalysisService,
+    GroundingResult, HttpSavedObservationGrounder, ObservationAnalysisService, ObservationInput,
     PreparedObservationPrompt, SavedObservationGrounder,
 };
 pub use observation_capture_callback::ObservationCaptureCallbackService;

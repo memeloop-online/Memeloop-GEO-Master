@@ -620,6 +620,15 @@ test("invalid transport, mismatched history and expired creation proof cannot at
 
 test("arms both observers before fresh navigation, persists before shared AI extraction, disposes only observers", async () => {
   const f = fixture();
+  const extract = f.options.apiExtract;
+  f.options.apiExtract = async (prompt) => {
+    assert.ok(prompt.includes(JSON.stringify(payload.question)));
+    const result = await extract();
+    return {
+      ...result,
+      extracted: { ...result.extracted, named_entities: [] },
+    };
+  };
   const result = await observeDeepSeekWebSearch(f.page, payload, f.options);
   assert.equal(result.raw_answer, "Synthetic answer.");
   assert.equal(result.ownership_receipt_status, "persisted");
@@ -639,6 +648,7 @@ test("arms both observers before fresh navigation, persists before shared AI ext
   ]);
   assert.equal(result.search_event.request_model, payload.model);
   assert.equal(result.extraction_audit.method, "llm_grounded");
+  assert.deepEqual(result.extraction_audit.named_entities, []);
   assert.equal(result.source_redaction.omitted_paths.length, 0);
 });
 

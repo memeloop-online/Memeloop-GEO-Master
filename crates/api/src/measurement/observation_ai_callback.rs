@@ -220,14 +220,18 @@ mod tests {
     impl crate::SavedObservationGrounder for Preparation {
         async fn prepare(
             &self,
-            source: &str,
-            digest: &str,
-            prompt_version: &str,
-            parser_version: &str,
+            input: crate::observation_analysis::ObservationInput<'_>,
         ) -> Result<crate::PreparedObservationPrompt, AppError> {
+            let crate::observation_analysis::ObservationInput {
+                source_json: source,
+                source_sha256: digest,
+                prompt_version,
+                parser_version,
+                ..
+            } = input;
             assert_eq!(geo_domain::sha256_hex(source.as_bytes()), digest);
-            assert_eq!(prompt_version, "geo.observation.extract.v7");
-            assert_eq!(parser_version, "geo.observation.extract.v9");
+            assert_eq!(prompt_version, "geo.observation.extract.v8");
+            assert_eq!(parser_version, "geo.observation.extract.v10");
             Ok(crate::PreparedObservationPrompt {
                 prompt: "synthetic prepared observation prompt\n".into(),
                 source_sha256: digest.into(),
@@ -238,12 +242,9 @@ mod tests {
 
         async fn ground(
             &self,
-            _: &str,
-            _: &str,
+            _: crate::observation_analysis::ObservationInput<'_>,
             _: &str,
             _: serde_json::Value,
-            _: &str,
-            _: &str,
         ) -> Result<crate::GroundingResult, AppError> {
             unreachable!("callback only checkpoints inference")
         }
@@ -421,7 +422,7 @@ mod tests {
         );
         let dispatcher = crate::spawn_observation_extraction_dispatcher(extraction.clone());
         let service = ObservationAiCallbackService::new(capture, settings, extraction.clone());
-        let body = serde_json::json!({"schema_version":1,"capture_ticket":ticket,"source_capture_id":receipt.capture_id,"source_sha256":geo_domain::sha256_hex(source.as_bytes()),"prompt_version":"geo.observation.extract.v7"});
+        let body = serde_json::json!({"schema_version":1,"capture_ticket":ticket,"source_capture_id":receipt.capture_id,"source_sha256":geo_domain::sha256_hex(source.as_bytes()),"prompt_version":"geo.observation.extract.v8"});
         for path in [POLICY_PATH, EXTRACT_PATH] {
             for bearer in [None, Some("wrong")] {
                 assert_eq!(
