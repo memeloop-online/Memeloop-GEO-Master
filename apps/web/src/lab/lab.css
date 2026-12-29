@@ -81,6 +81,30 @@
   color: #105b95;
   font-weight: 600;
 }
+.geo-lab .lab-variants {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #dce3ee;
+}
+.geo-lab .lab-variant {
+  display: inline-flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: calc(100% - 1.5em);
+  font-variant-numeric: tabular-nums;
+}
+.geo-lab .lab-variants > div {
+  padding-left: 1.25em;
+}
+.geo-lab .lab-variants b {
+  color: #105b95;
+  white-space: nowrap;
+}
+.geo-lab .lab-variants ul {
+  margin-block: 6px;
+  padding-inline-start: 1.5em;
+}
 .geo-lab fieldset {
   border: 0;
   padding: 0;
