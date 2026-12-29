@@ -102,6 +102,7 @@ const preview = {
 const reports = "/projects/project/measurement-reports";
 const corrections = "/projects/project/measurement-corrections";
 const assess = `${corrections}/assess`;
+const correctionId = "a1".repeat(32);
 const retestId = "11111111-1111-4111-8111-111111111112";
 const retestTargetId = "22222222-2222-4222-8222-222222222223";
 const updated = `${name}每天上午九点开始营业。`;
@@ -242,7 +243,7 @@ async function check(browser, width) {
       saved.push({
         ...body,
         created_at: recorded,
-        id: "task",
+        id: correctionId,
         name,
         kind: "restaurant",
         description_quote: quote,
@@ -342,7 +343,7 @@ async function check(browser, width) {
   await page.getByText("已记录纠错建议").waitFor();
   assert.deepEqual(saved[0], {
     created_at: recorded,
-    id: "task",
+    id: correctionId,
     name,
     kind: "restaurant",
     description_quote: quote,
@@ -410,6 +411,37 @@ async function check(browser, width) {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
+  await page.getByRole("button", { name: "追问这条结论" }).click();
+  await page.getByText("已选复测结论").waitFor();
+  assert.equal(
+    page.url(),
+    `${workspace}/chat?measurementReport=${retestId}&measurementQuestionTarget=${retestTargetId}&measurementCorrection=${correctionId}`,
+  );
+  const composer = page.getByLabel("输入任务");
+  await page.waitForFunction(() => document.querySelector("textarea")?.value);
+  assert.match(await composer.inputValue(), /复测原句/);
+  assert.deepEqual(posts, [reports, chats, messages, corrections, assess]);
+  const followUp = "哪句回答能确认周末也在九点开门？";
+  await composer.fill(followUp);
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  await page.waitForURL(`${workspace}/chat/${conversation.id}`);
+  assert.deepEqual(posts, [
+    reports,
+    chats,
+    messages,
+    corrections,
+    assess,
+    chats,
+    messages,
+  ]);
+  assert.equal(message.content, followUp);
+  assert.deepEqual(message.metadata, {
+    measurement_report: {
+      report_id: retestId,
+      question_target_id: retestTargetId,
+      correction_id: correctionId,
+    },
+  });
   assert.deepEqual(errors, []);
   await page.close();
   console.log(`Report claim verified at ${width}px`);
