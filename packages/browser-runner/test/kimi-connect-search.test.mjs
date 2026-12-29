@@ -1090,7 +1090,6 @@ test("agent UI requests capture the exact task with optional provider tools", as
       headless: true,
       executablePath: process.env.GEO_TEST_CHROMIUM_PATH,
     });
-    const page = await browser.newPage();
     for (tools of [
       undefined,
       [
@@ -1098,17 +1097,23 @@ test("agent UI requests capture the exact task with optional provider tools", as
         { type: "TOOL_TYPE_ASK_USER" },
       ],
     ]) {
+      const page = await browser.newPage();
+      const before = sends;
+      const diagnostics = [];
       const result = await observeKimiConnectSearch(page, frozen, {
         trustedOrigin: `http://127.0.0.1:${server.address().port}`,
         timeoutMs: 5_000,
+        onDiagnostic: ({ stage, code }) => diagnostics.push(`${stage}:${code}`),
       });
-      assert.equal(result?.raw_answer, "An answer.");
+      await page.close();
+      const context = JSON.stringify({
+        toolCount: tools?.length ?? 0,
+        sends: sends - before,
+        diagnostics,
+      });
+      assert.equal(sends - before, 1, context);
+      assert.equal(result?.raw_answer, "An answer.", context);
     }
-    assert.equal(
-      sends,
-      2,
-      "each independent local fixture submits exactly once",
-    );
   } finally {
     await browser?.close();
     await new Promise((resolve) => server.close(resolve));
