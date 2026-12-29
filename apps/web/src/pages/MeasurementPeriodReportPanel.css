@@ -99,3 +99,16 @@
 .measurement-report-focus {
   padding-block: 8px;
 }
+.report-correction {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 12px;
+  background: var(--colorNeutralBackground2);
+  border-radius: var(--borderRadiusMedium);
+  overflow-wrap: anywhere;
+}
+
+.report-correction button {
+  justify-self: start;
+}

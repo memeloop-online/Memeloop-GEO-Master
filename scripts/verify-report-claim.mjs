@@ -100,6 +100,8 @@ const preview = {
 };
 
 const reports = "/projects/project/measurement-reports";
+const corrections = "/projects/project/measurement-corrections";
+const fact = "每天上午九点开门。\r\n周末照常。";
 const chats = "/agent/conversations";
 const chat = `${chats}/${conversation.id}`;
 const messages = `${chat}/messages`;
@@ -143,6 +145,8 @@ async function check(browser, width) {
   const posts = [];
   const errors = [];
   const assets = [];
+  const saved = [];
+  let sourceReads = 0;
   let message;
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/*", (route) => {
@@ -160,9 +164,53 @@ async function check(browser, width) {
       });
     const key = path.slice("/api/v1".length);
     if (request.method() === "GET") {
+      if (key === reports)
+        return route.fulfill({ json: { items: [writes[reports]] } });
+      if (key === `/measurement-reports/${reportId}`)
+        return route.fulfill({ json: writes[reports] });
+      if (key === corrections) {
+        assert.equal(url.searchParams.get("report_id"), reportId);
+        return route.fulfill({ json: saved });
+      }
+      if (key === "/knowledge/sources") {
+        sourceReads++;
+        return route.fulfill({
+          json: {
+            items: ["internal", "public"].map((purpose) => ({
+              purpose,
+              source_id: purpose,
+              name: purpose,
+              kind: "text",
+              state: "active",
+              current_version_id: "v2",
+              revision: 2,
+            })),
+          },
+        });
+      }
+      if (key === "/knowledge/sources/public/versions/v2/content")
+        return route.fulfill({
+          json: {
+            source_version_id: "v2",
+            text: "营业时间\r\n" + fact + "详情见店内。",
+          },
+        });
       if (key === `${chat}/events`) return route.fulfill({ status: 204 });
       if (key.endsWith("/cycles/current")) return route.fulfill({ json: null });
       return route.fulfill({ json: reads[key] ?? { items: [] } });
+    }
+    if (key === corrections && request.method() === "POST") {
+      posts.push(key);
+      const body = request.postDataJSON();
+      saved.push({
+        ...body,
+        id: "task",
+        name,
+        kind: "restaurant",
+        description_quote: quote,
+        source_name: "public",
+      });
+      return route.fulfill({ json: saved[0] });
     }
     if (request.method() !== "POST" || !writes[key]) {
       errors.push(`Unexpected write: ${path}`);
@@ -206,6 +254,56 @@ async function check(browser, width) {
   assert.deepEqual(message.metadata, {
     measurement_report: { report_id: reportId, question_target_id: targetId },
   });
+  async function openClaim() {
+    await page.goto(`${workspace}/reports`);
+    const details = page.locator(".measurement-report-details");
+    await details.locator("summary").first().click();
+    await details
+      .locator(`select:has(option[value="${reportId}"])`)
+      .selectOption(reportId);
+    await page.getByRole("button", { name: "描述纠错" }).click();
+  }
+  const before = sourceReads;
+  await openClaim();
+  const text = page.getByLabel("选中能说明实际情况的原文");
+  await text.waitFor();
+  assert.equal(sourceReads, before + 1);
+  assert.equal(await page.getByLabel("依据资料").locator("option").count(), 1);
+  await text.focus();
+  await text.evaluate((el) =>
+    el.setSelectionRange(el.value.indexOf("每天"), el.value.indexOf("详情")),
+  );
+  await page.getByRole("button", { name: "引用选段或全文" }).click();
+  assert.equal(
+    await page.getByLabel("建议改为").inputValue(),
+    fact.replace("\r\n", "\n"),
+  );
+  await page.getByLabel("建议改为").fill("九点开始营业。");
+  await page.getByRole("button", { name: "保存纠错建议" }).click();
+  await page.getByText("已记录纠错建议").waitFor();
+  assert.deepEqual(saved[0], {
+    id: "task",
+    name,
+    kind: "restaurant",
+    description_quote: quote,
+    source_name: "public",
+    report_id: reportId,
+    target_id: targetId,
+    mention_index: 1,
+    source_id: "public",
+    source_version_id: "v2",
+    source_quote: fact,
+    suggestion: "九点开始营业。",
+  });
+  await openClaim();
+  await page.getByText(fact, { exact: true }).waitFor();
+  assert.equal(sourceReads, before + 1);
+  assert.deepEqual(posts, [reports, chats, messages, corrections]);
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
   assert.deepEqual(errors, []);
   await page.close();
   console.log(`Report claim verified at ${width}px`);

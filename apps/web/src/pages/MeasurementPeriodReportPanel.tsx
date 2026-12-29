@@ -25,6 +25,7 @@ import { useMeasuredQuestions } from "../components/useMeasuredQuestions";
 import { sourceLabelKey } from "./measurementMessages";
 import { ObservedQueries } from "../components/ObservedQueries";
 import { ReportPageAction } from "../components/ReportPageAction";
+import { ReportCorrection } from "../components/ReportCorrection";
 import type { PageAction } from "../components/PageFollowUp";
 import { ReportSupplementaryMeasurements } from "./ReportSupplementaryMeasurements";
 import { safeOriginalPublicUrl } from "./PublicationLookupPanel";
@@ -885,9 +886,30 @@ export function MeasurementPeriodReportPanel({
                 )}
                 <MeasurementImpact
                   samples={visibleSamples}
-                  onVerify={
-                    canWrite && !saving ? analyzeRecommendation : undefined
-                  }
+                  mentionActions={(sample, item) => (
+                    <>
+                      {canWrite && !saving && (
+                        <Button
+                          size="small"
+                          appearance="subtle"
+                          onClick={() => analyzeRecommendation(sample, item)}
+                        >
+                          {impactT("verifyQuote")}
+                        </Button>
+                      )}
+                      {report.kind === "measurement_period" && (
+                        <ReportCorrection
+                          key={`${report.report_id}:${sample.target_id}:${item.description_quote}`}
+                          tenantId={tenantId}
+                          projectId={projectId}
+                          reportId={report.report_id}
+                          sample={sample}
+                          item={item}
+                          canWrite={Boolean(canWrite)}
+                        />
+                      )}
+                    </>
+                  )}
                   target={selectedTarget}
                   tracked={focusTargets}
                   baseline={scopedBaseline?.samples.filter(
