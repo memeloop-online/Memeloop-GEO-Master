@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      ARCHIVE_IMAGE: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+      ARCHIVE_IMAGE: ${{ github.event_name == 'workflow_dispatch' }}
       DOCKER_BUILD_RECORD_UPLOAD: false
     steps:
       - uses: actions/checkout@v4
