@@ -69,6 +69,21 @@
   font-weight: 600;
 }
 
+.measurement-retest-citations {
+  display: grid;
+  gap: 6px;
+}
+
+.measurement-retest-citations strong {
+  margin-inline-end: 8px;
+  color: var(--colorNeutralForeground2);
+  font-size: 12px;
+}
+
+.measurement-retest-citations details a {
+  display: block;
+}
+
 .measurement-focus-result > .measurement-outcome-mentions {
   display: flex;
   flex-wrap: wrap;

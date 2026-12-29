@@ -94,5 +94,5 @@ export function answerSources(
       b.names.size - a.names.size ||
       b.linked - a.linked,
   );
-  return { sites, priorities: priorities.slice(0, 2) };
+  return { pages, sites, priorities: priorities.slice(0, 2) };
 }
