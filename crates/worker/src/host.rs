@@ -700,7 +700,7 @@ fn validate_import_status(
 ///
 /// A run records the version it was accepted against, so an operator can tell
 /// which script/worker pair produced a result.
-pub const HOST_OPS_VERSION: &str = "geo.hostops.v26";
+pub const HOST_OPS_VERSION: &str = "geo.hostops.v27";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1231,11 +1231,13 @@ pub enum HostOp {
     ContentCreate,
     /// Append a draft revision to an exact scoped content item.
     ContentDocumentRevise,
+    /// Record a proposed correction with its public source excerpt.
+    MeasurementCorrectionSave,
 }
 
 impl HostOp {
     /// The number of declared capabilities.
-    pub const COUNT: usize = 54;
+    pub const COUNT: usize = 55;
 
     /// Every declared capability, in budget-array order.
     pub const ALL: [Self; Self::COUNT] = [
@@ -1293,6 +1295,7 @@ impl HostOp {
         Self::KnowledgeImportUrl,
         Self::ContentCreate,
         Self::ContentDocumentRevise,
+        Self::MeasurementCorrectionSave,
     ];
 
     /// The JS-visible name.  The trailing version is part of the contract.
@@ -1352,6 +1355,7 @@ impl HostOp {
             Self::KnowledgeImportUrl => "knowledge.import_url.v1",
             Self::ContentCreate => "content.create.v1",
             Self::ContentDocumentRevise => "content.document.revise.v1",
+            Self::MeasurementCorrectionSave => "measurement.correction.save.v1",
         }
     }
 
@@ -1412,6 +1416,7 @@ impl HostOp {
             Self::KnowledgeImportUrl => "op_host_knowledge_import_url_v1",
             Self::ContentCreate => "op_host_content_create_v1",
             Self::ContentDocumentRevise => "op_host_content_document_revise_v1",
+            Self::MeasurementCorrectionSave => "op_host_measurement_correction_save_v1",
         }
     }
 
@@ -1532,6 +1537,7 @@ impl Default for HostOpBudgets {
                 HostOpLimits::new(120_000, 16), // scoped single-page knowledge import
                 HostOpLimits::new(30_000, 4),   // on-demand content acceptance
                 HostOpLimits::new(60_000, 16),  // durable optimistic document revision
+                HostOpLimits::new(60_000, 16),  // save an evidence-linked correction
             ],
         }
     }
@@ -1911,6 +1917,17 @@ pub trait HostOps: Send + Sync {
         Err(HostOpError::capability_missing(
             HostOp::ReportReduce,
             "report reduction is not configured",
+        ))
+    }
+
+    async fn measurement_correction_save(
+        &self,
+        _scope: &TenantScope,
+        _request: geo_domain::CorrectionRequest,
+    ) -> Result<geo_domain::MeasurementCorrection, HostOpError> {
+        Err(HostOpError::capability_missing(
+            HostOp::MeasurementCorrectionSave,
+            "report service is not configured",
         ))
     }
 
