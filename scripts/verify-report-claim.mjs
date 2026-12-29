@@ -142,6 +142,7 @@ async function check(browser, width) {
   });
   const posts = [];
   const errors = [];
+  const assets = [];
   let message;
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/*", (route) => {
@@ -152,6 +153,7 @@ async function check(browser, width) {
       return route.abort();
     }
     const path = url.pathname;
+    if (path.startsWith("/assets/")) assets.push(path);
     if (request.method() === "GET" && !path.startsWith("/api/"))
       return route.fulfill({
         path: join(dist, request.isNavigationRequest() ? "index.html" : path),
@@ -173,12 +175,6 @@ async function check(browser, width) {
 
   await page.goto(`${workspace}/measurement?tab=records`);
   await page.getByText("还没有独立测量计划。", { exact: true }).waitFor();
-  const assets = await page.evaluate(() =>
-    performance
-      .getEntriesByType("resource")
-      .map((resource) => new URL(resource.name).pathname)
-      .filter((path) => path.startsWith("/assets/")),
-  );
   assert.ok(assets.length > 0);
   assert.deepEqual(
     assets.filter((path) =>
