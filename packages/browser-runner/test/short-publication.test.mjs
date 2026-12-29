@@ -374,7 +374,7 @@ test("body-only publish waits for the asynchronously mounted composer and submit
 test("old identical navigation and an earlier request response remain read-only candidates", async () => {
   for (const testMode of ["old-navigation", "preexisting-create-response"]) {
     mode = testMode;
-    const outcome = await publishShortPost(page, { body: BODY }, network(250));
+    const outcome = await publishShortPost(page, { body: BODY }, network());
     assert.equal(outcome.evidence[0]?.kind, "publication_candidate", testMode);
     assert.equal(outcome.evidence[1]?.content_matched, true, testMode);
     assert.equal(
@@ -431,7 +431,7 @@ test("unsupported or editing request payloads are stopped before the backend", a
   ]) {
     mode = testMode;
     createCalls = 0;
-    const outcome = await publishShortPost(page, { body: BODY }, network(350));
+    const outcome = await publishShortPost(page, { body: BODY }, network());
     assert.equal(outcome.status, "unsupported", testMode);
     assert.equal(
       outcome.reason,
@@ -517,7 +517,7 @@ test("creation authority requires the exact fresh request, wire envelope, ID, au
   ]) {
     mode = testMode;
     createCalls = 0;
-    const outcome = await publishShortPost(page, { body: BODY }, network(350));
+    const outcome = await publishShortPost(page, { body: BODY }, network());
     assert.equal(outcome.evidence[0]?.kind, "publication_candidate", testMode);
     assert.equal(
       outcome.evidence.some((entry) => entry.kind === "publication_created"),
@@ -541,7 +541,7 @@ test("matching preview with additional content is neither verified nor deleted",
 
 test("newly visible matching feed item alone cannot attribute a submission", async () => {
   mode = "insert-item";
-  const outcome = await publishShortPost(page, { body: BODY }, network(200));
+  const outcome = await publishShortPost(page, { body: BODY }, network());
   assert.equal(outcome.status, "unknown", JSON.stringify(outcome));
   assert.equal(outcome.reason, "submission_outcome_unverified");
   assert.equal(submits, 1);
@@ -551,7 +551,7 @@ test("unknown submit outcome is never retried or replaced by a historical match"
   for (const testMode of ["no-candidate", "preexisting"]) {
     mode = testMode;
     submits = 0;
-    const outcome = await publishShortPost(page, { body: BODY }, network(200));
+    const outcome = await publishShortPost(page, { body: BODY }, network());
     assert.equal(outcome.status, "unknown");
     assert.equal(outcome.reason, "submission_outcome_unverified");
     assert.equal(submits, 1);
