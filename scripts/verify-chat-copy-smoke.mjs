@@ -380,6 +380,7 @@ async function main() {
   await page.goto(freshUrl);
   await page.setViewportSize({ width: 320, height: 740 });
   await account.waitFor();
+  await page.locator(".project-switcher b").waitFor({ state: "visible" });
   const positions = await page.locator(".topbar").evaluate((bar) =>
     [".project-switcher", "select", ".user-menu-trigger"].map((selector) => {
       const { left, right, width } = bar

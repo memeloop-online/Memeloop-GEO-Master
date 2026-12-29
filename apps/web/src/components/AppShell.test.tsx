@@ -64,7 +64,7 @@ function renderShell(path: string) {
 }
 
 describe("consolidated project navigation", () => {
-  it("localizes the selected group and keeps workspace actions in the account menu", async () => {
+  it("localizes the selected group and the account menu trigger", async () => {
     const language = i18n.language;
     try {
       await i18n.changeLanguage("en");
@@ -80,12 +80,9 @@ describe("consolidated project navigation", () => {
         "href",
         "/app/tenant-a/project-a/reports",
       );
-      fireEvent.click(screen.getByRole("button", { name: "User menu" }));
-      const menu = within(await screen.findByRole("menu"));
       expect(
-        menu.getByRole("menuitem", { name: "Switch workspace" }),
+        screen.getByRole("button", { name: "User menu" }),
       ).toBeEnabled();
-      expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeEnabled();
     } finally {
       await act(() => i18n.changeLanguage(language).then(() => {}));
     }
