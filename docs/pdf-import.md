@@ -83,7 +83,7 @@ CI 构建 Java 21 服务，执行真实合成 PDF 测试，上传可供开发复
 
 ### 复用 CI 产物
 
-主分支及手动 CI 构建提供 `document-parser-java21-<完整提交 SHA>`，保留 3 天。修改 `services/document-parser/` 的 PR 也提供该归档，保留 1 天。使用 `gh run download <run-id> --name <artifact-name> --dir <本地缓存目录>` 下载其中的 `document-parser-1.0.0.jar`，记录来源 run 与提交。Java 21 或以上可执行 `java -jar <JAR 路径>`，默认仅绑定 `127.0.0.1:8080`；开发时设置 `GEO_PDF_PORT=18081` 避免与应用端口冲突，再配置 Rust 的解析器地址。
+修改 `services/document-parser/` 时，CI 提供 `document-parser-java21-<完整提交 SHA>`，PR 保留 1 天，主分支保留 3 天。需要指定版本时，手动运行 CI 可获取保留 3 天的归档。使用 `gh run download <run-id> --name <artifact-name> --dir <本地缓存目录>` 下载其中的 `document-parser-1.0.0.jar`，记录来源 run 与提交。Java 21 或以上可执行 `java -jar <JAR 路径>`，默认仅绑定 `127.0.0.1:8080`；开发时设置 `GEO_PDF_PORT=18081` 避免与应用端口冲突，再配置 Rust 的解析器地址。
 
 独立 JAR 只是本地开发方式，不带 Compose 的容器文件系统与网络隔离。生产须使用隔离部署；客户端文件不能改变 Java 命令、classpath 或解析服务目的地址。
 

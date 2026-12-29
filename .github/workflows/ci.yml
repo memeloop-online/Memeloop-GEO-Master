@@ -16,19 +16,20 @@ concurrency:
 jobs:
   docs-scope:
     name: Detect documentation-only pull request
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    if: github.event_name == 'push' || github.base_ref == 'main'
     runs-on: ubuntu-latest
     outputs:
-      docs_only: ${{ steps.filter.outputs.docs == 'true' && steps.filter.outputs.runtime == 'false' }}
+      docs_only: ${{ github.event_name == 'pull_request' && steps.filter.outputs.docs == 'true' && steps.filter.outputs.runtime == 'false' }}
       parser: ${{ steps.filter.outputs.parser }}
       pdf: ${{ steps.filter.outputs.pdf }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
 
       - name: Resolve pull request merge base
+        if: github.event_name == 'pull_request'
         id: merge-base
         shell: bash
         env:
@@ -38,14 +39,14 @@ jobs:
           merge_base="$(git merge-base "$PR_BASE_SHA" "$PR_HEAD_SHA")"
           printf 'sha=%s\n' "$merge_base" >> "$GITHUB_OUTPUT"
 
-      - name: Classify the entire pull request
+      - name: Classify the entire pull request or push
         id: filter
         uses: dorny/paths-filter@v3
         with:
           # Git comparison includes removed inputs when code is renamed to docs.
           token: ""
-          base: ${{ steps.merge-base.outputs.sha }}
-          ref: ${{ github.event.pull_request.head.sha }}
+          base: ${{ steps.merge-base.outputs.sha || github.event.before }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           predicate-quantifier: every
           # Root Markdown retains its existing formatting checks in Linux.
           filters: |
@@ -386,7 +387,7 @@ jobs:
           path: logs/
 
       - name: Upload document parser artifact
-        if: github.event_name != 'pull_request' || needs.docs-scope.outputs.parser == 'true'
+        if: github.event_name == 'workflow_dispatch' || needs.docs-scope.outputs.parser == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: document-parser-java21-${{ github.sha }}
@@ -404,7 +405,7 @@ jobs:
           path: ${{ runner.temp }}/geo-web-smoke/
 
       - name: Upload synthetic report PDF acceptance
-        if: ${{ !cancelled() && (failure() || github.event_name != 'pull_request' || needs.docs-scope.outputs.pdf == 'true' || needs.docs-scope.outputs.parser == 'true') }}
+        if: ${{ !cancelled() && (failure() || github.event_name == 'workflow_dispatch' || needs.docs-scope.outputs.pdf == 'true' || needs.docs-scope.outputs.parser == 'true') }}
         uses: actions/upload-artifact@v4
         with:
           name: report-pdf-synthetic-${{ github.sha }}

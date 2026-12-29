@@ -27,4 +27,4 @@ A4 分页根据字体实际宽度拆行，长连续标识符也不能超出页�
 
 独立验收使用合成快照生成 PDF，再用另一个解析器核对中文、状态、最后一项证据与分页，并渲染页面供查看。只有工作日志记录的实际执行才算通过；合成报告不能替代真实发布/AI 渠道效果验收。
 
-运行 `node scripts/verify-report-pdf.mjs`，设置仓库外绝对输出目录 `GEO_REPORT_PDF_OUTPUT_DIR` 和已构建解析服务 JAR 的绝对路径 `GEO_REPORT_PDF_PARSER_JAR`，使用 Java 21 或以上。可选 `GEO_REPORT_PDF_JAVA` 指向本机 Java。Linux CI 运行同一脚本。主分支和手动构建保留 `report-pdf-synthetic-<sha>` 合成 PDF/PNG 3 天。文件名含 PDF（忽略大小写）或修改文档解析器的 PR，以及检查失败时已生成的样例，保留 1 天。CI 使用合成报告。
+运行 `node scripts/verify-report-pdf.mjs`，设置仓库外绝对输出目录 `GEO_REPORT_PDF_OUTPUT_DIR` 和已构建解析服务 JAR 的绝对路径 `GEO_REPORT_PDF_PARSER_JAR`，使用 Java 21 或以上。可选 `GEO_REPORT_PDF_JAVA` 指向本机 Java。Linux CI 运行同一脚本。文件名含 PDF（忽略大小写）、文档解析器变更、手动构建或检查失败时，CI 将已生成的合成 PDF/PNG 归档为 `report-pdf-synthetic-<sha>`。PR 保留 1 天，主分支和手动构建保留 3 天。
