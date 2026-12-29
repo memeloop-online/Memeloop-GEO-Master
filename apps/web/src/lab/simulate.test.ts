@@ -2,10 +2,56 @@ import { expect, it } from "vitest";
 import { decodeVerifiedRecommendations } from "../api/recommendations";
 import { decodeVerifiedMentions } from "../api/mentions";
 import { comparisonKey } from "../components/recommendationComparison";
+import { compareMeasurements } from "../components/impactMetrics";
 import { scenario, simulate, type Draft, type LabMode } from "./simulate";
 import { correctListing, runExperiment } from "./experiment";
 
 for (const kind of ["restaurant", "product"] as const) {
+  it.each([false, true])(
+    `${kind}: isolates each page using the same retrieval and sample coverage (en=%s)`,
+    (en) => {
+      const { suggested, baseline } = scenario(kind, en);
+      const run = (mode: LabMode, draft: Draft = suggested) =>
+        runExperiment({ kind, en, mode, draft });
+      const outcomes = (mode: LabMode) => {
+        const { before, after, controls, target } = run(mode);
+        return [controls!.owned, controls!.listing, after!].map((samples) => {
+          const { left, right, gained, lost } = compareMeasurements(
+            before,
+            samples,
+            target,
+          );
+          return [
+            left.recommended,
+            right.recommended,
+            right.valid,
+            gained,
+            lost,
+          ];
+        });
+      };
+      expect(outcomes("normal")).toEqual([
+        [2, 4, 6, 2, 0],
+        [2, 4, 6, 2, 0],
+        [2, 6, 6, 4, 0],
+      ]);
+      expect(outcomes("partial")).toEqual([
+        [1, 3, 3, 2, 0],
+        [1, 1, 3, 0, 0],
+        [1, 3, 3, 2, 0],
+      ]);
+      expect(outcomes("stale")).toEqual(Array(3).fill([2, 2, 6, 0, 0]));
+      expect(
+        run("normal", { ...baseline, listing: suggested.listing }).controls,
+      ).toBeUndefined();
+      const { before, controls, target } = run("normal", {
+        owned: "",
+        listing: suggested.listing,
+      });
+      expect(compareMeasurements(before, controls!.owned, target).lost).toBe(1);
+    },
+  );
+
   it.each([false, true])(
     `${kind}: isolates listing accuracy from recommendation rate (en=%s)`,
     (en) => {

@@ -11,6 +11,7 @@ import {
   correctListing,
 } from "./experiment";
 import { ListingCheck } from "./ListingCheck";
+import { PageComparison } from "./PageComparison";
 import type { Draft, LabCase, LabMode } from "./simulate";
 import "./messages";
 import "./lab.css";
@@ -180,6 +181,7 @@ function Scenario({
           </div>
         </section>
         <section className="lab-panel">
+          <PageComparison result={result} />
           <h2>{t("edit")}</h2>
           <ListingCheck
             ref={listingResult}

@@ -16,11 +16,31 @@ export interface RunRequest {
 
 export function runExperiment({ kind, en, mode, draft }: RunRequest) {
   const data = scenario(kind, en);
+  const bothEdited =
+    draft &&
+    draft.owned !== data.baseline.owned &&
+    draft.listing !== data.baseline.listing;
   return {
     simulation: true,
     ...data,
     before: simulate(kind, en, data.baseline, "normal"),
     after: draft ? simulate(kind, en, draft, mode) : undefined,
+    controls: bothEdited
+      ? {
+          owned: simulate(
+            kind,
+            en,
+            { ...data.baseline, owned: draft.owned },
+            mode,
+          ),
+          listing: simulate(
+            kind,
+            en,
+            { ...data.baseline, listing: draft.listing },
+            mode,
+          ),
+        }
+      : undefined,
     search: simulateSearch(
       kind,
       en,

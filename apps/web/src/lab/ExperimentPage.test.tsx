@@ -71,6 +71,14 @@ it("keeps manual edits when completing both pages for a retest", async () => {
   fireEvent.click(screen.getByRole("button", { name: "补齐两页并复测" }));
   expect(await screen.findByText("+66.7 个百分点")).toBeVisible();
   expect(screen.getByRole("heading", { name: "演练结果" })).toHaveFocus();
+  const variants = within(
+    screen.getByRole("region", { name: "改哪一页能多获推荐？" }),
+  );
+  expect(variants.getAllByText("4/6")).toHaveLength(2);
+  expect(variants.getByText("6/6")).toBeVisible();
+  fireEvent.click(variants.getByText("只改官网"));
+  expect(variants.getAllByText("新增推荐 · Fern Lab")).toHaveLength(2);
+  expect(variants.getByText(/8人聚餐想坐包间/)).toBeVisible();
   expect(page.value).toContain(edited);
   expect(screen.queryByRole("button", { name: "补齐两页并复测" })).toBeNull();
 });
@@ -88,6 +96,9 @@ it("compares the same listing answer before and after an isolated correction", a
   });
   fireEvent.click(card.getByRole("button", { name: "更正目录并复测" }));
   expect(await card.findByText("回答与资料一致")).toBeVisible();
+  expect(
+    screen.queryByRole("region", { name: "改哪一页能多获推荐？" }),
+  ).toBeNull();
   expect(screen.getByRole("region", { name: "目录信息核对" })).toHaveFocus();
   const compare = screen.getByText("对照前后原句 · 1 份回答有变化");
   fireEvent.click(compare);
