@@ -80,8 +80,10 @@ for (const kind of ["restaurant", "product"] as const) {
     const anonymous = facts.join("\n");
     const denied = [target.name, ...negated].join("\n");
     expect(run({ owned: anonymous, listing: denied }).filter(rank)).toEqual([]);
-    const padded = `  ${target.name} \n\n  ${facts.join(" \r\n  ")}  `;
-    expect(run({ owned: padded, listing: padded })).toEqual(after);
+    const pad = (text: string) => `  ${text.split("\n").join(" \r\n\n  ")}  `;
+    expect(
+      run({ owned: pad(suggested.owned), listing: pad(suggested.listing) }),
+    ).toEqual(after);
 
     for (const [i, sample] of after.entries()) {
       expect(sample.observed_live).toBe(false);

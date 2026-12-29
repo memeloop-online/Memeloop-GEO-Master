@@ -31,8 +31,8 @@ function example(kind: LabCase, en: boolean) {
         reference: {
           source: t("门店营业时间表", "Store hours"),
           revision: 2,
-          previous: t("周末22:15停止点单", "last weekend orders at 22:15"),
-          current: t("周末22:45停止点单", "last weekend orders at 22:45"),
+          previous: t("周末22:15停止点单", "last orders at 22:15 on weekends"),
+          current: t("周末22:45停止点单", "last orders at 22:45 on weekends"),
         },
         facts: [
           t("有8人包间", "private room for 8"),

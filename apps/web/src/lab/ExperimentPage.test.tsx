@@ -88,6 +88,7 @@ it("compares the same listing answer before and after an isolated correction", a
   });
   fireEvent.click(card.getByRole("button", { name: "更正目录并复测" }));
   expect(await card.findByText("回答与资料一致")).toBeVisible();
+  expect(screen.getByRole("region", { name: "目录信息核对" })).toHaveFocus();
   expect(card.getByText(/^基线 · /)).toHaveTextContent("22:15");
   expect(card.getByText(/^本次 · /)).toHaveTextContent("22:45");
   expect(listing.value).toContain("保留备注");

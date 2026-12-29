@@ -56,6 +56,7 @@ function Scenario({
   const owned = useRef<HTMLTextAreaElement>(null);
   const listing = useRef<HTMLTextAreaElement>(null);
   const resultTitle = useRef<HTMLHeadingElement>(null);
+  const listingResult = useRef<HTMLElement>(null);
   const started = useRef(false);
   const key = `${kind}/${en}`;
   const session = sessions.get(key);
@@ -68,13 +69,16 @@ function Scenario({
   const [error, setError] = useState(false);
   const saved = history.at(-1);
   const result = saved?.result;
-  async function measure(input?: Draft) {
+  async function measure(
+    input?: Draft,
+    focus: HTMLElement | null = resultTitle.current,
+  ) {
     setBusy(true);
     setError(false);
     const request = { kind, en, mode, draft: input };
     try {
       const result = await run(request);
-      if (input) resultTitle.current?.focus();
+      if (input) focus?.focus();
       setDraft(input ?? result.baseline);
       setHistory((current) => [...current, { request, result }]);
     } catch {
@@ -178,10 +182,15 @@ function Scenario({
         <section className="lab-panel">
           <h2>{t("edit")}</h2>
           <ListingCheck
+            ref={listingResult}
             result={result}
             onCorrect={
               corrected !== draft.listing
-                ? () => void measure({ ...draft, listing: corrected })
+                ? () =>
+                    void measure(
+                      { ...draft, listing: corrected },
+                      listingResult.current,
+                    )
                 : undefined
             }
             busy={busy}
