@@ -27,7 +27,8 @@ vi.mock("../auth/AuthProvider", () => ({
     },
   }),
 }));
-vi.mock("../api/measurementReports", () => ({
+vi.mock("../api/measurementReports", async (original) => ({
+  ...(await original<typeof import("../api/measurementReports")>()),
   getMeasurementReportPreview: vi.fn(),
   listMeasurementReports: vi.fn(),
   getMeasurementReport: vi.fn(),
