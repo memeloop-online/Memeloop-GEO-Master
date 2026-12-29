@@ -23,7 +23,8 @@ export function determineNativeScope({
   cwd = process.cwd(),
 }) {
   const baseRef = event?.pull_request?.base?.ref;
-  if (eventName !== "pull_request" || baseRef !== "main") return true;
+  if (eventName !== "pull_request" || baseRef !== "main")
+    return { required: true, archive: true };
   const base = event.pull_request.base.sha;
   const head = event.pull_request.head?.sha;
   if (![base, head].every((sha) => /^[0-9a-f]{40}$/i.test(sha ?? ""))) {
@@ -39,7 +40,17 @@ export function determineNativeScope({
     throw new Error("Native scope received an incomplete Git path list.");
   }
   const paths = diff ? diff.slice(0, -1).split("\0") : [];
-  return nativeRequired({ eventName, baseRef, paths });
+  return {
+    required: nativeRequired({ eventName, baseRef, paths }),
+    archive: paths.some((path) =>
+      [
+        "Cargo.lock",
+        ".github/workflows/ci.yml",
+        "scripts/fetch-v8-artifact.ps1",
+        "scripts/test-fetch-v8-artifact.ps1",
+      ].includes(path),
+    ),
+  };
 }
 
 if (
@@ -51,7 +62,10 @@ if (
     eventName === "pull_request"
       ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"))
       : {};
-  const required = determineNativeScope({ eventName, event });
-  appendFileSync(process.env.GITHUB_OUTPUT, `required=${required}\n`);
-  console.log(`Windows native checks required: ${required}`);
+  const { required, archive } = determineNativeScope({ eventName, event });
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    `required=${required}\narchive=${archive}\n`,
+  );
+  console.log(`Windows native checks: ${required}; archive V8: ${archive}`);
 }

@@ -589,15 +589,16 @@ jobs:
           ## 5-minute milestone
 
           - Windows MSVC Rust/V8 build and tests run against the native target.
-          - The exact `rusty_v8` archive, SHA-256, rustc, target, and V8 metadata are uploaded below.
-          - This artifact is Windows/MSVC-only and is not a Linux or local cross-platform bundle.
+          - Verified the pinned Windows/MSVC V8 archive in a clean Cargo cache.
+          - Archive upload: ${{ steps.native-scope.outputs.archive }}. For routine PRs, use the matching main build documented in README.
           "@ | Add-Content $env:GITHUB_STEP_SUMMARY
 
       - name: Upload Windows rusty_v8 artifact
-        if: ${{ always() && steps.collect-v8.outcome == 'success' && steps.verify-v8.outcome == 'success' }}
+        if: ${{ always() && steps.native-scope.outputs.archive == 'true' && steps.collect-v8.outcome == 'success' && steps.verify-v8.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: rusty-v8-msvc-${{ github.sha }}
+          compression-level: 0
           retention-days: ${{ github.event_name == 'pull_request' && 1 || 7 }}
           if-no-files-found: error
           path: artifacts/rusty-v8-msvc/
