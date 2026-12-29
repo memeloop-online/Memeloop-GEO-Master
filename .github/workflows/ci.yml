@@ -163,6 +163,7 @@ jobs:
           pnpm typecheck 2>&1 | tee logs/pnpm-typecheck.log
           pnpm test 2>&1 | tee logs/pnpm-test.log
           pnpm build 2>&1 | tee logs/pnpm-build.log
+          node scripts/verify-report-claim.mjs 2>&1 | tee logs/report-claim.log
 
       - name: Check Rust format, lint, and tests
         shell: bash
