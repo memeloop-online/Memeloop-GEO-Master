@@ -97,7 +97,9 @@ const messages = {
     },
     edit: { owned: "去改官网内容", listing: "去补目录资料" },
     analyze: "问 AI 如何改进",
-    more: "展开其余 {{count}} 个页面",
+    siteCoverage:
+      "本站 {{pages}} 个页面 · {{questions}} 个问题 · {{providers}} 个平台 · {{answers}} 份回答",
+    more: "查看本站另外 {{count}} 个页面",
     compare: "对比早期报告",
     choose: "选择基线",
     loading: "正在读取基线…",
@@ -219,7 +221,9 @@ const messages = {
     },
     edit: { owned: "Edit my site", listing: "Edit my listing" },
     analyze: "Ask AI how to improve",
-    more: "Show {{count}} more pages",
+    siteCoverage:
+      "Pages: {{pages}} · Questions: {{questions}} · Platforms: {{providers}} · Answers: {{answers}}",
+    more: "More pages on this site ({{count}})",
     compare: "Compare with an earlier report",
     choose: "Select a baseline",
     loading: "Loading baseline…",
