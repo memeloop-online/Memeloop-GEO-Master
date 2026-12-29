@@ -139,6 +139,22 @@ jobs:
           fi
           pnpm --filter @memeloop-geo/browser-runner exec playwright install --with-deps chromium
 
+      - name: Build and exercise the offline measurement preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm --filter @memeloop-geo/web lab:build
+          node scripts/verify-offline-lab.mjs 2>&1 | tee logs/offline-lab.log
+          sha256sum apps/web/dist-lab/index.html >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the verified single-file preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-lab-${{ github.sha }}
+          path: apps/web/dist-lab/index.html
+          retention-days: 1
+          if-no-files-found: error
+
       - name: Verify editor link selection in Chromium
         timeout-minutes: 2
         shell: bash
