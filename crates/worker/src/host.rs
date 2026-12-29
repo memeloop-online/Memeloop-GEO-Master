@@ -3633,6 +3633,9 @@ fn is_false(value: &bool) -> bool {
 pub struct MeasurementPeriodReportProjection {
     #[serde(flatten)]
     pub report: geo_domain::MeasurementPeriodReport,
+    /// Follow-up notes belong to the detail view, outside the immutable observation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saved_corrections: Option<Vec<geo_domain::MeasurementCorrection>>,
     pub omitted_sample_details: usize,
     #[serde(default)]
     pub omitted_search_sample_details: usize,
@@ -3766,6 +3769,7 @@ impl MeasurementPeriodReportProjection {
         Ok(Self {
             omitted_sample_details: count - report.samples.len(),
             omitted_search_sample_details: project_search_samples(&mut report.search),
+            saved_corrections: None,
             question_selection,
             report,
         })

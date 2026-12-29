@@ -184,7 +184,12 @@ async fn p00_period_preview_save_replay_get_list_need_no_cycle_or_setup() {
         )
         .await
         .unwrap();
-    assert_eq!(first, exact);
+    let ReportResult::MeasurementPeriod(mut expected) = first else {
+        panic!("saved period required")
+    };
+    assert!(expected.saved_corrections.is_none());
+    expected.saved_corrections = Some(vec![]);
+    assert_eq!(exact, ReportResult::MeasurementPeriod(expected));
     assert_eq!(
         tools
             .report_get(
@@ -196,7 +201,7 @@ async fn p00_period_preview_save_replay_get_list_need_no_cycle_or_setup() {
             )
             .await
             .unwrap(),
-        first
+        exact
     );
     let ReportResult::MeasurementPeriodList { items, .. } = tools
         .report_get(
@@ -214,6 +219,7 @@ async fn p00_period_preview_save_replay_get_list_need_no_cycle_or_setup() {
     };
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].report.report_id, id);
+    assert!(items[0].saved_corrections.is_none());
     assert!(
         state
             .project_repository()
@@ -362,6 +368,30 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
         .create_measurement_period(&scope, stored.clone())
         .await
         .unwrap();
+    for sample in &stored.samples {
+        let model = &sample.conditions.model;
+        state
+            .report_repository()
+            .save_measurement_correction(
+                &scope,
+                geo_domain::MeasurementCorrection {
+                    id: geo_domain::sha256_hex(sample.target_id.as_bytes()),
+                    report_id: stored.report_id,
+                    target_id: sample.target_id,
+                    kind: "product".into(),
+                    name: "Sample".into(),
+                    description_quote: format!("{model}_answer"),
+                    source_id: Uuid::new_v4(),
+                    source_version_id: Uuid::new_v4(),
+                    source_name: "Catalog".into(),
+                    source_quote: format!("{model}_reference"),
+                    suggestion: format!("{model}_suggestion"),
+                    created_at: now,
+                },
+            )
+            .await
+            .unwrap();
+    }
     for request in [
         ReportGetRequest {
             kind: ReportKind::MeasurementPeriod,
@@ -374,8 +404,12 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
             ..Default::default()
         },
     ] {
+        let list = request.list;
         let result = tools.report_get(&scope, request).await.unwrap();
         let text = serde_json::to_string(&result).unwrap();
+        assert_eq!(text.contains("saved_corrections"), !list);
+        assert_eq!(text.contains("allowed_adhoc_suggestion"), !list);
+        assert_eq!(text.contains("other_topic_reference"), !list);
         assert!(text.contains("allowed_answer"));
         assert!(text.contains("allowed_other_model_answer"));
         assert!(text.contains("allowed_adhoc_answer"));
@@ -423,6 +457,12 @@ async fn model_report_details_exclude_heldout_and_unclassified_without_mutating_
         assert_eq!(projection.report.input_hash, stored.input_hash);
         assert_eq!(projection.report.window(), stored.window());
         assert_eq!(projection.report.question_set, stored.question_set);
+        let notes = projection.saved_corrections.as_ref().unwrap();
+        assert_eq!(notes.len(), projection.report.samples.len());
+        for sample in &projection.report.samples {
+            assert!(notes.iter().any(|task| task.target_id == sample.target_id
+                && task.source_quote == format!("{}_reference", sample.conditions.model)));
+        }
         assert!(projection.report.search.is_none());
         assert_eq!(projection.omitted_search_sample_details, 0);
         assert_eq!(

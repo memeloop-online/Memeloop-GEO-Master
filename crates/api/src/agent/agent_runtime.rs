@@ -742,11 +742,24 @@ impl ReportService for AppState {
                         AppError::not_found("no measurement report exists for this project")
                     })?
             };
-            let projection = geo_worker::MeasurementPeriodReportProjection::from_selected_report(
-                report,
-                request.question_target_id,
-            )
-            .map_err(AppError::invalid_request)?;
+            let mut projection =
+                geo_worker::MeasurementPeriodReportProjection::from_selected_report(
+                    report,
+                    request.question_target_id,
+                )
+                .map_err(AppError::invalid_request)?;
+            let visible: std::collections::HashSet<_> = projection
+                .report
+                .samples
+                .iter()
+                .map(|sample| sample.target_id)
+                .collect();
+            let mut corrections = self
+                .report_repository()
+                .list_measurement_corrections(scope, projection.report.report_id)
+                .await?;
+            corrections.retain(|task| visible.contains(&task.target_id));
+            projection.saved_corrections = Some(corrections);
             return Ok(ReportResult::MeasurementPeriod(Box::new(projection)));
         }
         if let Some(id) = request.report_id {
