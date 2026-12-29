@@ -19,7 +19,7 @@ it("separates missing evidence from answers recommending other options", async (
   render(
     <MeasurementImpact
       target={target}
-      samples={[hit, miss, { ...miss, observation: null }]}
+      samples={[hit, miss, { ...miss, recommendations: null }]}
       intentOf={(sample) => (sample === hit ? "purchase" : undefined)}
     />,
   );
@@ -30,6 +30,37 @@ it("separates missing evidence from answers recommending other options", async (
   expect(await evidence.findByText(/本次推荐了其他对象/)).toBeVisible();
   expect(evidence.getByText(/推荐结果待确认/)).toBeVisible();
 });
+
+it.each([false, true])(
+  "shows missing answers in the correct window (baseline: %s)",
+  async (before) => {
+    await i18n.changeLanguage("zh-CN");
+    const { target, baseline } = scenario("product", false);
+    const partial = simulate("product", false, baseline, "partial");
+    render(
+      <MeasurementImpact
+        target={target}
+        simulation
+        baseline={before ? partial : undefined}
+        samples={
+          before ? simulate("product", false, baseline, "normal") : partial
+        }
+      />,
+    );
+    const platform = within(
+      screen.getByRole("region", { name: "按平台看推荐率" }),
+    );
+    const row = platform.getByText(/Dune Lab ·/);
+    expect(row).toHaveTextContent(before ? "基线缺测 3 次" : "本次缺测 3 次");
+    expect(row).not.toHaveTextContent(/待确认|%/);
+    fireEvent.click(row);
+    expect(
+      (
+        await platform.findAllByText(before ? /CN · 基线缺测/ : /CN · 本次缺测/)
+      )[0],
+    ).toBeVisible();
+  },
+);
 
 it("puts a lost market first when the overall change is zero", async () => {
   await i18n.changeLanguage("en");
@@ -56,6 +87,16 @@ it("puts a lost market first when the overall change is zero", async () => {
   const [loss, gain] = market.querySelectorAll("summary");
   expect(loss).toHaveTextContent("GB · 100% (1/1) → 0% (0/1) · -100 pp");
   expect(gain).toHaveTextContent("US · 0% (0/1) → 100% (1/1) · +100 pp");
+  const platforms = screen.getByRole("region", {
+    name: "Recommendation rate by platform",
+  });
+  const [decline, improvement] = platforms.querySelectorAll("summary");
+  expect(decline).toHaveTextContent(
+    "lab-owned · Web · 100% (1/1) → 0% (0/1) · -100 pp",
+  );
+  expect(improvement).toHaveTextContent(
+    "lab-listing · Web · 0% (0/1) → 100% (1/1) · +100 pp",
+  );
   fireEvent.click(loss);
   expect(
     await within(market).findByText(hit.conditions.question),
@@ -67,6 +108,36 @@ it("puts a lost market first when the overall change is zero", async () => {
   expect(intent.querySelector("summary")).toHaveTextContent(
     "Comparison · 100% (1/1)",
   );
+});
+
+it("keeps missing platforms visible with their questions outside the paired rates", async () => {
+  await i18n.changeLanguage("zh-CN");
+  const { target, baseline, suggested, questions } = scenario(
+    "restaurant",
+    false,
+  );
+  render(
+    <MeasurementImpact
+      target={target}
+      baseline={simulate("restaurant", false, baseline, "normal")}
+      samples={simulate("restaurant", false, suggested, "partial")}
+      simulation
+    />,
+  );
+  const platform = within(
+    screen.getByRole("region", { name: "按平台看推荐率" }),
+  );
+  expect(platform.getByText(/Fern Lab · 33.3%/)).toHaveTextContent(
+    "33.3% (1/3) → 100% (3/3)",
+  );
+  const gap = platform.getByText(/Dune Lab · 暂无可比回答/);
+  expect(gap).toHaveTextContent("本次缺测 3 次");
+  expect(gap).not.toHaveTextContent("%");
+  fireEvent.click(gap);
+  expect(await platform.findAllByText(/Dune Lab · CN · 本次缺测/)).toHaveLength(
+    3,
+  );
+  expect(platform.getAllByText(questions[0])[0]).toBeVisible();
 });
 
 it("keeps matched complete mentions when recommendation evidence is unavailable", async () => {

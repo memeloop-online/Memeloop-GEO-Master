@@ -23,6 +23,37 @@ const heldOut = {
   },
 };
 
+it("keeps a missing platform separate from a change of surface and a held-out question", () => {
+  const api = { ...hit, conditions: { ...hit.conditions, surface: "api" } };
+  const missing = { ...miss, observation: null };
+  const samples = [hit, missing, heldOut];
+  const baseline = [hit, miss, api, heldOut];
+  const comparison = compareMeasurements(baseline, samples, target);
+  const groups = impactSegments({
+    samples,
+    baseline,
+    comparison,
+    target,
+    by: "platform",
+  });
+  expect(groups).toHaveLength(3);
+  expect(groups[0].samples).toEqual([hit]);
+  expect(groups[1]).toMatchObject({
+    missing: 1,
+    gaps: [
+      { sample: missing, status: "sampleMissing" },
+      { sample: miss, status: "baselineGap" },
+    ],
+    current: { valid: 0 },
+    change: null,
+  });
+  expect(groups[2]).toMatchObject({
+    missing: 0,
+    gaps: [{ sample: api, status: "baselineGap" }],
+    change: null,
+  });
+});
+
 it("counts verified empty answers but not missing, unverified or evaluation answers", () => {
   const empty = {
     ...miss,

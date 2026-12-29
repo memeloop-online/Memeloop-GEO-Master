@@ -229,6 +229,8 @@ export function MeasurementImpact({
       <RecommendationSegments
         target={target}
         samples={samples}
+        baseline={baseline}
+        simulation={simulation}
         comparison={comparison}
         intentOf={intentOf}
       />
