@@ -9,8 +9,12 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { decodeVerifiedRecommendations } from "../api/recommendations";
 import i18n from "../i18n";
+import { runExperiment } from "./experiment";
 import ExperimentPage from "./ExperimentPage";
+import { PageComparison } from "./PageComparison";
+import { scenario } from "./simulate";
 
 function openLab() {
   return render(
@@ -76,13 +80,56 @@ it("keeps manual edits when completing both pages for a retest", async () => {
   );
   expect(variants.getAllByText("4/6")).toHaveLength(2);
   expect(variants.getByText("6/6")).toBeVisible();
-  const website = variants.getByText("只改官网");
-  fireEvent.click(website);
-  const changes = within(website.closest("details")!);
-  expect(changes.getAllByText("新增推荐 · Fern Lab")).toHaveLength(2);
-  expect(changes.getByText(/8人聚餐想坐包间/)).toBeVisible();
+  for (const [label, rank, sources] of [
+    ["只改官网", 2, "https://owned.example.org/restaurant"],
+    ["只改第三方目录", 2, "https://listing.example.org/restaurant"],
+    [
+      "两页一起改",
+      1,
+      "https://owned.example.org/restaurant · https://listing.example.org/restaurant",
+    ],
+  ] as const) {
+    const option = variants.getByText(label);
+    fireEvent.click(option);
+    const changes = within(option.closest("details")!);
+    if (label === "只改官网")
+      expect(changes.getAllByText("新增推荐 · Fern Lab")).toHaveLength(2);
+    const question = changes.getAllByText(/8人聚餐想坐包间/)[0];
+    const row = within(question.closest("li")!);
+    expect(row.getByText(`本方案 · 推荐第 ${rank} 位`)).toBeVisible();
+    expect(row.getByText(/云汀小馆：有8人包间/)).toHaveTextContent(
+      `${rank}. 云汀小馆`,
+    );
+    expect(row.getByText(`引用：${sources}`)).toBeVisible();
+  }
   expect(page.value).toContain(edited);
   expect(screen.queryByRole("button", { name: "补齐两页并复测" })).toBeNull();
+});
+
+it("shows the original evidence for a lost recommendation without inferring a rank", async () => {
+  await i18n.changeLanguage("en");
+  const result = runExperiment({
+    kind: "product",
+    en: true,
+    mode: "normal",
+    draft: { ...scenario("product", true).suggested, owned: "" },
+  });
+  const items = decodeVerifiedRecommendations(
+    result.before[0].recommendations,
+  )!;
+  const original = items.find((item) => item.name === result.target.name)!;
+  original.rank = null;
+  render(<PageComparison result={result} />);
+  const option = screen.getByText("Website only");
+  fireEvent.click(option);
+  const changes = within(option.closest("details")!);
+  expect(changes.getByText("Lost recommendation · Fern Lab")).toBeVisible();
+  expect(changes.getByText("Baseline")).toBeVisible();
+  expect(changes.getByText(original.evidence_quote)).toBeVisible();
+  expect(
+    changes.getByText("Cited: https://owned.example.org/product"),
+  ).toBeVisible();
+  expect(changes.queryByText(/Rank #/)).toBeNull();
 });
 
 it("compares the same listing answer before and after an isolated correction", async () => {

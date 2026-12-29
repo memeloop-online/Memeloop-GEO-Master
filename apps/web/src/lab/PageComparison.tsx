@@ -46,12 +46,23 @@ export function PageComparison({
             <ul>
               {Array.from(changes.values())
                 .flat()
-                .map(({ sample, change }) => (
+                .map(({ sample, item, change }) => (
                   <li key={sample.target_id}>
                     <strong>
                       {t(change)} · {sample.conditions.model}
                     </strong>
                     <p>{sample.conditions.question}</p>
+                    <small>
+                      {t(change === "gained" ? "variant" : "before")}
+                      {item.rank !== null &&
+                        ` · ${t("rank", { rank: item.rank })}`}
+                    </small>
+                    {item.evidence_quote && <p>{item.evidence_quote}</p>}
+                    {item.citation_urls.length > 0 && (
+                      <small>
+                        {t("cited", { urls: item.citation_urls.join(" · ") })}
+                      </small>
+                    )}
                   </li>
                 ))}
             </ul>
