@@ -675,7 +675,7 @@ describe("standalone arbitrary-topic measurement", () => {
       await userEvent.click(
         within(versionFolder).getByRole("button", { name: "排名变化" }),
       );
-      const report = screen.getByRole("region", { name: "测量报告" });
+      const report = await screen.findByRole("region", { name: "测量报告" });
       expect(
         versionFolder.querySelector(".measurement-period-report"),
       ).toBeNull();

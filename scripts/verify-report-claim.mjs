@@ -171,6 +171,26 @@ async function check(browser, width) {
     return route.fulfill({ status: 201, json: writes[key] });
   });
 
+  await page.goto(`${workspace}/measurement?tab=records`);
+  await page.getByText("还没有独立测量计划。", { exact: true }).waitFor();
+  const assets = await page.evaluate(() =>
+    performance
+      .getEntriesByType("resource")
+      .map((resource) => new URL(resource.name).pathname)
+      .filter((path) => path.startsWith("/assets/")),
+  );
+  assert.ok(assets.length > 0);
+  assert.deepEqual(
+    assets.filter((path) =>
+      /\/(ChannelJobsPage|QuestionSetRecommendationTrend|MeasurementPeriodReportPanel)-/.test(
+        path,
+      ),
+    ),
+    [],
+  );
+  console.log(
+    `Empty measurement history: ${assets.length} assets at ${width}px`,
+  );
   await page.goto(`${workspace}/reports`);
   await page.getByRole("button", { name: "核实这条描述" }).click();
   await page.waitForFunction(() => document.querySelector("textarea")?.value);

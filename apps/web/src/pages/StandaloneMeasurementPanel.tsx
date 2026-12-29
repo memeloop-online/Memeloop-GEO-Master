@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type SyntheticEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type SyntheticEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   Accordion,
@@ -35,11 +42,20 @@ import {
   listAllQuestionSetVersions,
 } from "../api/questions";
 import { ErrorState, LoadingState } from "../components/AsyncState";
-import { QuestionSetRecommendationTrend } from "../components/QuestionSetRecommendationTrend";
-import { PlannedTarget } from "./ChannelJobsPage";
 import { MeasurementOutcomeSummary } from "../components/MeasurementOutcomeSummary";
 import "./measurementMessages";
 import "./standaloneMeasurement.css";
+
+const QuestionSetRecommendationTrend = lazy(() =>
+  import("../components/QuestionSetRecommendationTrend").then((module) => ({
+    default: module.QuestionSetRecommendationTrend,
+  })),
+);
+const PlannedTarget = lazy(() =>
+  import("./ChannelJobsPage").then((module) => ({
+    default: module.PlannedTarget,
+  })),
+);
 
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : "请稍后重试。";
@@ -956,17 +972,21 @@ export function StandaloneMeasurementPanel({
           className="measurement-selected-report"
           aria-label={t("selectedReport")}
         >
-          <QuestionSetRecommendationTrend
-            key={`${reportScope.setId}/${reportScope.versionId}`}
-            tenantId={tenantId}
-            projectId={projectId}
-            questionSetId={reportScope.setId}
-            questionSetVersionId={reportScope.versionId}
-            initiallyExpanded
-            embedded
-            showFocusSettings={false}
-            onPreview={() => setPreviewScope(reportScope)}
-          />
+          <Suspense
+            fallback={<LoadingState label={t("loadingSelectedMeasurement")} />}
+          >
+            <QuestionSetRecommendationTrend
+              key={`${reportScope.setId}/${reportScope.versionId}`}
+              tenantId={tenantId}
+              projectId={projectId}
+              questionSetId={reportScope.setId}
+              questionSetVersionId={reportScope.versionId}
+              initiallyExpanded
+              embedded
+              showFocusSettings={false}
+              onPreview={() => setPreviewScope(reportScope)}
+            />
+          </Suspense>
         </section>
       )}
       {selectedId && detail.isPending && (
@@ -1175,41 +1195,48 @@ export function StandaloneMeasurementPanel({
               <summary>{t("resultPlanDetails")}</summary>
               <p>{t("resultPlanId", { value: detail.data.plan_id })}</p>
             </details>
-            {(showingEvidence ? detail.data.targets : [])
-              .filter((target) => {
-                if (
-                  params.get("target") &&
-                  params.get("target") !== target.target_id
-                )
-                  return false;
-                if (target.input.kind !== "measure") return true;
-                const reference = target.input.question_binding?.reference;
-                if (requestedSetId)
-                  return (
-                    reference?.question_set_id === requestedSetId &&
-                    (!requestedVersionId ||
-                      reference.question_set_version_id === requestedVersionId)
-                  );
-                if (params.get("folder") === "temporary") return !reference;
-                return true;
-              })
-              .map((target) => (
-                <PlannedTarget
-                  key={target.target_id}
-                  target={target}
-                  tenantId={tenantId}
-                  projectId={projectId}
-                  canWrite={canWrite}
-                  active={active}
-                  accountDisplayName={
-                    channels.accounts.data?.items.find(
-                      (account) =>
-                        account.account_id === target.input.account_id,
-                    )?.display_name
-                  }
-                  automatic
-                />
-              ))}
+            <Suspense
+              fallback={
+                <LoadingState label={t("loadingSelectedMeasurement")} />
+              }
+            >
+              {(showingEvidence ? detail.data.targets : [])
+                .filter((target) => {
+                  if (
+                    params.get("target") &&
+                    params.get("target") !== target.target_id
+                  )
+                    return false;
+                  if (target.input.kind !== "measure") return true;
+                  const reference = target.input.question_binding?.reference;
+                  if (requestedSetId)
+                    return (
+                      reference?.question_set_id === requestedSetId &&
+                      (!requestedVersionId ||
+                        reference.question_set_version_id ===
+                          requestedVersionId)
+                    );
+                  if (params.get("folder") === "temporary") return !reference;
+                  return true;
+                })
+                .map((target) => (
+                  <PlannedTarget
+                    key={target.target_id}
+                    target={target}
+                    tenantId={tenantId}
+                    projectId={projectId}
+                    canWrite={canWrite}
+                    active={active}
+                    accountDisplayName={
+                      channels.accounts.data?.items.find(
+                        (account) =>
+                          account.account_id === target.input.account_id,
+                      )?.display_name
+                    }
+                    automatic
+                  />
+                ))}
+            </Suspense>
           </div>
         </details>
       )}
