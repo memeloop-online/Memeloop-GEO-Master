@@ -317,7 +317,7 @@ it("labels simulated queries and omits the line without query evidence", async (
   expect(screen.queryByText(/search queries/i)).toBeNull();
 });
 
-it("leads with questions without the name only when the report includes named questions", async () => {
+it("labels the available question groups and shows totals only for mixed answers", async () => {
   await i18n.changeLanguage("zh-CN");
   const { target, suggested } = scenario("restaurant", false);
   const [first, second] = simulate("restaurant", false, suggested, "normal");
@@ -353,8 +353,22 @@ it("leads with questions without the name only when the report includes named qu
       subjectsOf={subjectsOf}
     />,
   );
+  expect(screen.queryByText("主动推荐率")).toBeNull();
+  expect(screen.queryByText("总推荐率")).toBeNull();
+  expect(
+    screen.getByText("点名后的推荐率").nextElementSibling,
+  ).toHaveTextContent("100% (1/1)");
+  view.rerender(
+    <MeasurementImpact
+      target={target}
+      samples={[second]}
+      subjectsOf={subjectsOf}
+    />,
+  );
+  expect(screen.queryByText("点名后的推荐率")).toBeNull();
+  expect(screen.queryByText("总推荐率")).toBeNull();
   expect(screen.getByText("主动推荐率").nextElementSibling).toHaveTextContent(
-    "—",
+    "100% (1/1)",
   );
   view.rerender(
     <MeasurementImpact
@@ -364,6 +378,7 @@ it("leads with questions without the name only when the report includes named qu
     />,
   );
   expect(screen.getByText(/1 份回答的提问对象待判断/)).toBeVisible();
+  expect(screen.queryByText("点名后的推荐率")).toBeNull();
   expect(screen.getByText("主动推荐率").nextElementSibling).toHaveTextContent(
     "100% (1/1)",
   );

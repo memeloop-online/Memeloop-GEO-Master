@@ -33,6 +33,9 @@ it("runs locally, keeps edits per language and forgets them on unmount", async (
   vi.stubGlobal("fetch", fetch);
   const view = openLab();
   const listing = await screen.findByLabelText("第三方目录");
+  expect(screen.getByText("主动推荐率").nextElementSibling).toHaveTextContent(
+    "33.3% (2/6)",
+  );
   const intent = screen.getByRole("region", { name: "按提问意图看推荐率" });
   expect(intent).toHaveTextContent("25% (1/4)");
   expect(intent).toHaveTextContent("50% (1/2)");

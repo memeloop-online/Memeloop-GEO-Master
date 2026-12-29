@@ -54,9 +54,11 @@ export function MeasurementImpact({
   const comparison =
     baseline && compareMeasurements(baseline, samples, target, subjectsOf);
   const current = comparison?.right ?? visibility(samples, target, subjectsOf);
-  const showGroups =
-    current.hasNamedQuestions ||
-    (current.withoutName.valid > 0 && current.unclassified > 0);
+  const groups = (["withoutName", "withName"] as const).filter(
+    (key) => current[key].valid > 0,
+  );
+  const split = groups.some((key) => current[key].valid < current.valid);
+  const primary = split ? "overall" : (groups[0] ?? "recommended");
   const previous = comparison?.left;
   const percent = new Intl.NumberFormat(i18n.language, {
     style: "percent",
@@ -75,14 +77,14 @@ export function MeasurementImpact({
   const metric = (
     key: "recommended" | "first" | "cited" | "withoutName" | "withName",
   ) => {
-    const label = key === "recommended" && showGroups ? "overall" : key;
+    const label = key === "recommended" ? primary : key;
     const display = (score: typeof current) => {
       if (key === "withoutName" || key === "withName")
         return rate(score[key].recommended, score[key].valid);
       return rate(score[key], key === "first" ? score.ranked : score.valid);
     };
     return (
-      <div>
+      <div key={key}>
         <dt>{t(label)}</dt>
         <dd>
           {previous && <span>{display(previous)} → </span>}
@@ -118,18 +120,15 @@ export function MeasurementImpact({
             className="impact-change"
             data-direction={Math.sign(comparison.change)}
           >
-            {showGroups && `${t("overall")} `}
+            {split && `${t("overall")} `}
             {t("pp", { value: points.format(comparison.change) })}
           </strong>
         )}
       </div>
       {comparison && <small>{t("order")}</small>}
-      {showGroups && (
+      {split && (
         <>
-          <dl className="impact-question-rates">
-            {metric("withoutName")}
-            {metric("withName")}
-          </dl>
+          <dl className="impact-question-rates">{groups.map(metric)}</dl>
           <small>{t("questionGrouping")}</small>
         </>
       )}
