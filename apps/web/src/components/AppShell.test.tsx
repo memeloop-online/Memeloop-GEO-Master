@@ -9,6 +9,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { AppShell } from "./AppShell";
+import i18n from "../i18n";
 
 vi.mock("../auth/AuthProvider", () => ({
   useAuth: () => ({
@@ -63,6 +64,33 @@ function renderShell(path: string) {
 }
 
 describe("consolidated project navigation", () => {
+  it("localizes the selected group and keeps workspace actions in the account menu", async () => {
+    const language = i18n.language;
+    try {
+      await i18n.changeLanguage("en");
+      renderShell("measurement");
+      const nav = within(screen.getByRole("navigation"));
+      expect(
+        nav.getByRole("link", { name: "Measurement & insights" }),
+      ).toHaveAttribute("aria-current", "location");
+      expect(
+        nav.getByRole("link", { name: "Measurements & question sets" }),
+      ).toHaveAttribute("href", "/app/tenant-a/project-a/measurement");
+      expect(nav.getByRole("link", { name: "Reports" })).toHaveAttribute(
+        "href",
+        "/app/tenant-a/project-a/reports",
+      );
+      fireEvent.click(screen.getByRole("button", { name: "User menu" }));
+      const menu = within(await screen.findByRole("menu"));
+      expect(
+        menu.getByRole("menuitem", { name: "Switch workspace" }),
+      ).toBeEnabled();
+      expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeEnabled();
+    } finally {
+      await act(() => i18n.changeLanguage(language).then(() => {}));
+    }
+  });
+
   it("has exactly five primary entries in the requested order and no invented resource IDs", () => {
     renderShell("knowledge");
     const nav = screen.getByRole("navigation");

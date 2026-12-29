@@ -1058,8 +1058,12 @@ input {
     min-width: 0;
     max-width: 220px;
   }
-  .topbar-actions > button {
-    display: none;
+  .topbar-actions .user-menu-trigger {
+    min-width: 36px;
+    padding: 4px;
+  }
+  .topbar-actions .user-menu-trigger .fui-Button__icon {
+    margin: 0;
   }
   .page-content {
     padding: 16px;
