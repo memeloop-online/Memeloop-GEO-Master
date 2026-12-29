@@ -380,7 +380,14 @@ async function main() {
   await page.goto(freshUrl);
   await page.setViewportSize({ width: 320, height: 740 });
   await account.waitFor();
-  await page.locator(".project-switcher b").waitFor({ state: "visible" });
+  const projectTitle = page.locator(".project-switcher b");
+  await projectTitle.waitFor({ state: "visible" });
+  assert(
+    await projectTitle.evaluate(
+      (title) => title.clientWidth >= Math.min(56, title.scrollWidth),
+    ),
+    "The project name needs room next to the language and account menus",
+  );
   const positions = await page.locator(".topbar").evaluate((bar) =>
     [".project-switcher", "select", ".user-menu-trigger"].map((selector) => {
       const { left, right, width } = bar
