@@ -1,11 +1,11 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use geo_domain::{
-    AppError, ErrorCode, MeasurementPeriodReport, MeasurementPeriodReportSummary,
-    MeasurementReportQuestionSet, ProjectId, ReportRepository, ReportSnapshot, TenantScope,
-    validate_correction, validate_measurement_period_correction,
+    AppError, ErrorCode, MeasurementCorrection, MeasurementPeriodReport,
+    MeasurementPeriodReportSummary, MeasurementReportQuestionSet, ProjectId, ReportRepository,
+    ReportSnapshot, TenantScope, validate_correction, validate_measurement_period_correction,
 };
-use sqlx::PgPool;
+use sqlx::{PgPool, types::Json};
 use uuid::Uuid;
 
 #[derive(Clone)]
@@ -149,6 +149,80 @@ impl TryFrom<MeasurementReportSummaryRow> for MeasurementPeriodReportSummary {
 
 #[async_trait]
 impl ReportRepository for PgReportRepository {
+    async fn save_measurement_correction(
+        &self,
+        scope: &TenantScope,
+        task: MeasurementCorrection,
+    ) -> Result<MeasurementCorrection, AppError> {
+        let project = scope
+            .project_id
+            .ok_or_else(|| AppError::forbidden("project scope required"))?;
+        let mut tx = self.pool.begin().await.map_err(database_error)?;
+        crate::set_local_scope(&mut tx, scope)
+            .await
+            .map_err(database_error)?;
+        sqlx::query(
+            "INSERT INTO measurement_corrections
+                (operator_id, tenant_id, project_id, id, report_id, source_id, source_version_id, created_at, snapshot)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+             ON CONFLICT (operator_id, tenant_id, project_id, id) DO NOTHING",
+        )
+        .bind(scope.operator_id.as_uuid())
+        .bind(scope.tenant_id.as_uuid())
+        .bind(project.as_uuid())
+        .bind(&task.id)
+        .bind(task.report_id)
+        .bind(task.source_id)
+        .bind(task.source_version_id)
+        .bind(task.created_at)
+        .bind(Json(&task))
+        .execute(&mut *tx)
+        .await
+        .map_err(database_error)?;
+        // A separate statement can see the concurrent winner after ON CONFLICT waits.
+        let Json(stored) = sqlx::query_scalar(
+            "SELECT snapshot FROM measurement_corrections
+             WHERE operator_id=$1 AND tenant_id=$2 AND project_id=$3 AND id=$4",
+        )
+        .bind(scope.operator_id.as_uuid())
+        .bind(scope.tenant_id.as_uuid())
+        .bind(project.as_uuid())
+        .bind(&task.id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(database_error)?;
+        tx.commit().await.map_err(database_error)?;
+        Ok(stored)
+    }
+
+    async fn list_measurement_corrections(
+        &self,
+        scope: &TenantScope,
+        report_id: Uuid,
+    ) -> Result<Vec<MeasurementCorrection>, AppError> {
+        let project = scope
+            .project_id
+            .ok_or_else(|| AppError::forbidden("project scope required"))?;
+        let mut tx = self.pool.begin().await.map_err(database_error)?;
+        crate::set_local_scope(&mut tx, scope)
+            .await
+            .map_err(database_error)?;
+        let rows: Vec<Json<MeasurementCorrection>> = sqlx::query_scalar(
+            "SELECT snapshot FROM measurement_corrections
+             WHERE operator_id=$1 AND tenant_id=$2 AND project_id=$3 AND report_id=$4
+             ORDER BY created_at DESC, id",
+        )
+        .bind(scope.operator_id.as_uuid())
+        .bind(scope.tenant_id.as_uuid())
+        .bind(project.as_uuid())
+        .bind(report_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(database_error)?;
+        tx.commit().await.map_err(database_error)?;
+        Ok(rows.into_iter().map(|Json(task)| task).collect())
+    }
+
     async fn list_measurement_period_summaries(
         &self,
         scope: &TenantScope,

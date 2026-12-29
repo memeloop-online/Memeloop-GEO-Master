@@ -1033,6 +1033,7 @@ async fn no_cycle_preview_save_and_correction_preserve_unknown_and_frozen_sample
         Some(&recommendations)
     );
     assert_eq!(correction.samples[0].mentions.as_ref(), Some(&mentions));
+    verify_correction_task(&state, &scope, &correction, answer).await;
     assert_eq!(correction.samples[0].named_entities, Some(vec![]));
     assert_eq!(
         correction.samples[0].search_queries,
@@ -1398,15 +1399,88 @@ async fn saving_report_ignores_corrupt_other_windows_but_rejects_corrupt_current
     }
 }
 
-#[tokio::test]
-async fn http_cycle_free_preview_save_list_and_detail_share_the_same_snapshot() {
-    let state = AppState::development_with_password("report-test");
-    let scope = project(&state).await;
+async fn verify_correction_task(
+    state: &AppState,
+    scope: &TenantScope,
+    report: &geo_domain::MeasurementPeriodReport,
+    quote: &str,
+) {
+    let source = state
+        .knowledge_repository()
+        .import_batch(
+            scope,
+            vec![geo_domain::ImportItem {
+                client_item_id: "current".into(),
+                kind: geo_domain::SourceKind::Text,
+                name: "Product sheet".into(),
+                purpose: geo_domain::KnowledgePurpose::Public,
+                text: Some("Rating: third in the current test.".into()),
+                url: None,
+                object_id: None,
+                knowledge_release_id: None,
+            }],
+        )
+        .await
+        .unwrap()
+        .items
+        .remove(0)
+        .source
+        .unwrap();
+    let app = geo_api::router(state.clone());
+    let (cookie, csrf) = authenticated(&app).await;
+    let call = async |project: geo_domain::ProjectId, body: Option<serde_json::Value>| {
+        let uri = format!(
+            "/api/v1/projects/{project}/measurement-corrections?tenant_id={DEVELOPMENT_TENANT_ID}&report_id={}",
+            report.report_id
+        );
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(if body.is_some() { "POST" } else { "GET" })
+                    .uri(uri)
+                    .header("host", "localhost:8080")
+                    .header("origin", "http://localhost:5173")
+                    .header("cookie", &cookie)
+                    .header(geo_api::CSRF_HEADER, &csrf)
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.unwrap_or_default().to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    };
+    let decode = async |response: axum::response::Response| {
+        assert_eq!(response.status(), StatusCode::OK);
+        serde_json::from_slice::<serde_json::Value>(
+            &to_bytes(response.into_body(), 65536).await.unwrap(),
+        )
+        .unwrap()
+    };
     let id = scope.project_id.unwrap();
-    let version = question_version(&state, &scope, "http-scoped-report").await;
-    let selected = report_question_set(&version);
-    plan(&state, &scope, Utc::now() - Duration::hours(1), None).await;
-    let app = geo_api::router(state);
+    let request = json!({"report_id":report.report_id,"target_id":report.samples[0].target_id,"mention_index":0,"source_id":source.source_id,"source_version_id":source.current_version_id,"source_quote":"third in the current test","suggestion":"Clarify the test position."});
+    let saved = decode(call(id, Some(request.clone())).await).await;
+    assert_eq!(saved["description_quote"], quote);
+    assert_eq!(saved["source_name"], source.name);
+    assert_eq!(decode(call(id, Some(request.clone())).await).await, saved);
+    for (field, value) in [
+        ("source_quote", json!("unrelated")),
+        ("mention_index", json!(2)),
+        ("target_id", json!(Uuid::new_v4())),
+    ] {
+        let mut invalid = request.clone();
+        invalid[field] = value;
+        assert!(call(id, Some(invalid)).await.status().is_client_error());
+    }
+    assert_eq!(decode(call(id, None).await).await, json!([saved]));
+    let other = project(state).await.project_id.unwrap();
+    assert_eq!(decode(call(other, None).await).await, json!([]));
+    assert_eq!(
+        call(other, Some(request)).await.status(),
+        StatusCode::NOT_FOUND
+    );
+}
+
+async fn authenticated(app: &axum::Router) -> (String, String) {
     let response = app
         .clone()
         .oneshot(
@@ -1433,7 +1507,19 @@ async fn http_cycle_free_preview_save_list_and_detail_share_the_same_snapshot() 
         .to_owned();
     let login: serde_json::Value =
         serde_json::from_slice(&to_bytes(response.into_body(), 65536).await.unwrap()).unwrap();
-    let csrf = login["csrf_token"].as_str().unwrap();
+    (cookie, login["csrf_token"].as_str().unwrap().to_owned())
+}
+
+#[tokio::test]
+async fn http_cycle_free_preview_save_list_and_detail_share_the_same_snapshot() {
+    let state = AppState::development_with_password("report-test");
+    let scope = project(&state).await;
+    let id = scope.project_id.unwrap();
+    let version = question_version(&state, &scope, "http-scoped-report").await;
+    let selected = report_question_set(&version);
+    plan(&state, &scope, Utc::now() - Duration::hours(1), None).await;
+    let app = geo_api::router(state);
+    let (cookie, csrf) = authenticated(&app).await;
     let request = |method: &str, path: &str, body: serde_json::Value, token: bool| {
         let mut builder = Request::builder()
             .method(method)
@@ -1443,7 +1529,7 @@ async fn http_cycle_free_preview_save_list_and_detail_share_the_same_snapshot() 
             .header("cookie", &cookie)
             .header("content-type", "application/json");
         if token {
-            builder = builder.header(geo_api::CSRF_HEADER, csrf);
+            builder = builder.header(geo_api::CSRF_HEADER, &csrf);
         }
         builder.body(Body::from(body.to_string())).unwrap()
     };

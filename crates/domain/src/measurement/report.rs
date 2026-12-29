@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::{
     AppError, DocumentManifest, DocumentManifestItemState, ErrorCode, FrozenQuestionBinding,
-    ProjectId, QuestionPurpose, TenantScope,
+    MeasurementCorrection, ProjectId, QuestionPurpose, TenantScope,
 };
 
 pub const REPORT_REDUCER_VERSION: &str = "geo-report-v1";
@@ -262,6 +262,16 @@ enum ProjectionMode {
 
 #[async_trait]
 pub trait ReportRepository: Send + Sync {
+    async fn save_measurement_correction(
+        &self,
+        scope: &TenantScope,
+        task: MeasurementCorrection,
+    ) -> Result<MeasurementCorrection, AppError>;
+    async fn list_measurement_corrections(
+        &self,
+        scope: &TenantScope,
+        report_id: Uuid,
+    ) -> Result<Vec<MeasurementCorrection>, AppError>;
     async fn create(
         &self,
         scope: &TenantScope,
@@ -313,6 +323,7 @@ pub trait ReportRepository: Send + Sync {
 
 #[derive(Default)]
 pub struct MemoryReportRepository {
+    corrections: RwLock<HashMap<TenantScope, HashMap<String, MeasurementCorrection>>>,
     reports: RwLock<HashMap<(Uuid, Uuid, Uuid), Vec<ReportSnapshot>>>,
     measurement_periods: RwLock<HashMap<(Uuid, Uuid, Uuid), Vec<crate::MeasurementPeriodReport>>>,
 }
@@ -325,6 +336,39 @@ impl MemoryReportRepository {
 
 #[async_trait]
 impl ReportRepository for MemoryReportRepository {
+    async fn save_measurement_correction(
+        &self,
+        scope: &TenantScope,
+        task: MeasurementCorrection,
+    ) -> Result<MeasurementCorrection, AppError> {
+        Ok(self
+            .corrections
+            .write()
+            .await
+            .entry(scope.clone())
+            .or_default()
+            .entry(task.id.clone())
+            .or_insert(task)
+            .clone())
+    }
+
+    async fn list_measurement_corrections(
+        &self,
+        scope: &TenantScope,
+        report_id: Uuid,
+    ) -> Result<Vec<MeasurementCorrection>, AppError> {
+        let store = self.corrections.read().await;
+        let mut rows: Vec<_> = store
+            .get(scope)
+            .into_iter()
+            .flat_map(HashMap::values)
+            .filter(|row| row.report_id == report_id)
+            .cloned()
+            .collect();
+        rows.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+        Ok(rows)
+    }
+
     async fn list_measurement_period_summaries(
         &self,
         scope: &TenantScope,

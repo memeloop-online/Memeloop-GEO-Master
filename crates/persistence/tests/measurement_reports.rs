@@ -1,15 +1,15 @@
 use chrono::{DateTime, Duration, Utc};
 use geo_domain::{
-    EffectiveObservation, ErrorCode, MeasurementPeriodSample, MeasurementPeriodWindow,
-    ObservationAnalysisSource, ReportRepository, SavedAnalysisProvenance, TenantScope,
+    EffectiveObservation, ErrorCode, ImportItem, KnowledgePurpose, KnowledgeRepository,
+    MeasurementCorrection, MeasurementPeriodSample, MeasurementPeriodWindow,
+    ObservationAnalysisSource, ReportRepository, SavedAnalysisProvenance, SourceKind, TenantScope,
     freeze_measurement_period, preview_measurement_period, preview_measurement_period_at_cutoff,
+    sha256_hex,
 };
-use geo_persistence::{Database, DatabaseConfig, PgReportRepository};
+use geo_persistence::{Database, DatabaseConfig, PgKnowledgeRepository, PgReportRepository};
 use uuid::Uuid;
 
-#[tokio::test]
-#[ignore = "requires a disposable PostgreSQL database in GEO_TEST_DATABASE_URL"]
-async fn cycle_free_reports_freeze_concurrent_create_correction_and_restart() {
+async fn report_fixture() -> (DatabaseConfig, Database, TenantScope, TenantScope) {
     let config = DatabaseConfig::from_url(
         std::env::var("GEO_TEST_DATABASE_URL").expect("disposable database required"),
     )
@@ -35,7 +35,10 @@ async fn cycle_free_reports_freeze_concurrent_create_correction_and_restart() {
     }
     let scope = TenantScope::new(operator.into(), tenant.into(), Some(project.into()));
     let other = TenantScope::new(operator.into(), tenant.into(), Some(other_project.into()));
-    let now = DateTime::from_timestamp_micros(Utc::now().timestamp_micros()).unwrap();
+    (config, database, scope, other)
+}
+
+fn sample_period(now: DateTime<Utc>) -> (MeasurementPeriodWindow, MeasurementPeriodSample) {
     let window = MeasurementPeriodWindow {
         start_at: now - Duration::days(7),
         end_at: now,
@@ -68,6 +71,195 @@ async fn cycle_free_reports_freeze_concurrent_create_correction_and_restart() {
         observed_live: false,
         observation: None,
     };
+    (window, sample)
+}
+
+fn saved_observation(
+    sample: &MeasurementPeriodSample,
+    answer: &str,
+    analyzed_at: DateTime<Utc>,
+) -> EffectiveObservation {
+    EffectiveObservation {
+        raw_answer: answer.into(),
+        citations: vec!["https://example.test/source".into()],
+        observed_at: sample.scheduled_at,
+        received_at: sample.scheduled_at + Duration::seconds(1),
+        provenance: Some(SavedAnalysisProvenance {
+            revision_id: Uuid::new_v4(),
+            source: ObservationAnalysisSource::AttemptEvidence { evidence_index: 0 },
+            source_sha256: "a".repeat(64),
+            observed_at: sample.scheduled_at,
+            analyzed_at,
+            actual_model: "parser-model".into(),
+            config_revision: Some(1),
+            prompt_version: "v1".into(),
+            parser_version: "v1".into(),
+        }),
+    }
+}
+
+async fn correction_task(database: &Database, scope: &TenantScope) -> MeasurementCorrection {
+    let now = Utc::now();
+    let (window, mut sample) = sample_period(now);
+    let description = "The sample product costs 20.";
+    sample.conditions.question_set_version = geo_domain::AD_HOC_QUESTION_VERSION.into();
+    sample.observation = Some(saved_observation(&sample, description, now));
+    sample.mentions = Some(serde_json::json!({
+        "version":"geo.mentions.v1","status":"verified","coverage":"complete",
+        "items":[{"name":"sample product","kind":"product","description_quote":description}]
+    }));
+    let target_id = sample.target_id;
+    let preview = preview_measurement_period(scope, &window, None, vec![sample], now).unwrap();
+    let report = PgReportRepository::from_database(database)
+        .create_measurement_period(
+            scope,
+            freeze_measurement_period(scope, preview, 1, None).unwrap(),
+        )
+        .await
+        .unwrap();
+    let source_quote = "The sample product costs 10.";
+    let imported = PgKnowledgeRepository::from_database(database)
+        .import_batch(
+            scope,
+            vec![ImportItem {
+                client_item_id: "price".into(),
+                kind: SourceKind::Text,
+                name: "Price list".into(),
+                purpose: KnowledgePurpose::Public,
+                text: Some(source_quote.into()),
+                url: None,
+                object_id: None,
+                knowledge_release_id: None,
+            }],
+        )
+        .await
+        .unwrap();
+    let version = imported.items[0].source_version.as_ref().unwrap();
+    MeasurementCorrection {
+        id: sha256_hex(format!("{description}:{source_quote}").as_bytes()),
+        report_id: report.report_id,
+        target_id,
+        source_id: version.source_id,
+        source_version_id: version.source_version_id,
+        created_at: now,
+        name: "sample product".into(),
+        kind: "product".into(),
+        description_quote: description.into(),
+        source_name: "Price list".into(),
+        source_quote: source_quote.into(),
+        suggestion: "Correct the price to 10.".into(),
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires a disposable PostgreSQL database in GEO_TEST_DATABASE_URL"]
+async fn measurement_corrections_keep_first_snapshot_in_project_across_restarts() {
+    let (config, database, scope, other) = report_fixture().await;
+    let repo = PgReportRepository::from_database(&database);
+    let task = correction_task(&database, &scope).await;
+    let other_task = correction_task(&database, &other).await;
+    let alternative = MeasurementCorrection {
+        suggestion: "Update the displayed price.".into(),
+        ..task.clone()
+    };
+    let (first, replay) = tokio::try_join!(
+        repo.save_measurement_correction(&scope, task.clone()),
+        repo.save_measurement_correction(&scope, alternative.clone()),
+    )
+    .unwrap();
+    assert!(first == task || first == alternative);
+    assert_eq!(first, replay);
+
+    // Use the same digest in both projects to exercise the scoped conflict key.
+    assert_eq!(task.id, other_task.id);
+    assert_eq!(
+        repo.save_measurement_correction(&other, other_task.clone())
+            .await
+            .unwrap(),
+        other_task
+    );
+    for invalid in [
+        MeasurementCorrection {
+            report_id: other_task.report_id,
+            ..task.clone()
+        },
+        MeasurementCorrection {
+            source_id: other_task.source_id,
+            source_version_id: other_task.source_version_id,
+            ..task.clone()
+        },
+    ] {
+        let invalid = MeasurementCorrection {
+            id: sha256_hex(b"cross-project"),
+            ..invalid
+        };
+        assert!(
+            repo.save_measurement_correction(&scope, invalid)
+                .await
+                .is_err()
+        );
+    }
+
+    let with_quote = |quote: &str| MeasurementCorrection {
+        id: sha256_hex(format!("{}:{quote}", task.description_quote).as_bytes()),
+        source_quote: quote.into(),
+        ..task.clone()
+    };
+    let tied = with_quote("sample product costs 10.");
+    let newer = MeasurementCorrection {
+        created_at: task.created_at + Duration::seconds(1),
+        ..with_quote("costs 10.")
+    };
+    repo.save_measurement_correction(&scope, newer.clone())
+        .await
+        .unwrap();
+    repo.save_measurement_correction(&scope, tied.clone())
+        .await
+        .unwrap();
+    database.pool().close().await;
+    let reopened = Database::connect(&config).await.unwrap();
+    let repo = PgReportRepository::from_database(&reopened);
+    let retry = MeasurementCorrection {
+        suggestion: "A later edit must not replace the original.".into(),
+        created_at: task.created_at + Duration::days(1),
+        ..task.clone()
+    };
+    assert_eq!(
+        repo.save_measurement_correction(&scope, retry)
+            .await
+            .unwrap(),
+        first
+    );
+    assert!(tied.id < first.id && first.id < newer.id);
+    assert_eq!(
+        repo.list_measurement_corrections(&scope, task.report_id)
+            .await
+            .unwrap(),
+        vec![newer, tied, first]
+    );
+    assert!(
+        repo.list_measurement_corrections(&other, task.report_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        repo.list_measurement_corrections(&scope, other_task.report_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires a disposable PostgreSQL database in GEO_TEST_DATABASE_URL"]
+async fn cycle_free_reports_freeze_concurrent_create_correction_and_restart() {
+    let (_, database, scope, other) = report_fixture().await;
+    let operator = scope.operator_id.as_uuid();
+    let tenant = scope.tenant_id.as_uuid();
+    let project = scope.project_id.unwrap().as_uuid();
+    let now = DateTime::from_timestamp_micros(Utc::now().timestamp_micros()).unwrap();
+    let (window, sample) = sample_period(now);
     let repository = PgReportRepository::from_database(&database);
     let proposed = freeze_measurement_period(
         &scope,
@@ -98,23 +290,7 @@ async fn cycle_free_reports_freeze_concurrent_create_correction_and_restart() {
     assert_eq!(first, replay.unwrap());
     let analyzed = now + Duration::minutes(1);
     let mut interpreted = sample.clone();
-    interpreted.observation = Some(EffectiveObservation {
-        raw_answer: "Saved answer".into(),
-        citations: vec!["https://example.test/source".into()],
-        observed_at: sample.scheduled_at,
-        received_at: sample.scheduled_at + Duration::seconds(1),
-        provenance: Some(SavedAnalysisProvenance {
-            revision_id: Uuid::new_v4(),
-            source: ObservationAnalysisSource::AttemptEvidence { evidence_index: 0 },
-            source_sha256: "a".repeat(64),
-            observed_at: sample.scheduled_at,
-            analyzed_at: analyzed,
-            actual_model: "parser-model".into(),
-            config_revision: Some(1),
-            prompt_version: "v1".into(),
-            parser_version: "v1".into(),
-        }),
-    });
+    interpreted.observation = Some(saved_observation(&sample, "Saved answer", analyzed));
     interpreted.recommendations = Some(serde_json::json!({
         "version":"geo.recommendations.v2","status":"verified",
         "items":[{"name":"Synthetic product","brand_attribution":null,"mention_order":1,"rank":1,"citation_urls":["https://example.test/source"]}]
