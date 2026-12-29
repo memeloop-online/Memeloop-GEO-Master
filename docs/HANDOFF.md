@@ -1,6 +1,6 @@
 # Memeloop GEO 工程交接
 
-更新时间：2026-12-29。本文提供当前状态、运行入口及必要边界；无需聊天历史即可接手。
+更新时间：2026-12-30。本文提供当前状态、运行入口及必要边界；无需聊天历史即可接手。
 
 ## 文档职责
 
@@ -13,11 +13,11 @@
 
 产品版本、[交付里程碑](releases.md)和 [GitHub 进度](https://github.com/memeloop-online/Memeloop-GEO-Master/milestones)按全量交付范围维护。根目录 `pnpm version:check` 核对工作区清单与锁；`pnpm version:set <版本>` 在版本 PR 中统一升版。`1.0.0` 对应完整计划及稳定性验收。
 
-[0.2.0-alpha.12](https://github.com/memeloop-online/Memeloop-GEO-Master/releases/tag/v0.2.0-alpha.12) 已发布。工作台空白对话 → 用样例试一次复测 → 产品或店铺 → 优先站点。切换回答核对检索词、推荐原句和同题自然排名，补齐两页后复测，按平台和提问意图定位变化。「更正目录并复测」单独对比价目或点单时间，推荐分母与纠错结果分开核对。真实平台验收与模拟回归分别记录，详见[测量对照](measurement-impact.md)。
+[0.2.0-alpha.13](https://github.com/memeloop-online/Memeloop-GEO-Master/releases/tag/v0.2.0-alpha.13) 已发布。工作台空白对话 → 用样例试一次复测 → 补齐两页并复测。在「改哪一页能多获推荐？」中展开有变化的方案，按问题和平台核对新增或流失。另可选择「更正目录并复测」单独对比价目或点单时间。真实平台验收与模拟回归分别记录，详见[测量对照](measurement-impact.md)。
 
 在测量报告中查看跨问题或跨平台反复出现的优点和顾虑，点击「核实这条描述」进入工作台。固定报告的「描述纠错」保存公开资料选段和建议，工作台追问和同题复测都能查看。离线演练支持查看反馈和对照前后原句；项目纠错记录保存在服务端。详见[从描述核实事实](measurement-impact.md#从描述核实事实)。
 
-`0.2.0-alpha.13` 候选包含对话直接保存纠错建议、同题复测判定及读回。`geo.hostops.v27` 对应 `measurement_correction_save`；更新 API 时同步构建工作台包。模拟演练提供只改官网、只改目录及两页一起改的对照。
+`0.2.0-alpha.13` 包含对话保存纠错建议、同题复测判定及读回。升级运行迁移 `0072`，配套构建 API、工作台包与前端。此后 #256 为 `report_get` 的测量详情增加 `saved_assessments`，按可见复测回答列出原纠错记录、判定与证据；列表和预览省略此项。桌面执行器默认按镜像摘要交付，离线包通过 [Actions 手动构建](remote-login-runtime.md#ci-镜像交付)。
 
 数据库迁移 `0071_measurement_corrections.sql` 保存项目纠错记录，`0072_correction_assessments.sql` 保存复测判定。先更新 API 再更新 Web。`/api/v1/projects/{id}/measurement-corrections` 提供建议保存与按报告读取；其 `/assess` 子路径按 `report_id`、`retest_report_id` 读取一组判定。POST 增加 `correction_id`、`retest_target_id`，同一条建议和同一份回答复用首次成功结果。验收时选第二个关注对象和一份基线，核对刷新后的对象、时间、依据原句和请求数。
 
