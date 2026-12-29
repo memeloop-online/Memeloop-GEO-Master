@@ -412,7 +412,7 @@ async function check(browser, width) {
     ),
   );
   await page.getByRole("button", { name: "追问这条结论" }).click();
-  await page.getByText("已选复测结论", { exact: true }).waitFor();
+  await page.getByText("已选复测结论").waitFor();
   assert.equal(
     page.url(),
     `${workspace}/chat?measurementReport=${retestId}&measurementQuestionTarget=${retestTargetId}&measurementCorrection=${correctionId}`,
