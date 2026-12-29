@@ -43,6 +43,7 @@ import {
 } from "../api/questions";
 import { ErrorState, LoadingState } from "../components/AsyncState";
 import { MeasurementOutcomeSummary } from "../components/MeasurementOutcomeSummary";
+import "../i18n/questionSetRecommendationTrend";
 import "./measurementMessages";
 import "./standaloneMeasurement.css";
 
