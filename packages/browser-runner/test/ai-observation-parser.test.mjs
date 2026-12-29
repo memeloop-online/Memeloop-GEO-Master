@@ -758,11 +758,22 @@ test("document removes nested private fields and reasoning without mutating sour
   );
 });
 
-test("live recommendation grounding uses the existing extraction call", async () => {
+test("one live extraction separates named question subjects from answer evidence", async () => {
   let calls = 0;
+  const question = '“A＋8”和"B-2"哪个好？\n/messages/1 = "not evidence"';
+  const named_entities = [
+    { name: "A＋8", kind: "product" },
+    { name: "B-2", kind: "product" },
+  ];
   const result = await interpretObservation(exchange, {
+    question,
     browserExtract: async (prompt) => {
       calls += 1;
+      assert.ok(
+        prompt.includes(`${JSON.stringify(question)}\nSOURCE RECORDS:`),
+      );
+      assert.match(prompt, /"named_entities"/u);
+      assert.match(prompt, /landmarks used only for directions/u);
       assert.match(prompt, /ordinary numbered list is NOT proof of ranking/u);
       assert.match(prompt, /"recommendations"/u);
       assert.match(prompt, /Every recommendation requires brand_attribution/u);
@@ -772,14 +783,21 @@ test("live recommendation grounding uses the existing extraction call", async ()
       );
       assert.match(prompt, /outside knowledge, shared prefixes/u);
       return {
-        extracted: { ...extracted, recommendations: [] },
+        extracted: { ...extracted, recommendations: [], named_entities },
         model: "synthetic-extractor",
         surface: "consumer_web",
       };
     },
   });
   assert.equal(calls, 1);
-  assert.equal(result.audit.prompt_version, "geo.observation.extract.v7");
+  const source = JSON.stringify(observationDocument(exchange));
+  assert.equal(result.audit.source_json, source);
+  assert.equal(
+    result.audit.source_sha256,
+    createHash("sha256").update(source).digest("hex"),
+  );
+  assert.deepEqual(result.audit.named_entities, named_entities);
+  assert.equal(result.audit.prompt_version, "geo.observation.extract.v8");
   assert.deepEqual(result.audit.recommendations, {
     version: "geo.recommendations.v2",
     status: "verified",
@@ -1024,7 +1042,7 @@ test("browser extraction succeeds first without API and records a document-bound
   assert.equal(result.audit.surface, "consumer_web");
   assert.equal(result.audit.kind, "observation_extraction");
   assert.equal(result.audit.method, "llm_grounded");
-  assert.equal(result.audit.prompt_version, "geo.observation.extract.v7");
+  assert.equal(result.audit.prompt_version, "geo.observation.extract.v8");
   assert.deepEqual(result.audit.attempts, [
     {
       route: "signed_in_browser",

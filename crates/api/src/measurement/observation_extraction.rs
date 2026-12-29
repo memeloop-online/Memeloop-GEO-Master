@@ -36,11 +36,16 @@ pub trait ObservationExtractionContinuation: Send + Sync {
         &self,
         _scope: &TenantScope,
         _intent: &ObservationExtractionIntent,
-    ) -> Result<String, AppError> {
+    ) -> Result<(String, Option<String>), AppError> {
         Err(AppError::capability_missing(
             "manual source resolver unavailable",
         ))
     }
+    async fn question(
+        &self,
+        scope: &TenantScope,
+        target_id: Uuid,
+    ) -> Result<Option<String>, AppError>;
     /// None defers projection until the original attempt has a terminal receipt.
     /// This continuation must never invoke inference or change browser ownership.
     async fn continue_response(
@@ -48,37 +53,6 @@ pub trait ObservationExtractionContinuation: Send + Sync {
         scope: &TenantScope,
         intent: &ObservationExtractionIntent,
     ) -> Result<Option<ObservationAnalysisResult>, AppError>;
-}
-
-#[async_trait::async_trait]
-impl ObservationExtractionContinuation for ObservationAnalysisService {
-    async fn manual_source(
-        &self,
-        scope: &TenantScope,
-        intent: &ObservationExtractionIntent,
-    ) -> Result<String, AppError> {
-        Ok(
-            ObservationAnalysisService::manual_source(self, scope, intent)
-                .await?
-                .2,
-        )
-    }
-    async fn continue_response(
-        &self,
-        scope: &TenantScope,
-        intent: &ObservationExtractionIntent,
-    ) -> Result<Option<ObservationAnalysisResult>, AppError> {
-        if intent.request.manual_revision_id.is_some() {
-            return self
-                .interpret_manual_response(scope, intent)
-                .await
-                .map(Some);
-        }
-        Ok(self
-            .project_extraction_response(scope, intent)
-            .await?
-            .and_then(|revision| revision.result))
-    }
 }
 
 #[derive(Clone)]
@@ -221,7 +195,8 @@ impl ObservationExtractionService {
             let outcome = async {
                 validate_versions(&claim.intent.request)?;
                 failure = crate::observation_analysis::failed("analysis_source_unavailable");
-                let source_json = if claim.intent.request.manual_revision_id.is_some() {
+                let request = &claim.intent.request;
+                let (source_json, question) = if request.manual_revision_id.is_some() {
                     self.continuation
                         .as_ref()
                         .ok_or_else(|| {
@@ -241,18 +216,22 @@ impl ObservationExtractionService {
                             .await?
                             .ok_or_else(|| AppError::not_found("extraction source not found"))?;
                     claim.intent.request.validate_source(scope, &capture)?;
-                    capture.source_json
+                    let question = match &self.continuation {
+                        Some(service) => service.question(scope, request.target_id).await?,
+                        None => None,
+                    };
+                    (capture.source_json, question)
                 };
                 failure = crate::observation_analysis::failed("analysis_prompt_unavailable");
-                let request = &claim.intent.request;
                 let prepared = self
                     .grounder
-                    .prepare(
-                        &source_json,
-                        &request.source_sha256,
-                        &request.prompt_version,
-                        &request.parser_version,
-                    )
+                    .prepare(crate::observation_analysis::ObservationInput {
+                        source_json: &source_json,
+                        source_sha256: &request.source_sha256,
+                        question: question.as_deref(),
+                        prompt_version: &request.prompt_version,
+                        parser_version: &request.parser_version,
+                    })
                     .await?;
                 if prepared.source_sha256 != request.source_sha256
                     || prepared.prompt_version != request.prompt_version
@@ -579,16 +558,20 @@ mod tests {
     impl SavedObservationGrounder for Preparation {
         async fn prepare(
             &self,
-            source: &str,
-            digest: &str,
-            prompt_version: &str,
-            parser_version: &str,
+            input: crate::observation_analysis::ObservationInput<'_>,
         ) -> Result<crate::PreparedObservationPrompt, AppError> {
+            let crate::observation_analysis::ObservationInput {
+                source_json: source,
+                source_sha256: digest,
+                prompt_version,
+                parser_version,
+                ..
+            } = input;
             self.calls.fetch_add(1, Ordering::SeqCst);
             assert_eq!(geo_domain::sha256_hex(source.as_bytes()), digest);
             assert_eq!(source, r#"{"messages":[{"text":"synthetic answer"}]}"#);
-            assert_eq!(prompt_version, "geo.observation.extract.v7");
-            assert_eq!(parser_version, "geo.observation.extract.v9");
+            assert_eq!(prompt_version, "geo.observation.extract.v8");
+            assert_eq!(parser_version, "geo.observation.extract.v10");
             if self.invalid == Some("unavailable") {
                 return Err(AppError::capability_missing(
                     "synthetic preparation unavailable",
@@ -614,12 +597,9 @@ mod tests {
 
         async fn ground(
             &self,
-            _: &str,
-            _: &str,
+            _: crate::observation_analysis::ObservationInput<'_>,
             _: &str,
             _: serde_json::Value,
-            _: &str,
-            _: &str,
         ) -> Result<crate::GroundingResult, AppError> {
             unreachable!("extraction only checkpoints inference")
         }
@@ -914,7 +894,7 @@ mod tests {
                 scope,
                 captures.capture.input.capture_id,
                 source_sha256,
-                "geo.observation.extract.v7",
+                "geo.observation.extract.v8",
             )
             .await
             .unwrap()
@@ -974,29 +954,19 @@ mod tests {
                 &scope,
                 captures.capture.input.capture_id,
                 source_sha256,
-                "geo.observation.extract.v7",
+                "geo.observation.extract.v8",
             )
             .await
             .unwrap();
-        assert_eq!(intent.request.parser_version, "geo.observation.extract.v9");
+        assert_eq!(intent.request.parser_version, "geo.observation.extract.v10");
         assert!(validate_versions(&intent.request).is_ok());
         let mut mismatched = intent.request;
-        for parser in [
-            "geo.observation.extract.v4",
-            "geo.observation.extract.v5",
-            "geo.observation.extract.v6",
-            "geo.observation.extract.v7",
-            "geo.observation.extract.v8",
-        ] {
-            mismatched.parser_version = parser.into();
-            assert!(validate_versions(&mismatched).is_err());
-        }
-        mismatched.parser_version = "geo.observation.extract.v9".into();
-        for prompt in ["geo.observation.extract.v5", "geo.observation.extract.v999"] {
-            mismatched.prompt_version = prompt.into();
-            assert!(validate_versions(&mismatched).is_err());
-        }
-        mismatched.prompt_version = "geo.observation.extract.v7".into();
+        mismatched.parser_version = "other-parser".into();
+        assert!(validate_versions(&mismatched).is_err());
+        mismatched.parser_version = "geo.observation.extract.v10".into();
+        mismatched.prompt_version = "other-prompt".into();
+        assert!(validate_versions(&mismatched).is_err());
+        mismatched.prompt_version = "geo.observation.extract.v8".into();
         mismatched.policy_version = "geo.observation.automatic.future".into();
         assert!(validate_versions(&mismatched).is_err());
     }
@@ -1071,6 +1041,9 @@ mod tests {
     struct Continue(AtomicUsize);
     #[async_trait::async_trait]
     impl ObservationExtractionContinuation for Continue {
+        async fn question(&self, _: &TenantScope, _: Uuid) -> Result<Option<String>, AppError> {
+            Ok(None)
+        }
         async fn continue_response(
             &self,
             _: &TenantScope,
@@ -1158,7 +1131,10 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(legacy.message, "extraction version unsupported");
-        assert_eq!(current.request.parser_version, "geo.observation.extract.v9");
+        assert_eq!(
+            current.request.parser_version,
+            "geo.observation.extract.v10"
+        );
         assert_eq!(model.calls.load(Ordering::SeqCst), 1);
         assert!(
             repository
@@ -1180,7 +1156,7 @@ mod tests {
                     &foreign,
                     captures.capture.input.capture_id,
                     &current.request.source_sha256,
-                    "geo.observation.extract.v7"
+                    "geo.observation.extract.v8"
                 )
                 .await
                 .is_err()

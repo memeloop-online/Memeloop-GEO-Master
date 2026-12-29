@@ -218,6 +218,7 @@ async fn saved_analysis(
                             "rank":null,"brand_attribution":null,"reason":"Saved evidence",
                             "evidence_quote":"Synthetic gauge is accurate.","citation_urls":["https://example.org/source"]}]},
                     "search_queries":["synthetic gauge accuracy"],
+                    "named_entities":[],
                     "mentions":{"version":"geo.mentions.v1","status":"verified","coverage":"complete",
                         "items":[{"name":"Synthetic gauge","kind":"product","description_quote":"Synthetic gauge is accurate.",
                             "stance":"positive","citation_urls":["https://example.org/source"]}]}
@@ -231,6 +232,7 @@ async fn saved_analysis(
         {
             audit.as_object_mut().unwrap().remove("mentions");
             audit.as_object_mut().unwrap().remove("search_queries");
+            audit.as_object_mut().unwrap().remove("named_entities");
         }
         extraction
             .complete(scope, intent_id, claim.claim_token, result, analyzed)
@@ -314,6 +316,7 @@ async fn ui_created_plan_reads_saved_grounded_answer_without_upgrading_unknown_r
                 "stance":"positive","citation_urls":["https://example.org/source"]}]})
     );
     assert_eq!(target.search_queries, ["synthetic gauge accuracy"]);
+    assert_eq!(target.named_entities, Some(vec![]));
     let conditions = target.conditions.as_ref().unwrap();
     assert_eq!(conditions.question, "Which rain gauge should I choose?");
     assert_eq!(conditions.provider, "kimi");
@@ -364,6 +367,7 @@ async fn frozen_and_unclassified_plans_do_not_expose_question_or_saved_analysis(
         assert!(target.recommendations.is_none());
         assert!(target.mentions.is_none());
         assert!(target.search_queries.is_empty());
+        assert!(target.named_entities.is_none());
     }
 }
 

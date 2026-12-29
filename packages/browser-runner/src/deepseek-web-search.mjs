@@ -470,6 +470,7 @@ export async function observeDeepSeekWebSearch(
           { ...exchange, source_redaction: sourceRedaction },
           {
             provider: "deepseek",
+            question: payload.question,
             deadlineAt: overallDeadline,
             signal: limits.signal,
             allowLegacyApi: false,

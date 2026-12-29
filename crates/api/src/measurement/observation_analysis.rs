@@ -84,24 +84,28 @@ pub struct PreparedObservationPrompt {
     pub parser_version: String,
 }
 
+#[derive(Clone, Copy, Serialize)]
+pub struct ObservationInput<'a> {
+    pub source_json: &'a str,
+    pub source_sha256: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub question: Option<&'a str>,
+    pub prompt_version: &'a str,
+    pub parser_version: &'a str,
+}
+
 #[async_trait::async_trait]
 pub trait SavedObservationGrounder: Send + Sync {
     async fn prepare(
         &self,
-        source: &str,
-        digest: &str,
-        prompt_version: &str,
-        parser_version: &str,
+        input: ObservationInput<'_>,
     ) -> Result<PreparedObservationPrompt, AppError>;
 
     async fn ground(
         &self,
-        source: &str,
-        digest: &str,
+        input: ObservationInput<'_>,
         candidate: &str,
         protocol: Value,
-        prompt_version: &str,
-        parser_version: &str,
     ) -> Result<GroundingResult, AppError>;
 }
 
@@ -147,10 +151,7 @@ impl HttpSavedObservationGrounder {
 impl SavedObservationGrounder for HttpSavedObservationGrounder {
     async fn prepare(
         &self,
-        source: &str,
-        digest: &str,
-        prompt_version: &str,
-        parser_version: &str,
+        input: ObservationInput<'_>,
     ) -> Result<PreparedObservationPrompt, AppError> {
         let unavailable =
             || AppError::capability_missing("saved observation prompt preparation unavailable");
@@ -158,8 +159,7 @@ impl SavedObservationGrounder for HttpSavedObservationGrounder {
             .client
             .post(format!("{}/v1/observation-analyses/prepare", self.base_url))
             .bearer_auth(&self.token)
-            .json(&json!({"source_json":source,"source_sha256":digest,
-                "prompt_version":prompt_version,"parser_version":parser_version}))
+            .json(&input)
             .send()
             .await
             .map_err(|_| unavailable())?;
@@ -179,19 +179,31 @@ impl SavedObservationGrounder for HttpSavedObservationGrounder {
 
     async fn ground(
         &self,
-        source: &str,
-        digest: &str,
+        input: ObservationInput<'_>,
         candidate: &str,
         protocol: Value,
-        prompt_version: &str,
-        parser_version: &str,
     ) -> Result<GroundingResult, AppError> {
+        #[derive(Serialize)]
+        struct Candidate<'a> {
+            #[serde(flatten)]
+            input: ObservationInput<'a>,
+            candidate_json: &'a str,
+            protocol: Value,
+        }
         let unavailable =
             || AppError::capability_missing("saved observation grounding unavailable");
-        let mut response = self.client.post(format!("{}/v1/observation-analyses/ground", self.base_url)).bearer_auth(&self.token)
-            .json(&json!({"source_json":source,"source_sha256":digest,"candidate_json":candidate,"protocol":protocol,
-                "prompt_version":prompt_version,"parser_version":parser_version}))
-            .send().await.map_err(|_| unavailable())?;
+        let mut response = self
+            .client
+            .post(format!("{}/v1/observation-analyses/ground", self.base_url))
+            .bearer_auth(&self.token)
+            .json(&Candidate {
+                input,
+                candidate_json: candidate,
+                protocol,
+            })
+            .send()
+            .await
+            .map_err(|_| unavailable())?;
         if response.status() != StatusCode::OK {
             return Err(unavailable());
         }
@@ -216,6 +228,56 @@ pub struct ObservationAnalysisService {
     #[cfg(test)]
     model: Arc<ProjectConfiguredModelBridge>,
     grounder: Arc<dyn SavedObservationGrounder>,
+}
+
+fn adhoc_question(target: &ChannelTargetView) -> Option<&str> {
+    match &target.target.input {
+        ChannelTargetInput::Measure {
+            question,
+            question_binding: None,
+            ..
+        } => Some(question),
+        _ => None,
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::observation_extraction::ObservationExtractionContinuation
+    for ObservationAnalysisService
+{
+    async fn manual_source(
+        &self,
+        scope: &TenantScope,
+        intent: &ObservationExtractionIntent,
+    ) -> Result<(String, Option<String>), AppError> {
+        let (_, target, source) = self.manual_source(scope, intent).await?;
+        Ok((source, adhoc_question(&target).map(str::to_owned)))
+    }
+
+    async fn question(
+        &self,
+        scope: &TenantScope,
+        target_id: Uuid,
+    ) -> Result<Option<String>, AppError> {
+        Ok(adhoc_question(&self.jobs.get_target(scope, target_id).await?).map(str::to_owned))
+    }
+
+    async fn continue_response(
+        &self,
+        scope: &TenantScope,
+        intent: &ObservationExtractionIntent,
+    ) -> Result<Option<ObservationAnalysisResult>, AppError> {
+        if intent.request.manual_revision_id.is_some() {
+            return self
+                .interpret_manual_response(scope, intent)
+                .await
+                .map(Some);
+        }
+        Ok(self
+            .project_extraction_response(scope, intent)
+            .await?
+            .and_then(|revision| revision.result))
+    }
 }
 
 impl ObservationAnalysisService {
@@ -448,7 +510,7 @@ impl ObservationAnalysisService {
         }
     }
 
-    pub(crate) async fn manual_source(
+    async fn manual_source(
         &self,
         scope: &TenantScope,
         intent: &ObservationExtractionIntent,
@@ -699,12 +761,15 @@ impl ObservationAnalysisService {
             let grounded = self
                 .grounder
                 .ground(
-                    source,
-                    &request.source_sha256,
+                    ObservationInput {
+                        source_json: source,
+                        source_sha256: &request.source_sha256,
+                        question: adhoc_question(target),
+                        prompt_version: &request.prompt_version,
+                        parser_version: &request.parser_version,
+                    },
                     &response.model_text,
                     protocol.clone(),
-                    &request.prompt_version,
-                    &request.parser_version,
                 )
                 .await;
             phase.finish(grounded.is_ok());
@@ -978,6 +1043,7 @@ mod tests {
         let expected = json!({
             "source_json": source,
             "source_sha256": digest,
+            "question": "Synthetic question?",
             "prompt_version": PROMPT_VERSION,
             "parser_version": PARSER_VERSION,
         });
@@ -1011,7 +1077,13 @@ mod tests {
         )
         .unwrap();
         let prepared = grounder
-            .prepare(source, &digest, PROMPT_VERSION, PARSER_VERSION)
+            .prepare(ObservationInput {
+                source_json: source,
+                source_sha256: &digest,
+                question: Some("Synthetic question?"),
+                prompt_version: PROMPT_VERSION,
+                parser_version: PARSER_VERSION,
+            })
             .await
             .unwrap();
         assert_eq!(prepared.prompt, "synthetic prepared observation prompt\r\n");
@@ -1048,7 +1120,13 @@ mod tests {
             .unwrap();
             assert!(
                 grounder
-                    .prepare("{}", &"0".repeat(64), PROMPT_VERSION, PARSER_VERSION)
+                    .prepare(ObservationInput {
+                        source_json: "{}",
+                        source_sha256: &"0".repeat(64),
+                        question: None,
+                        prompt_version: PROMPT_VERSION,
+                        parser_version: PARSER_VERSION
+                    })
                     .await
                     .is_err()
             );
@@ -1088,24 +1166,16 @@ mod tests {
     impl SavedObservationGrounder for InvalidAuditGrounder {
         async fn prepare(
             &self,
-            source: &str,
-            digest: &str,
-            prompt_version: &str,
-            parser_version: &str,
+            input: ObservationInput<'_>,
         ) -> Result<PreparedObservationPrompt, AppError> {
-            Grounder { unavailable: false }
-                .prepare(source, digest, prompt_version, parser_version)
-                .await
+            Grounder { unavailable: false }.prepare(input).await
         }
 
         async fn ground(
             &self,
-            _: &str,
-            _: &str,
+            _: ObservationInput<'_>,
             candidate: &str,
             _: Value,
-            _: &str,
-            _: &str,
         ) -> Result<GroundingResult, AppError> {
             Ok(GroundingResult {
                 candidate_json: Some(candidate.into()),
@@ -1300,11 +1370,16 @@ mod tests {
     impl SavedObservationGrounder for Grounder {
         async fn prepare(
             &self,
-            source: &str,
-            digest: &str,
-            prompt_version: &str,
-            parser_version: &str,
+            input: ObservationInput<'_>,
         ) -> Result<PreparedObservationPrompt, AppError> {
+            let ObservationInput {
+                source_json: source,
+                source_sha256: digest,
+                question,
+                prompt_version,
+                parser_version,
+            } = input;
+            assert_eq!(question, Some("Synthetic question?"));
             assert_eq!(sha256_hex(source.as_bytes()), digest);
             assert_eq!(
                 (prompt_version, parser_version),
@@ -1320,18 +1395,23 @@ mod tests {
 
         async fn ground(
             &self,
-            source: &str,
-            digest: &str,
+            input: ObservationInput<'_>,
             candidate: &str,
             protocol: Value,
-            prompt_version: &str,
-            parser_version: &str,
         ) -> Result<GroundingResult, AppError> {
+            let ObservationInput {
+                source_json: source,
+                source_sha256: digest,
+                question,
+                prompt_version,
+                parser_version,
+            } = input;
+            assert_eq!(question, Some("Synthetic question?"));
             assert_eq!(sha256_hex(source.as_bytes()), digest);
             assert_eq!(protocol["model"], "measured-model");
             assert!(matches!(
                 (prompt_version, parser_version),
-                ("geo.observation.extract.v7", "geo.observation.extract.v9")
+                ("geo.observation.extract.v8", "geo.observation.extract.v10")
             ));
             if self.unavailable {
                 return Err(AppError::capability_missing("unavailable"));

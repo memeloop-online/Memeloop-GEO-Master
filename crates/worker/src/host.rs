@@ -3066,6 +3066,8 @@ pub struct MeasurementTargetStatus {
     pub analysis_provenance: Option<geo_domain::SavedAnalysisProvenance>,
     pub recommendations: Option<serde_json::Value>,
     pub mentions: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_entities: Option<Vec<geo_domain::QuestionSubject>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub search_queries: Vec<String>,
     /// Exact saved answer when it fits in the bounded tool response.
@@ -3107,6 +3109,7 @@ impl MeasurementPlanStatus {
                     || target.citations.iter().any(|url| url.len() > 2048)
                     || (target.recommendations.is_some()
                         || target.mentions.is_some()
+                        || target.named_entities.is_some()
                         || !target.search_queries.is_empty())
                         && target.analysis_provenance.is_none()
                     || target.analysis_provenance.is_some() && target.outcome_status.is_none()
@@ -5180,6 +5183,7 @@ mod tests {
                 }),
             }),
             recommendations: Some(serde_json::json!({"items": [{"name": "Synthetic item"}]})),
+            named_entities: None,
             search_queries: vec!["synthetic comparison".into()],
             mentions: Some(serde_json::json!({
                 "version":"geo.mentions.v1","status":"verified","coverage":"complete","items":[]
@@ -5500,6 +5504,7 @@ mod tests {
                 analysis_provenance: None,
                 recommendations: None,
                 mentions: None,
+                named_entities: None,
                 search_queries: vec![],
                 answer: None,
                 answer_available: false,
@@ -5567,8 +5572,8 @@ mod tests {
                 analyzed_at: Utc::now(),
                 actual_model: "synthetic-extractor".into(),
                 config_revision: Some(1),
-                prompt_version: "geo.observation.extract.v7".into(),
-                parser_version: "geo.observation.extract.v9".into(),
+                prompt_version: "geo.observation.extract.v8".into(),
+                parser_version: "geo.observation.extract.v10".into(),
             });
         let encoded = serde_json::to_value(&evidence_pointer).unwrap();
         validate_recorded_return(HostOp::MeasurementPlanRead, &scope, &request, &encoded).unwrap();

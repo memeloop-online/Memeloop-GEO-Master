@@ -6,6 +6,7 @@ const MAX_ANSWER_BYTES = 100_000;
 const MAX_AUDIT_BYTES = 512;
 const MAX_SEGMENTS = 32_768;
 const MAX_CITATIONS = 50;
+const entityKinds = ["product", "restaurant", "brand", "service", "other"];
 
 const object = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -139,9 +140,7 @@ function groundRecommendations(value, answer, citations) {
       !item.name.trim() ||
       item.name.length > 500 ||
       names.has(item.name) ||
-      !["product", "restaurant", "brand", "service", "other"].includes(
-        item.kind,
-      ) ||
+      !entityKinds.includes(item.kind) ||
       item.mention_order !== items.length + 1 ||
       !(
         item.rank === null ||
@@ -205,8 +204,26 @@ export function observationRejectionReason(document, extracted) {
  * optionally, read-only page text. This proves source paths and exact bytes,
  * not the model's semantic judgment that those fields mean official search.
  */
-export function validateAiObservation(document, extracted) {
-  return validateObservation(document, extracted, () => null);
+export function validateAiObservation(document, extracted, question) {
+  const result = validateObservation(document, extracted, () => null);
+  if (!result || typeof question !== "string" || !question.trim())
+    return result;
+  // A partial list could misclassify a named question as open for another target.
+  const subjects = extracted.named_entities;
+  if (
+    Array.isArray(subjects) &&
+    subjects.every(
+      (item) =>
+        object(item) &&
+        Object.keys(item).length === 2 &&
+        typeof item.name === "string" &&
+        item.name.trim() &&
+        question.includes(item.name) &&
+        entityKinds.includes(item.kind),
+    )
+  )
+    result.audit.named_entities = subjects;
+  return result;
 }
 
 function queryArray(document, path, updates) {
@@ -275,6 +292,7 @@ function validateObservation(document, extracted, reject) {
     "search_used",
     "search_evidence",
     "search_queries",
+    "named_entities",
     "answer_segments",
     "citations",
     "recommendations",

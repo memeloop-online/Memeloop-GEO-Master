@@ -148,7 +148,7 @@ before(async () => {
         "source_sha256",
       ]);
       if (request.url.endsWith("/extract")) {
-        assert.equal(body.prompt_version, "geo.observation.extract.v7");
+        assert.equal(body.prompt_version, "geo.observation.extract.v8");
       }
       assert.equal(
         body.source_capture_id,

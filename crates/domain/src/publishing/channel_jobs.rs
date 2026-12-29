@@ -3207,7 +3207,7 @@ mod tests {
                     "search_used":"yes","request_model":model,
                     "request_question_sha256":sha256_hex(question.as_bytes()),
                     "extraction_model":"synthetic-extractor",
-                    "extraction_prompt_version":"geo.observation.extract.v7",
+                    "extraction_prompt_version":"geo.observation.extract.v8",
                     "source_sha256":sha256_hex(br#"{"messages":[]}"#)
                 },
                 "nested_canary":"HELDOUT_NESTED_EVIDENCE_CANARY"
@@ -3242,7 +3242,7 @@ mod tests {
                             serde_json::json!({
                                 "kind":"observation_extraction","method":"llm_grounded",
                                 "model":"synthetic-extractor",
-                                "prompt_version":"geo.observation.extract.v7",
+                                "prompt_version":"geo.observation.extract.v8",
                                 "source_sha256":sha256_hex(br#"{"messages":[]}"#),
                                 "source_json":r#"{"messages":[]}"#,
                                 "surface":"model_api",
@@ -3293,14 +3293,14 @@ mod tests {
                 "request_model":proof["model"],
                 "request_question_sha256":proof["question_sha256"],
                 "extraction_model":"synthetic-extractor",
-                "extraction_prompt_version":"geo.observation.extract.v7",
+                "extraction_prompt_version":"geo.observation.extract.v8",
                 "source_sha256":digest
             });
             outcome.runner_evidence[1] = serde_json::json!({
                 "kind":"observation_extraction",
                 "method":"llm_grounded",
                 "model":"synthetic-extractor",
-                "prompt_version":"geo.observation.extract.v7",
+                "prompt_version":"geo.observation.extract.v8",
                 "source_sha256":digest,
                 "source_json":source,
                 "surface":"model_api",

@@ -170,6 +170,7 @@ fn fixture() -> (
             recommendations: Some(
                 serde_json::json!({"version":"geo.recommendations.v2","status":"verified","items":[{"name":"Synthetic product","brand_attribution":null,"rank":1}]}),
             ),
+            named_entities: Some(vec![]),
             search_queries: vec!["synthetic product details".into()],
             mentions: Some(serde_json::json!({
                 "version":"geo.mentions.v1","status":"verified","coverage":"partial","items":[]
@@ -243,6 +244,7 @@ fn delayed_generation_uses_cutoff_without_mutating_evidence_or_frozen_reports() 
         assert!(projection.samples[0].recommendations.is_none());
         assert!(projection.samples[0].mentions.is_none());
         assert!(projection.samples[0].search_queries.is_empty());
+        assert!(projection.samples[0].named_entities.is_none());
         assert_eq!(projection.samples[0].original_status, "unknown");
         assert_eq!(projection.coverage.planned, 1);
         assert_eq!(projection.coverage.grounded_saved_analysis, 0);
@@ -260,6 +262,7 @@ fn mentions_and_search_queries_are_hashed_independently_and_require_provenance()
     let grounded = preview(sample.clone());
     assert_eq!(grounded.samples[0].mentions, sample.mentions);
     assert_eq!(grounded.samples[0].search_queries, sample.search_queries);
+    assert_eq!(grounded.samples[0].named_entities, Some(vec![]));
     let mut no_queries = sample.clone();
     no_queries.search_queries.clear();
     assert_ne!(preview(no_queries).input_hash, grounded.input_hash);
@@ -279,6 +282,7 @@ fn mentions_and_search_queries_are_hashed_independently_and_require_provenance()
     assert!(live.samples[0].observation.is_some());
     assert!(live.samples[0].mentions.is_none());
     assert!(live.samples[0].search_queries.is_empty());
+    assert!(live.samples[0].named_entities.is_none());
 }
 
 #[test]

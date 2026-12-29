@@ -87,6 +87,9 @@ pub struct MeasurementPeriodSample {
     /// Grounded mention payload, including coverage, from that same revision.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mentions: Option<serde_json::Value>,
+    /// Subjects of an ad hoc question from this same saved analysis.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_entities: Option<Vec<crate::QuestionSubject>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub search_queries: Vec<String>,
 }
@@ -294,6 +297,7 @@ pub fn preview_measurement_period_at_cutoff(
         {
             sample.recommendations = None;
             sample.mentions = None;
+            sample.named_entities = None;
             sample.search_queries.clear();
         }
         coverage.planned += 1;
@@ -522,6 +526,7 @@ mod tests {
             },
             recommendations: None,
             mentions: None,
+            named_entities: None,
             search_queries: vec![],
             question_binding: None,
             scheduled_at: observed,

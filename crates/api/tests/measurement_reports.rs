@@ -964,7 +964,8 @@ async fn no_cycle_preview_save_and_correction_preserve_unknown_and_frozen_sample
                     "search_mode":"web_search","protocol_version":"v1","market":"generic","language":"en"
                 },"refs":[{"role":"answer_segment"},{"role":"completion"},{"role":"search_activity"}],
                 "recommendations":recommendations,"mentions":mentions,
-                "search_queries":["synthetic product details"]
+                "search_queries":["synthetic product details"],
+                "named_entities":[]
             }),
         }, prompt_tokens: 1, completion_tokens: 1,
     }, analyzed).await.unwrap();
@@ -991,6 +992,7 @@ async fn no_cycle_preview_save_and_correction_preserve_unknown_and_frozen_sample
     assert!(delayed.samples[0].recommendations.is_none());
     assert!(delayed.samples[0].mentions.is_none());
     assert!(delayed.samples[0].search_queries.is_empty());
+    assert!(delayed.samples[0].named_entities.is_none());
     // A newly persisted historical plan may enter a fresh preview, never
     // inflate the first saved report's frozen sample denominator.
     plan(&state, &scope, at + Duration::minutes(1), None).await;
@@ -1031,6 +1033,7 @@ async fn no_cycle_preview_save_and_correction_preserve_unknown_and_frozen_sample
         Some(&recommendations)
     );
     assert_eq!(correction.samples[0].mentions.as_ref(), Some(&mentions));
+    assert_eq!(correction.samples[0].named_entities, Some(vec![]));
     assert_eq!(
         correction.samples[0].search_queries,
         ["synthetic product details"]
@@ -1135,6 +1138,7 @@ async fn no_cycle_preview_save_and_correction_preserve_unknown_and_frozen_sample
     assert!(updated.samples[0].recommendations.is_none());
     assert!(updated.samples[0].mentions.is_none());
     assert!(updated.samples[0].search_queries.is_empty());
+    assert!(updated.samples[0].named_entities.is_none());
     assert_eq!(
         updated.samples[0].observation.as_ref().unwrap().raw_answer,
         "A newer saved answer."
