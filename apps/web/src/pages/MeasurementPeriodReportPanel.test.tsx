@@ -158,6 +158,7 @@ function LocationProbe() {
       data-testid="report-location"
       data-focus={location.state?.measurementFocus}
       data-action={location.state?.pageAction}
+      data-quote={location.state?.verifyMention?.description_quote}
     >
       {location.pathname}
       {location.search}
@@ -263,6 +264,54 @@ it("shows the rates for ad hoc questions directly from their selected answers", 
     "100% (2/2)",
   );
 });
+
+it.each(["preview", "saved", "changed"])(
+  "checks the selected answer against company knowledge from a %s report",
+  async (mode) => {
+    const { target, suggested } = scenario("product", false);
+    focus.targets = [target];
+    const [row, other] = simulate("product", false, suggested, "normal");
+    const selected = {
+      ...row,
+      target_id: selectedTargetId,
+      conditions: { ...row.conditions, question_set_version: "ad_hoc.v1" },
+    };
+    const samples = [selected, { ...other, target_id: otherTargetId }];
+    const { save, detail } = setup({ ...preview, samples }, [saved]);
+    detail.mockResolvedValue({ ...saved, samples });
+    save.mockResolvedValue({
+      ...saved,
+      samples:
+        mode === "changed"
+          ? [{ ...selected, attempt_id: "replacement" }, samples[1]]
+          : samples,
+    });
+    if (mode === "saved") {
+      await openReportDetails();
+      await userEvent.selectOptions(
+        screen.getByRole("combobox", { name: "报告时间" }),
+        saved.report_id,
+      );
+      await waitFor(() => expect(detail).toHaveBeenCalled());
+    }
+    const button = await screen.findByRole("button", { name: "核实这条描述" });
+    const quote = button
+      .closest("article")!
+      .querySelector("blockquote")!.textContent!;
+    await userEvent.click(button);
+    const location = screen.getByTestId("report-location");
+    if (mode === "changed") {
+      expect(await screen.findByText(/报告中的描述已更新/)).toBeVisible();
+      expect(location).not.toHaveAttribute("data-quote");
+      return;
+    }
+    await waitFor(() => expect(location).toHaveAttribute("data-quote", quote));
+    expect(location.textContent).toBe(
+      `/app/tenant/project/chat?measurementReport=${saved.report_id}&measurementQuestionTarget=${selectedTargetId}`,
+    );
+    expect(save).toHaveBeenCalledTimes(mode === "saved" ? 0 : 1);
+  },
+);
 
 it.each([false, true])(
   "keeps the selected page across a report save with reordered citations: %s",

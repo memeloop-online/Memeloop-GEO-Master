@@ -103,6 +103,28 @@ it.each(["zh-CN", "en"])(
   },
 );
 
+it.each(["zh-CN", "en"])(
+  "quotes the selected claim in an editable company knowledge check in %s",
+  async (language) => {
+    await i18n.changeLanguage(language);
+    composer.getState.mockReturnValue({ text: "" });
+    const description_quote = 'Item A: "lightweight" & portable.';
+    render(
+      <MeasurementReportDraftBridge
+        report={measurementReportReference(question)!}
+        verifyMention={{ name: "Item A", kind: "product", description_quote }}
+      />,
+    );
+    const draft = composer.setText.mock.calls[0][0];
+    expect(draft).toContain(
+      language === "en" ? "company documents" : "企业资料",
+    );
+    expect(draft).toContain(language === "en" ? "Product" : "产品");
+    expect(draft).toContain(JSON.stringify(description_quote));
+    expect(composer.send).not.toHaveBeenCalled();
+  },
+);
+
 it.each(["User's own draft", " "])(
   "preserves a native draft through rerenders: %j",
   async (text) => {

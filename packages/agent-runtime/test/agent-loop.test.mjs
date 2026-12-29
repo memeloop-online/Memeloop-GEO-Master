@@ -1902,6 +1902,7 @@ test("measurement_report follow-ups keep recommendation selectors out of report_
       }
       const rules = messages[0].content;
       assert.match(rules, /measurement_report.*report_get/u);
+      assert.match(rules, /ordinary report analysis use only report_get/u);
       assert.match(rules, /target_id equal to question_target_id.*attempt_id/u);
       assert.match(rules, /null means absent, not a wildcard/u);
       assert.match(rules, /kind and mention_order, not rank/u);
@@ -1932,6 +1933,124 @@ test("measurement_report follow-ups keep recommendation selectors out of report_
     const { main } = await import(`${bundlePath.href}?selection=${Date.now()}`);
     await main({ ...historyTurn, prompt });
     assert.deepEqual(calls, [read]);
+  } finally {
+    delete globalThis.__GEO_AGENT_TEST_HOST__;
+  }
+});
+
+test("report fact-checks distinguish namesakes by localized kind in the selected answer before reading a public source version", async () => {
+  const anchor = {
+    report_id: "00000000-0000-4000-8000-000000000041",
+    question_target_id: "00000000-0000-4000-8000-000000000042",
+  };
+  const sample = (target_id, description_quote) => ({
+    target_id,
+    conditions: { question: "Which model has a long warranty?" },
+    observation: { raw_answer: description_quote },
+    mentions: {
+      version: "geo.mentions.v1",
+      status: "verified",
+      coverage: "complete",
+      items: ["brand", "product"].map((kind) => ({
+        name: "Sample One",
+        kind,
+        description_quote,
+        stance: "neutral",
+        citation_urls: [],
+      })),
+    },
+  });
+  const quote = "Sample One has a one-year warranty.";
+  const samples = [
+    sample(
+      "00000000-0000-4000-8000-000000000043",
+      "Sample One has no warranty.",
+    ),
+    sample(anchor.question_target_id, quote),
+  ];
+  const prompt = `请用企业资料核实 AI 对产品「Sample One」的这条描述：${JSON.stringify(quote)}。列出依据、需要补充的资料和建议改写。\n\n[Application measurement resources]\nmeasurement_report: ${JSON.stringify(anchor)}`;
+  const steps = [
+    ["report_get", { kind: "measurement_period", ...anchor }],
+    ["channel_discover", { kind: "public_sources" }],
+    ["knowledge_text_read", manualReference],
+  ];
+  const calls = [];
+  globalThis.__GEO_AGENT_TEST_HOST__ = {
+    async emit() {},
+    async reportGet(request) {
+      calls.push(["report_get", request]);
+      return { kind: request.kind, report_id: request.report_id, samples };
+    },
+    async channelDiscover(request) {
+      calls.push(["channel_discover", request]);
+      return {
+        kind: "public_sources",
+        items: [{ kind: "public_source", name: "Manual", ...manualReference }],
+      };
+    },
+    async knowledgeTextRead(request) {
+      calls.push(["knowledge_text_read", request]);
+      return {
+        content: { text_basis: "exact", text: "Sample One: two years." },
+      };
+    },
+    async modelComplete({ messages }) {
+      const rules = messages[0].content;
+      if (!calls.length) {
+        assert.equal(messages.at(-1).content, prompt);
+        assert.match(
+          rules,
+          /selectors, not evidence.*exactly one sample with target_id equal to question_target_id/u,
+        );
+        assert.match(
+          rules,
+          /localized category label to kind.*产品\/Product=product.*品牌\/Brand=brand.*其他对象\/Other item=other/u,
+        );
+        assert.match(
+          rules,
+          /mentions\.status verified.*exactly one mentions\.items.*name, kind and description_quote together.*name and quoted text verbatim.*verbatim in observation\.raw_answer/u,
+        );
+        assert.match(rules, /stop and ask.*never substitute another answer/u);
+        assert.match(
+          rules,
+          /Only after that match.*channel_discover \(kind public_sources\).*knowledge_text_read.*source_id and source_version_id/u,
+        );
+        assert.match(
+          rules,
+          /only for a supported discrepancy.*Never write, publish or remeasure/u,
+        );
+      } else if (calls.length === 1) {
+        assert.deepEqual(JSON.parse(messages.at(-1).content).samples, samples);
+      } else if (calls.length === 2) {
+        const [source] = JSON.parse(messages.at(-1).content).items;
+        assert.equal(source.source_id, manualReference.source_id);
+        assert.equal(
+          source.source_version_id,
+          manualReference.source_version_id,
+        );
+      }
+      const step = steps[calls.length];
+      if (!step) {
+        assert.match(messages.at(-1).content, /Sample One: two years/u);
+        return finalModelAnswer("Draft: Sample One has a two-year warranty.");
+      }
+      return {
+        ...finalModelAnswer(""),
+        finish_reason: "tool_calls",
+        tool_calls: [
+          {
+            id: `check-${calls.length}`,
+            type: "function",
+            function: { name: step[0], arguments: JSON.stringify(step[1]) },
+          },
+        ],
+      };
+    },
+  };
+  try {
+    const { main } = await import(`${bundlePath.href}?factCheck=${Date.now()}`);
+    await main({ ...historyTurn, prompt });
+    assert.deepEqual(calls, steps);
   } finally {
     delete globalThis.__GEO_AGENT_TEST_HOST__;
   }

@@ -36,6 +36,7 @@ import {
   type RecommendationItem,
 } from "../api/recommendations";
 import type { MeasurementReportReference } from "../api/agent";
+import { decodeVerifiedMentions, type MentionItem } from "../api/mentions";
 import "./MeasurementPeriodReportPanel.css";
 import { useProjectQuery, type MeasurementTarget } from "../api/projects";
 import { measurementFocusTargets } from "../api/measurementFocus";
@@ -64,15 +65,20 @@ interface AnalysisScope {
   recommendation?: MeasurementReportReference["recommendation"] & {
     name: string;
   };
+  verify?: {
+    attempt_id: string | null;
+    revision_id?: string;
+    mention: Pick<MentionItem, "name" | "kind" | "description_quote">;
+  };
   page?: string;
   pageAction?: PageAction;
 }
 
-function resolveRecommendation(
+function resolveSelection(
   report: MeasurementPeriodProjection,
   scope: AnalysisScope,
 ) {
-  const selection = scope.recommendation;
+  const selection = scope.recommendation ?? scope.verify;
   if (!selection) return true;
   const samples = report.samples.filter(
     (sample) =>
@@ -81,6 +87,21 @@ function resolveRecommendation(
       sample.conditions.question === scope.question,
   );
   if (samples.length !== 1) return false;
+  if ("mention" in selection) {
+    const [sample] = samples;
+    const { name, kind, description_quote } = selection.mention;
+    return (
+      canDiscussSample(sample) &&
+      sample.observation?.provenance?.revision_id === selection.revision_id &&
+      sample.observation?.raw_answer.includes(description_quote) &&
+      decodeVerifiedMentions(sample.mentions)?.items.filter(
+        (item) =>
+          item.name === name &&
+          item.kind === kind &&
+          item.description_quote === description_quote,
+      ).length === 1
+    );
+  }
   const items = decodeVerifiedRecommendations(samples[0].recommendations);
   const matches = items?.filter(
     (item) =>
@@ -151,7 +172,11 @@ export function MeasurementPeriodReportPanel({
   };
   const [saving, setSaving] = useState(false);
   const [saveState, setSaveState] = useState<
-    "saved" | "saveFailed" | "analysisScopeError" | "recommendationScopeError"
+    | "saved"
+    | "saveFailed"
+    | "analysisScopeError"
+    | "recommendationScopeError"
+    | "claimChanged"
   >();
   const [window, setWindow] = useState<MeasurementReportWindow>();
   const [start, setStart] = useState("");
@@ -331,6 +356,18 @@ export function MeasurementPeriodReportPanel({
           : {}),
       },
     )}`;
+  function openAnalysis(reportId: string, scope?: AnalysisScope) {
+    navigate(
+      reportChatHref(reportId, scope?.questionTargetId, scope?.recommendation),
+      {
+        state: {
+          measurementFocus: selectedTarget?.name,
+          pageAction: scope?.pageAction,
+          verifyMention: scope?.verify?.mention,
+        },
+      },
+    );
+  }
   async function save(analyze = false, selectedScope?: AnalysisScope) {
     if (!preview.data || !matchesScope(preview.data) || saving || !canWrite)
       return;
@@ -350,7 +387,8 @@ export function MeasurementPeriodReportPanel({
       if (selectedScope) saveIntent.current.analysisScope = selectedScope;
       else if (
         !saveIntent.current.analysisScope ||
-        saveIntent.current.analysisScope.recommendation
+        saveIntent.current.analysisScope.recommendation ||
+        saveIntent.current.analysisScope.verify
       )
         saveIntent.current.analysisScope = {
           questionTargetId,
@@ -368,13 +406,11 @@ export function MeasurementPeriodReportPanel({
         intent.projection,
       );
       if (!matchesScope(saved)) throw new Error("Report scope mismatch");
-      if (
-        analyze &&
-        analysisScope &&
-        !resolveRecommendation(saved, analysisScope)
-      ) {
+      if (analyze && analysisScope && !resolveSelection(saved, analysisScope)) {
         saveIntent.current = undefined;
-        setSaveState("recommendationScopeError");
+        setSaveState(
+          analysisScope.verify ? "claimChanged" : "recommendationScopeError",
+        );
         return;
       }
       if (
@@ -392,20 +428,7 @@ export function MeasurementPeriodReportPanel({
       }
       saveIntent.current = undefined;
       setSaveState("saved");
-      if (analyze)
-        navigate(
-          reportChatHref(
-            saved.report_id,
-            analysisScope?.questionTargetId,
-            analysisScope?.recommendation,
-          ),
-          {
-            state: {
-              measurementFocus: selectedTarget?.name,
-              pageAction: analysisScope?.pageAction,
-            },
-          },
-        );
+      if (analyze) openAnalysis(saved.report_id, analysisScope);
       else {
         setSelected(saved.report_id);
         await history.refetch();
@@ -469,7 +492,7 @@ export function MeasurementPeriodReportPanel({
 
   function analyzeRecommendation(
     sample: MeasurementPeriodSample,
-    item: RecommendationItem,
+    item: RecommendationItem | MentionItem,
     page?: string,
     pageAction?: PageAction,
   ) {
@@ -479,26 +502,33 @@ export function MeasurementPeriodReportPanel({
       question: sample.conditions.question,
       page,
       pageAction,
-      recommendation: {
-        attempt_id: sample.attempt_id ?? null,
-        name: item.name,
-        kind: item.kind,
-        mention_order: item.mention_order,
-      },
+      ...("description_quote" in item
+        ? {
+            verify: {
+              attempt_id: sample.attempt_id ?? null,
+              revision_id: sample.observation?.provenance?.revision_id,
+              mention: {
+                name: item.name,
+                kind: item.kind,
+                description_quote: item.description_quote,
+              },
+            },
+          }
+        : {
+            recommendation: {
+              attempt_id: sample.attempt_id ?? null,
+              name: item.name,
+              kind: item.kind,
+              mention_order: item.mention_order,
+            },
+          }),
     };
-    if (!resolveRecommendation(scopedReport, scope)) {
-      setSaveState("recommendationScopeError");
+    if (!resolveSelection(scopedReport, scope)) {
+      setSaveState(scope.verify ? "claimChanged" : "recommendationScopeError");
       return;
     }
     if (scopedReport.kind === "measurement_period")
-      navigate(
-        reportChatHref(
-          scopedReport.report_id,
-          sample.target_id,
-          scope.recommendation,
-        ),
-        { state: { measurementFocus: selectedTarget?.name, pageAction } },
-      );
+      openAnalysis(scopedReport.report_id, scope);
     else void save(true, scope);
   }
   const hasResults = Boolean(
@@ -855,6 +885,9 @@ export function MeasurementPeriodReportPanel({
                 )}
                 <MeasurementImpact
                   samples={visibleSamples}
+                  onVerify={
+                    canWrite && !saving ? analyzeRecommendation : undefined
+                  }
                   target={selectedTarget}
                   tracked={focusTargets}
                   baseline={scopedBaseline?.samples.filter(
