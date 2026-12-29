@@ -84,6 +84,10 @@ impl<T: Transport + 'static> ProjectConfiguredModelBridge<T> {
         self.workbench_timeout
     }
 
+    pub(crate) fn observation_timeout(&self) -> Duration {
+        self.observation_timeout
+    }
+
     pub async fn complete_for_usage(
         &self,
         scope: &TenantScope,

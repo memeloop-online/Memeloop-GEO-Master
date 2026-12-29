@@ -1,11 +1,13 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use geo_domain::{
-    AppError, ErrorCode, MeasurementCorrection, MeasurementPeriodReport,
-    MeasurementPeriodReportSummary, MeasurementReportQuestionSet, ProjectId, ReportRepository,
-    ReportSnapshot, TenantScope, validate_correction, validate_measurement_period_correction,
+    AppError, AssessOnce, AssessmentKey, CorrectionAssessment, ErrorCode, MeasurementCorrection,
+    MeasurementPeriodReport, MeasurementPeriodReportSummary, MeasurementReportQuestionSet,
+    ProjectId, ReportRepository, ReportSnapshot, TenantScope, validate_correction,
+    validate_measurement_period_correction,
 };
 use sqlx::{PgPool, types::Json};
+use std::time::Duration;
 use uuid::Uuid;
 
 #[derive(Clone)]
@@ -221,6 +223,111 @@ impl ReportRepository for PgReportRepository {
         .map_err(database_error)?;
         tx.commit().await.map_err(database_error)?;
         Ok(rows.into_iter().map(|Json(task)| task).collect())
+    }
+
+    async fn assess_correction(
+        &self,
+        scope: &TenantScope,
+        key: AssessmentKey,
+        timeout: Duration,
+        assess: AssessOnce<'_>,
+    ) -> Result<CorrectionAssessment, AppError> {
+        let project = scope
+            .project_id
+            .ok_or_else(|| AppError::forbidden("project scope required"))?;
+        let attempt = Uuid::new_v4();
+        let mut delay = Duration::from_millis(100);
+        // Release the connection before either awaiting the model or another caller.
+        loop {
+            let mut tx = self.pool.begin().await.map_err(database_error)?;
+            crate::set_local_scope(&mut tx, scope)
+                .await
+                .map_err(database_error)?;
+            let won = sqlx::query(
+                "INSERT INTO correction_assessments AS a
+                    (operator_id,tenant_id,project_id,retest_report_id,correction_id,retest_target_id,attempt,lease_until)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,now() + $8 * interval '1 second')
+                 ON CONFLICT (operator_id,tenant_id,project_id,retest_report_id,correction_id,retest_target_id)
+                 DO UPDATE SET attempt = EXCLUDED.attempt, lease_until = EXCLUDED.lease_until
+                 WHERE a.snapshot IS NULL AND a.lease_until <= now()",
+            ).bind(scope.operator_id.as_uuid()).bind(scope.tenant_id.as_uuid()).bind(project.as_uuid())
+                .bind(key.retest_report_id).bind(&key.correction_id).bind(key.retest_target_id)
+                .bind(attempt).bind(timeout.as_secs_f64())
+                .execute(&mut *tx).await.map_err(database_error)?.rows_affected() == 1;
+            if won {
+                tx.commit().await.map_err(database_error)?;
+                break;
+            }
+            let saved: Option<Json<CorrectionAssessment>> = sqlx::query_scalar(
+                "SELECT snapshot FROM correction_assessments WHERE operator_id=$1 AND tenant_id=$2
+                 AND project_id=$3 AND retest_report_id=$4 AND correction_id=$5 AND retest_target_id=$6
+                 AND snapshot IS NOT NULL",
+            ).bind(scope.operator_id.as_uuid()).bind(scope.tenant_id.as_uuid()).bind(project.as_uuid())
+                .bind(key.retest_report_id).bind(&key.correction_id).bind(key.retest_target_id)
+                .fetch_optional(&mut *tx).await.map_err(database_error)?;
+            tx.commit().await.map_err(database_error)?;
+            if let Some(Json(saved)) = saved {
+                return Ok(saved);
+            }
+            tokio::time::sleep(delay).await;
+            delay = (delay * 2).min(Duration::from_secs(2));
+        }
+        let result = assess.await.map(|finding| CorrectionAssessment {
+            key,
+            finding,
+            assessed_at: Utc::now(),
+        });
+        let mut tx = self.pool.begin().await.map_err(database_error)?;
+        crate::set_local_scope(&mut tx, scope)
+            .await
+            .map_err(database_error)?;
+        sqlx::query(
+            "UPDATE correction_assessments SET snapshot=$5, attempt=NULL, lease_until=now()
+             WHERE operator_id=$1 AND tenant_id=$2 AND project_id=$3 AND attempt=$4 RETURNING 1",
+        )
+        .bind(scope.operator_id.as_uuid())
+        .bind(scope.tenant_id.as_uuid())
+        .bind(project.as_uuid())
+        .bind(attempt)
+        .bind(result.as_ref().ok().map(Json))
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(database_error)?;
+        tx.commit().await.map_err(database_error)?;
+        result
+    }
+
+    async fn list_correction_assessments(
+        &self,
+        scope: &TenantScope,
+        report_id: Uuid,
+        retest_report_id: Uuid,
+    ) -> Result<Vec<CorrectionAssessment>, AppError> {
+        let project = scope
+            .project_id
+            .ok_or_else(|| AppError::forbidden("project scope required"))?;
+        let mut tx = self.pool.begin().await.map_err(database_error)?;
+        crate::set_local_scope(&mut tx, scope)
+            .await
+            .map_err(database_error)?;
+        let rows: Vec<Json<CorrectionAssessment>> = sqlx::query_scalar(
+            "SELECT a.snapshot FROM correction_assessments a
+             JOIN measurement_corrections c
+               ON (a.operator_id, a.tenant_id, a.project_id, a.correction_id)
+                = (c.operator_id, c.tenant_id, c.project_id, c.id)
+             WHERE a.operator_id=$1 AND a.tenant_id=$2 AND a.project_id=$3
+               AND c.report_id=$4 AND a.retest_report_id=$5 AND a.snapshot IS NOT NULL",
+        )
+        .bind(scope.operator_id.as_uuid())
+        .bind(scope.tenant_id.as_uuid())
+        .bind(project.as_uuid())
+        .bind(report_id)
+        .bind(retest_report_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(database_error)?;
+        tx.commit().await.map_err(database_error)?;
+        Ok(rows.into_iter().map(|Json(row)| row).collect())
     }
 
     async fn list_measurement_period_summaries(

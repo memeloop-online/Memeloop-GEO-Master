@@ -44,7 +44,12 @@ import { useProjectQuery, type MeasurementTarget } from "../api/projects";
 import { measurementFocusTargets } from "../api/measurementFocus";
 import { MeasurementFocusPanel } from "../components/MeasurementFocusPanel";
 import { RecommendationFocusComparison } from "../components/RecommendationFocusComparison";
-import { useLinkClickHandler, useNavigate } from "react-router-dom";
+import {
+  useLinkClickHandler,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import { captureMeasurementReportExport } from "./measurementReportExport";
 import { downloadMeasurementReportCsv } from "./measurementReportsCsv";
 import "../i18n/measurementReportExport";
@@ -150,16 +155,37 @@ export function MeasurementPeriodReportPanel({
   const { t, i18n } = useTranslation("measurementReports");
   const { t: impactT } = useTranslation("measurementImpact");
   const { t: measurementT } = useTranslation("measurement");
-  const [baselineId, setBaselineId] = useState("");
+  const { state } = useLocation();
+  const [search, setSearch] = useSearchParams();
+  const [previewBaseline, setPreviewBaseline] = useState("");
+  const baselineId = selectedReportId
+    ? (search.get("baseline") ?? "")
+    : previewBaseline;
   const { t: exportText } = useTranslation("measurementReportExport");
   const { t: pdfText } = useTranslation("measurementReportPdf");
-  const [selectedTargetKey, setSelectedTargetKey] = useState<string>();
+  const [localTargetKey, setLocalTargetKey] = useState<string>();
   const targetKey = (target: MeasurementTarget) =>
     JSON.stringify([target.kind, target.name.trim()]);
+  const selectedTargetKey =
+    selectedReportId && state?.reportFocus?.reportId === selectedReportId
+      ? state.reportFocus.key
+      : localTargetKey;
   const selectedTarget =
     focusTargets.find((target) => targetKey(target) === selectedTargetKey) ??
     focusTargets[0] ??
     null;
+  const setComparison = (id: string, target: MeasurementTarget) => {
+    const key = targetKey(target);
+    setLocalTargetKey(key);
+    if (!selectedReportId) return setPreviewBaseline(id);
+    const next = new URLSearchParams(search);
+    if (id) next.set("baseline", id);
+    else next.delete("baseline");
+    setSearch(next, {
+      replace: true,
+      state: { ...state, reportFocus: { reportId: selectedReportId, key } },
+    });
+  };
   const [exportFailed, setExportFailed] = useState(false);
   const [pdfExporting, setPdfExporting] = useState(false);
   const [pdfFailed, setPdfFailed] = useState(false);
@@ -169,6 +195,7 @@ export function MeasurementPeriodReportPanel({
   const selected = onSelectReport ? selectedReportId : localSelected;
   const setSelected = (reportId: string | undefined) => {
     setQuestionFilter("");
+    setPreviewBaseline("");
     if (onSelectReport) onSelectReport(reportId);
     else setLocalSelected(reportId);
   };
@@ -862,7 +889,9 @@ export function MeasurementPeriodReportPanel({
                       aria-label={impactT("compare")}
                       className="measurement-report-select"
                       value={baseline.isEnabled ? baselineId : ""}
-                      onChange={(event) => setBaselineId(event.target.value)}
+                      onChange={(event) =>
+                        setComparison(event.target.value, selectedTarget)
+                      }
                     >
                       <option value="">{impactT("choose")}</option>
                       {earlier.map((item) => (
@@ -972,9 +1001,7 @@ export function MeasurementPeriodReportPanel({
               samples={platformRecommendations}
               focusTargets={focusTargets}
               selectedTarget={selectedTarget}
-              onSelectTarget={(target) =>
-                setSelectedTargetKey(targetKey(target))
-              }
+              onSelectTarget={(target) => setComparison(baselineId, target)}
               planWindow={{
                 start: report.report_window_start_at,
                 end: report.report_window_end_at,

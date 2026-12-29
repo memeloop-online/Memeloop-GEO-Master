@@ -1,10 +1,10 @@
 use chrono::{DateTime, Duration, Utc};
 use geo_domain::{
-    EffectiveObservation, ErrorCode, ImportItem, KnowledgePurpose, KnowledgeRepository,
-    MeasurementCorrection, MeasurementPeriodSample, MeasurementPeriodWindow,
-    ObservationAnalysisSource, ReportRepository, SavedAnalysisProvenance, SourceKind, TenantScope,
-    freeze_measurement_period, preview_measurement_period, preview_measurement_period_at_cutoff,
-    sha256_hex,
+    AssessmentKey, CorrectionFinding, CorrectionVerdict, EffectiveObservation, ErrorCode,
+    ImportItem, KnowledgePurpose, KnowledgeRepository, MeasurementCorrection,
+    MeasurementPeriodSample, MeasurementPeriodWindow, ObservationAnalysisSource, ReportRepository,
+    SavedAnalysisProvenance, SourceKind, TenantScope, freeze_measurement_period,
+    preview_measurement_period, preview_measurement_period_at_cutoff, sha256_hex,
 };
 use geo_persistence::{Database, DatabaseConfig, PgKnowledgeRepository, PgReportRepository};
 use uuid::Uuid;
@@ -148,6 +148,101 @@ async fn correction_task(database: &Database, scope: &TenantScope) -> Measuremen
         source_name: "Price list".into(),
         source_quote: source_quote.into(),
         suggestion: "Correct the price to 10.".into(),
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires a disposable PostgreSQL database in GEO_TEST_DATABASE_URL"]
+async fn retest_assessment_is_bound_to_one_pair_and_survives_reconnect() {
+    let (config, database, scope, other) = report_fixture().await;
+    let repo = PgReportRepository::from_database(&database);
+    let note = correction_task(&database, &scope).await;
+    repo.save_measurement_correction(&scope, note.clone())
+        .await
+        .unwrap();
+    let at = note.created_at + Duration::days(8);
+    let (window, mut sample) = sample_period(at);
+    sample.conditions.question_set_version = geo_domain::AD_HOC_QUESTION_VERSION.into();
+    sample.observation = Some(saved_observation(&sample, &note.source_quote, at));
+    let target_id = sample.target_id;
+    let preview = preview_measurement_period(&scope, &window, None, vec![sample], at).unwrap();
+    let retest = repo
+        .create_measurement_period(
+            &scope,
+            freeze_measurement_period(&scope, preview, 1, None).unwrap(),
+        )
+        .await
+        .unwrap();
+    let key = AssessmentKey {
+        correction_id: note.id,
+        retest_report_id: retest.report_id,
+        retest_target_id: target_id,
+    };
+    let lease = std::time::Duration::from_secs(30);
+    let fail = || {
+        Box::pin(async {
+            Err(geo_domain::AppError::capability_missing(
+                "model unavailable",
+            ))
+        })
+    };
+    assert!(
+        repo.assess_correction(&scope, key.clone(), lease, fail())
+            .await
+            .is_err()
+    );
+    assert!(
+        repo.list_correction_assessments(&scope, note.report_id, retest.report_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let calls = std::sync::atomic::AtomicUsize::new(0);
+    let infer = || {
+        Box::pin(async {
+            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            tokio::task::yield_now().await;
+            Ok(CorrectionFinding {
+                verdict: CorrectionVerdict::Corrected,
+                evidence_quote: Some(note.source_quote.clone()),
+                reason: "The listed price matches.".into(),
+            })
+        })
+    };
+    let (a, b) = tokio::try_join!(
+        repo.assess_correction(&scope, key.clone(), lease, infer()),
+        repo.assess_correction(&scope, key.clone(), lease, infer()),
+    )
+    .unwrap();
+    assert_eq!(a, b);
+    assert_eq!(a.key, key);
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(
+        repo.assess_correction(&other, key, lease, infer())
+            .await
+            .is_err()
+    );
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    database.pool().close().await;
+    let reopened = Database::connect(&config).await.unwrap();
+    let repo = PgReportRepository::from_database(&reopened);
+    assert_eq!(
+        repo.list_correction_assessments(&scope, note.report_id, retest.report_id)
+            .await
+            .unwrap(),
+        [a]
+    );
+    for (project, before, after) in [
+        (&other, note.report_id, retest.report_id),
+        (&scope, Uuid::new_v4(), retest.report_id),
+        (&scope, note.report_id, Uuid::new_v4()),
+    ] {
+        assert!(
+            repo.list_correction_assessments(project, before, after)
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 }
 
