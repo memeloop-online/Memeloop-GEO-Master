@@ -1311,7 +1311,9 @@ describe("cycle-free measurement report", () => {
         }),
       ).toBeNull();
       expect(
-        screen.queryByText(/优化建议仅使用|Advice uses only questions/),
+        screen.queryByText(
+          /选择临时问题或优化题|Choose an ad hoc or optimization question/,
+        ),
       ).toBeNull();
       if (!en) {
         expect(
@@ -1329,11 +1331,30 @@ describe("cycle-free measurement report", () => {
     },
   );
   it.each(["zh-CN", "en"])(
-    "keeps raw evidence available and explains a scope with no optimization samples in %s",
+    "keeps ad hoc evidence available and explains the evaluation scope in %s",
     async (language) => {
       await i18n.changeLanguage(language);
       const { save, detail } = setup(scopedPreview, [saved]);
-      detail.mockResolvedValue({ ...saved, samples: scopedPreview.samples });
+      const [evaluation, temporary] = scopedPreview.samples;
+      detail.mockResolvedValue({
+        ...saved,
+        samples: [
+          {
+            ...evaluation,
+            question_binding: {
+              purpose: "frozen_evaluation",
+              split_policy_version: "v1",
+              reference: {
+                question_set_id: "set",
+                question_set_version_id: "version",
+                question_id: "question",
+                question_revision_id: "revision",
+              },
+            },
+          },
+          temporary,
+        ],
+      });
       await openReportDetails(language);
       await userEvent.selectOptions(
         screen.getByRole("combobox", {
@@ -1351,8 +1372,8 @@ describe("cycle-free measurement report", () => {
       expect(
         screen.getByText(
           language === "en"
-            ? /Advice uses only questions marked for optimization/
-            : /优化建议仅使用问题集中的优化题/,
+            ? /Choose an ad hoc or optimization question/
+            : /选择临时问题或优化题/,
         ),
       ).toBeVisible();
       expect(
@@ -1372,6 +1393,12 @@ describe("cycle-free measurement report", () => {
         ),
       );
       expect(screen.getByText("Saved response answer")).toBeVisible();
+      await userEvent.selectOptions(filter, temporary.conditions.question);
+      expect(
+        screen.queryByText(
+          /选择临时问题或优化题|Choose an ad hoc or optimization question/,
+        ),
+      ).toBeNull();
       expect(save).not.toHaveBeenCalled();
     },
   );

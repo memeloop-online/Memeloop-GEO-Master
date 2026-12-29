@@ -85,7 +85,8 @@ vi.mock("../api/questions", () => ({
   listAllQuestionSetVersions: vi.fn(),
   getQuestionSetVersion: vi.fn(),
 }));
-vi.mock("../api/measurementReports", () => ({
+vi.mock("../api/measurementReports", async (original) => ({
+  ...(await original<typeof import("../api/measurementReports")>()),
   getMeasurementReport: vi.fn(),
   getMeasurementReportPreview: vi.fn(),
   listMeasurementReports: vi.fn(),

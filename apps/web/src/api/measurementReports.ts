@@ -70,6 +70,12 @@ export interface MeasurementPeriodSample {
   observation: ReportSupplementaryMeasurement["observation"] | null;
 }
 
+export function canDiscussSample(sample: MeasurementPeriodSample) {
+  return sample.question_binding
+    ? sample.question_binding.purpose === "optimization"
+    : sample.conditions.question_set_version === "ad_hoc.v1";
+}
+
 export interface MeasurementPeriodProjection {
   project_id: string;
   question_set?: MeasurementReportQuestionSet | null;
