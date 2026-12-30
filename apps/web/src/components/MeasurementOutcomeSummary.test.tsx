@@ -327,8 +327,14 @@ describe("same-measurement outcome summary", () => {
         }),
       );
       const ask = vi.fn();
+      const previous = "https://example.test/previous?size=large";
+      const current = item.citation_urls[0];
+      const shared = "https://example.test/shared";
       const { getTarget, list, plan } = setup({
         targets: [target, second],
+        revisions: [
+          analysis([item], [previous, shared, previous, "/relative"]),
+        ],
         inChat: bound,
         onSelectSource: ask,
       });
@@ -359,7 +365,7 @@ describe("same-measurement outcome summary", () => {
       });
       const revision = analysis(
         [{ ...item, name: "Retest pick" }],
-        item.citation_urls,
+        [current, shared, current, "javascript:alert(1)"],
         "new-revision",
       );
       revision.request.target_id = next.target_id;
@@ -384,6 +390,23 @@ describe("same-measurement outcome summary", () => {
       expect(
         await screen.findByRole("article", { name: "Retest pick" }),
       ).toBeVisible();
+      const result = within(
+        row.getByRole("region", { name: bound ? "Retest result" : "复测结果" }),
+      );
+      const changes = within(
+        result.getByRole("region", {
+          name: bound ? "Citation changes" : "引用页变化",
+        }),
+      );
+      expect(
+        changes.getByText(bound ? /New this time/ : /本次新增/),
+      ).toBeVisible();
+      expect(
+        changes.getByText(bound ? /Only last time/ : /仅上次引用/),
+      ).toBeVisible();
+      expect(
+        changes.getAllByRole("link").map((a) => a.getAttribute("href")),
+      ).toEqual([current, previous]);
       fireEvent.click(
         screen.getByRole("button", {
           name: i18n.t("measurementPlanChat:askAbout", {
@@ -518,6 +541,9 @@ describe("same-measurement outcome summary", () => {
       fireEvent.click(button);
       const result = await screen.findByRole("region", { name: "复测结果" });
       await waitFor(() => expect(result).toHaveTextContent(expected));
+      expect(
+        within(result).queryByRole("region", { name: "引用页变化" }),
+      ).toBeNull();
       expect(
         screen.getAllByRole("heading", {
           name: "Which purifier is suitable for a small room?",

@@ -40,6 +40,7 @@ import {
 import { MeasurementQuestionSource } from "./MeasurementQuestionSource";
 import { ObservationAnswer } from "./ObservationAnswer";
 import { RetestQuestion } from "./RetestQuestion";
+import { RetestCitations, type RetestBaseline } from "./RetestCitations";
 import { recommendationFrequency } from "./recommendationComparison";
 import { ObservedQueries } from "./ObservedQueries";
 import {
@@ -367,8 +368,8 @@ function AttemptSummary({
   canSuggestContent,
 }: {
   planId: string;
-  baseline?: RecommendationItem[] | null;
-  retest?: (items: RecommendationItem[] | null) => ReactNode;
+  baseline?: RetestBaseline;
+  retest?: (answer: RetestBaseline) => ReactNode;
   tenantId: string;
   projectId: string;
   targetId: string;
@@ -497,7 +498,7 @@ function AttemptSummary({
   const alternatives = ordered.filter(
     (item) => !recommendationFocus(item, focusTargets),
   );
-  const { sites, priorities } = answerSources(
+  const { pages, sites, priorities } = answerSources(
     grounded.citations,
     canSuggestContent ? ordered : null,
     canSuggestContent ? mentions : null,
@@ -514,7 +515,7 @@ function AttemptSummary({
           <Button onClick={() => void history.refetch()}>{t("retry")}</Button>
         </>
       )}
-      {retest?.(items)}
+      {retest?.({ items, pages })}
       <p className="measurement-outcome-scope">
         {t("observed", {
           value: new Date(
@@ -562,7 +563,7 @@ function AttemptSummary({
                     {baseline !== undefined ? (
                       <RetestRank
                         focus={focus}
-                        before={baseline}
+                        before={baseline.items}
                         after={items}
                       />
                     ) : (
@@ -634,6 +635,9 @@ function AttemptSummary({
           </div>
         </section>
         <div className="measurement-outcome-column">
+          {baseline && (
+            <RetestCitations before={baseline.pages} after={pages} />
+          )}
           {priorities.length > 0 && (
             <section
               className="measurement-priorities"
@@ -804,7 +808,7 @@ function TargetSummary({
   active,
 }: {
   planId: string;
-  baseline?: RecommendationItem[] | null;
+  baseline?: RetestBaseline;
   canRetest?: boolean;
   tenantId: string;
   projectId: string;
@@ -921,7 +925,7 @@ function TargetSummary({
               input.question_binding?.purpose === "frozen_evaluation"
             }
             canSuggestContent={canSuggestContent}
-            retest={(items) =>
+            retest={(answer) =>
               canRetest &&
               canSuggestContent &&
               attempt === attempts.at(-1) && (
@@ -934,7 +938,7 @@ function TargetSummary({
                   {(plan) => (
                     <TargetSummary
                       {...context}
-                      baseline={items}
+                      baseline={answer}
                       planId={plan.plan_id}
                       target={plan.targets[0]}
                     />
