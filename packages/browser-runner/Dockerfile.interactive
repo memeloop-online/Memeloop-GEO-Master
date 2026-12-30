@@ -33,6 +33,6 @@ USER pwuser
 ENV GEO_BROWSER_RUNNER_HOST=127.0.0.1 \
     GEO_BROWSER_INTERACTIVE_RUNTIME=linux-vnc \
     HOME=/tmp
-LABEL org.opencontainers.image.version="0.2.0-alpha.14"
+LABEL org.opencontainers.image.version="0.2.0-alpha.15"
 EXPOSE 38080
 CMD ["node", "src/server.mjs"]

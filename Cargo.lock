@@ -944,7 +944,7 @@ dependencies = [
 
 [[package]]
 name = "geo-api"
-version = "0.2.0-alpha.14"
+version = "0.2.0-alpha.15"
 dependencies = [
  "async-trait",
  "axum",
@@ -979,7 +979,7 @@ dependencies = [
 
 [[package]]
 name = "geo-app"
-version = "0.2.0-alpha.14"
+version = "0.2.0-alpha.15"
 dependencies = [
  "async-trait",
  "axum",
@@ -1001,7 +1001,7 @@ dependencies = [
 
 [[package]]
 name = "geo-domain"
-version = "0.2.0-alpha.14"
+version = "0.2.0-alpha.15"
 dependencies = [
  "argon2",
  "async-trait",
@@ -1024,7 +1024,7 @@ dependencies = [
 
 [[package]]
 name = "geo-persistence"
-version = "0.2.0-alpha.14"
+version = "0.2.0-alpha.15"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1041,7 +1041,7 @@ dependencies = [
 
 [[package]]
 name = "geo-provider"
-version = "0.2.0-alpha.14"
+version = "0.2.0-alpha.15"
 dependencies = [
  "async-trait",
  "hex",
@@ -1059,7 +1059,7 @@ dependencies = [
 
 [[package]]
 name = "geo-worker"
-version = "0.2.0-alpha.14"
+version = "0.2.0-alpha.15"
 dependencies = [
  "async-trait",
  "chrono",
